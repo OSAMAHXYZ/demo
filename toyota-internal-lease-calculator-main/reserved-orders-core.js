@@ -3761,6 +3761,7 @@ function attachReservedOrders(app, options) {
     });
 
     return {
+        sessionUser,
         refreshFromBuffers(esalesBuffer, boBuffer, names) {
             if (!esalesBuffer || !esalesBuffer.length) {
                 if (boRulesApi) boRulesApi.reanalyzeActive((names && names.req) || null, 'BO_FILE_UPDATED');

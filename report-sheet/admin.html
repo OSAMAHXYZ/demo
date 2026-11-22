@@ -17,6 +17,10 @@
   <script src="employee-roster.js?v=20260928id1"></script>
   <script src="data-store.js?v=20261114live1"></script>
   <script src="bo-error-builtins.js?v=20261112boe2"></script>
+  <link rel="stylesheet" href="../announcements-admin.css?v=20261122ann1" />
+  <script src="bo-error-conditions.js?v=20261110boe1"></script>
+  <script src="../announcements-core.js?v=20261122ann1"></script>
+  <script src="../announcements-admin.js?v=20261122ann1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
   <script src="allocation-plan-data.js?v=20261107mod1"></script>
   <style>
@@ -566,6 +570,9 @@
     @media (max-width:400px){
       #panel-keep .keep-kpis{grid-template-columns:1fr}
     }
+    .shell:has(#panel-announcement:not([hidden])) > #admin-kpis{display:none !important}
+    .app-content:has(#panel-announcement:not([hidden])) .page-foot{display:none !important}
+    #panel-announcement .admin-section-card.ann-shell{padding:16px 18px}
     /* ===== BO Error Condition · 2026-11-14 layout ===== */
     .shell:has(#panel-bonotifications:not([hidden])) > #admin-kpis{display:none !important}
     .app-content:has(#panel-bonotifications:not([hidden])) .page-foot{display:none !important}
@@ -938,6 +945,10 @@
           <span class="side-nav-icon" aria-hidden="true">⚠</span>
           <span class="side-nav-label">BO Error Condition</span>
         </button>
+        <button type="button" class="tab side-nav-item" data-admin-panel="announcement" id="tab-announcement">
+          <span class="side-nav-icon" aria-hidden="true">✉</span>
+          <span class="side-nav-label">Announcements</span>
+        </button>
         <button type="button" class="tab side-nav-item" data-admin-panel="contact" id="tab-contact">
           <span class="side-nav-icon" aria-hidden="true">☎</span>
           <span class="side-nav-label">Contact file</span>
@@ -1220,6 +1231,17 @@
       </div>
     </section>
 
+    <section class="admin-panel" id="panel-announcement" hidden>
+      <div class="admin-section-card ann-shell">
+        <div class="pbi-viz-head">
+          <h2>Announcements</h2>
+          <span class="admin-section-tag">Customer messages from BO conditions</span>
+        </div>
+        <p class="admin-lead">Pick cars, save a condition, then write the message employees send. Tracking is per employee.</p>
+        <div id="announcement-root"></div>
+      </div>
+    </section>
+
     <section class="admin-panel" id="panel-access" hidden>
       <div class="card admin-section-card">
         <div class="pbi-viz-head">
@@ -1342,6 +1364,10 @@
       const panel = btn.dataset.adminPanel;
       if (panel === "access" || panel === "keep") {
         btn.hidden = !isFullAdmin;
+        return;
+      }
+      if (panel === "announcement") {
+        btn.hidden = !Auth.canPushSection("bonotifications", currentUser);
         return;
       }
       if (panel === "contact" || panel === "ytd") {
@@ -2073,9 +2099,10 @@
   }
 
   function firstAllowedAdminPanel() {
-    const order = ["uploads", "contact", "ytd", "targets", "allocation", "gec", "bonotifications", "access", "keep"];
+    const order = ["uploads", "contact", "ytd", "targets", "allocation", "gec", "bonotifications", "announcement", "access", "keep"];
     return order.find((id) => {
       if (id === "access" || id === "keep") return isFullAdmin;
+      if (id === "announcement") return Auth.canPushSection("bonotifications", currentUser);
       if (id === "contact" || id === "ytd") return Auth.canPushArea(id, currentUser) || Auth.canPushSection("uploads", currentUser);
       return Auth.canPushSection(id, currentUser);
     }) || "uploads";
@@ -2084,7 +2111,9 @@
   function showAdminPanel(which) {
     if (which === "notifications") which = "bonotifications";
     if ((which === "access" || which === "keep") && !isFullAdmin) which = firstAllowedAdminPanel();
-    if (which !== "access" && which !== "keep" && which !== "contact" && which !== "ytd" && !Auth.canPushSection(which === "uploads" ? "uploads" : which, currentUser)) {
+    if (which === "announcement") {
+      if (!Auth.canPushSection("bonotifications", currentUser)) which = firstAllowedAdminPanel();
+    } else if (which !== "access" && which !== "keep" && which !== "contact" && which !== "ytd" && !Auth.canPushSection(which === "uploads" ? "uploads" : which, currentUser)) {
       which = firstAllowedAdminPanel();
     }
     const uploads = $("#panel-uploads");
@@ -2092,6 +2121,7 @@
     const allocation = $("#panel-allocation");
     const gec = $("#panel-gec");
     const boNotif = $("#panel-bonotifications");
+    const annPanel = $("#panel-announcement");
     const accessPanel = $("#panel-access");
     const keepPanel = $("#panel-keep");
     const focusContact = which === "contact" && Auth.canPushArea("contact", currentUser);
@@ -2103,6 +2133,7 @@
     if (allocation) allocation.hidden = which !== "allocation";
     if (gec) gec.hidden = which !== "gec";
     if (boNotif) boNotif.hidden = which !== "bonotifications";
+    if (annPanel) annPanel.hidden = which !== "announcement";
     if (accessPanel) accessPanel.hidden = which !== "access" || !isFullAdmin;
     if (keepPanel) keepPanel.hidden = which !== "keep" || !isFullAdmin;
     const contactCard = document.getElementById("contact-files");
@@ -2110,6 +2141,9 @@
     if (contactCard) contactCard.hidden = !Auth.canPushArea("contact", currentUser) && !isFullAdmin;
     if (ytdCard) ytdCard.hidden = !Auth.canPushArea("ytd", currentUser) && !isFullAdmin;
     if (which === "bonotifications") initBoNotifications();
+    if (which === "announcement" && window.AnnouncementAdmin) {
+      window.AnnouncementAdmin.mount(document.getElementById("announcement-root"));
+    }
     if (which === "access" && isFullAdmin) {
       Auth.fetchAccess().then(paintViewerAccess).catch(paintViewerAccess);
       loadCtrlUsers();

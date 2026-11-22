@@ -1818,15 +1818,19 @@
         const board = $('order-board');
         const marketing = $('marketing-board');
         const errors = $('order-errors');
-        const shown = name === 'orders' ? board : name === 'marketing' ? marketing : name === 'errors' ? errors : (builder ? null : center);
+        const announcements = $('ann-emp');
+        const shown = name === 'orders' ? board : name === 'marketing' ? marketing : name === 'errors' ? errors : name === 'announcements' ? announcements : (builder ? null : center);
         if (!builder) {
-            [center, board, marketing, errors].forEach((section) => { if (section) section.classList.toggle('hidden', section !== shown); });
+            [center, board, marketing, errors, announcements].forEach((section) => { if (section) section.classList.toggle('hidden', section !== shown); });
             document.querySelectorAll('#app .jump button').forEach((button) => button.classList.toggle('nav-on', button.dataset.view === name));
         }
         if (name === 'message') loadAlertRules().then(paintMessageAlerts);
         if (name === 'inbox') paintMyAlerts();
         if (name === 'errors') paintMyAlerts();
         if (name === 'marketing') loadMyMarketing();
+        if (name === 'announcements' && window.AnnouncementsEmployee && typeof window.AnnouncementsEmployee.load === 'function') {
+            window.AnnouncementsEmployee.load();
+        }
         fixMarketingArabicLabels();
         paintRail();
         document.body.classList.toggle('orders-on', name === 'orders');

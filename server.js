@@ -9244,6 +9244,35 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
   }
 });
 
+app.use("/api/announcements", require("./announcements-server")({
+  express,
+  dataFile: path.join(REPORT_SHEET_DIR, "announcements.json"),
+  adminPassword: process.env.RESERVED_ORDERS_ADMIN_PASSWORD || "osama1234",
+  resolveEmployee(req) {
+    const token = String(
+      (req.body && req.body.token)
+      || (req.query && req.query.token)
+      || req.headers["x-ro-token"]
+      || ""
+    ).trim();
+    const user = reservedOrdersHub && typeof reservedOrdersHub.sessionUser === "function"
+      ? reservedOrdersHub.sessionUser(token)
+      : null;
+    return user && user.name ? user.name : "";
+  },
+  getBackOrderTable() {
+    const hub = readBoHubToyota();
+    if (hub) return hub;
+    const boPath = reportSheetFilePath("backorder");
+    if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
+    return readParsedFile("bo-table", boPath, reservedOrdersApi.backOrderTableFromBuffer);
+  },
+  getRules() {
+    const meta = loadReportSheetMeta();
+    return meta.boErrorRules || [];
+  }
+}));
+
 require('./toyota-internal-lease-calculator-main/lease-calculator-api').attachLeaseCalculatorApi(app, {
   password: '1234',
   dir: path.join(PERSISTENT_ROOT, 'lease-calculator')

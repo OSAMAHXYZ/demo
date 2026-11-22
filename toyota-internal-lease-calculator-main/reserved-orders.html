@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="reserved-orders-v2.css?v=20261112mkt1">
+    <link rel="stylesheet" href="/announcements-employee.css?v=20261122ann1">
 </head>
 <body>
     <button class="btn theme-toggle theme-dock" type="button" data-theme-toggle title="Day colors" aria-label="Day colors"><svg class="ico-day" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="ico-night" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1112.5 3 7 7 0 0021 14.5z"/></svg><span data-theme-label>Day</span></button>
@@ -81,6 +82,7 @@
                     <button type="button" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg><span>Reserved Orders</span></button>
                     <button type="button" data-view="marketing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5h3"/></svg><span dir="rtl" lang="ar">&#1591;&#1604;&#1576;&#1575;&#1578; &#1575;&#1604;&#1578;&#1587;&#1608;&#1610;&#1602;</span></button>
                     <button type="button" data-view="message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Message Builder</span></button>
+                    <button type="button" data-view="announcements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H8l-4 4z"/></svg><span>Announcements</span></button>
                     <div class="rlabel rlabel-tools">Tools</div>
                     <a href="bo-order-lookup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg><span>BO Lookup</span></a>
                     <a href="detailed-calculations.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg><span>Detailed Calculator</span></a>
@@ -104,6 +106,12 @@
                             <p class="empty">Select an order to read and send its message.</p>
                         </section>
                     </div>
+                </section>
+
+                <section id="ann-emp" class="view hidden ann-emp">
+                    <div class="head"><div><h1>Announcements</h1><p>Your Back Order rows with the message already filled. Send on WhatsApp, or pick a customer and a quick template.</p></div></div>
+                    <div class="ann-tpl" id="ann-tpl"></div>
+                    <div id="ann-list"><p class="empty">Loading your announcements…</p></div>
                 </section>
 
                 <section id="order-errors" class="order-errors view hidden">
@@ -272,16 +280,18 @@
             </section>
         </div>
     </div>
-    <script src="reserved-orders-page.js?v=20261118q1"></script>
+    <script src="reserved-orders-page.js?v=20261122ann1"></script>
+    <script src="/announcements-core.js?v=20261122ann1"></script>
+    <script src="/announcements-employee.js?v=20261122ann1"></script>
     <script>
       /* Force a one-time hard refresh so queue + RTL column updates load. No data writes. */
       (function () {
-        var KEY = 'ro-asset-refresh-v=20261118q1';
+        var KEY = 'ro-asset-refresh-v=20261122ann1';
         try {
           if (sessionStorage.getItem(KEY)) return;
           sessionStorage.setItem(KEY, '1');
           var u = new URL(location.href);
-          u.searchParams.set('_ro', '20261118q1');
+          u.searchParams.set('_ro', '20261122ann1');
           location.replace(u.toString());
         } catch (e) { /* ignore */ }
       })();
