@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Delivery Transformation — Data collector</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=20261130h" />
-  <link rel="stylesheet" href="admin-layout.css?v=20261130h" />
+  <link rel="stylesheet" href="admin.css?v=20261130l" />
+  <link rel="stylesheet" href="admin-layout.css?v=20261130m" />
+  <link rel="stylesheet" href="ui-theme.css?v=20261130s" />
 </head>
-<body class="lx">
+<body class="lx dt-ui">
   <div class="collector-gate" id="collector-gate">
     <div class="login-card">
       <div class="brand">
@@ -26,7 +26,7 @@
         <label for="collector-pass">Password</label>
         <input id="collector-pass" type="password" value="1234" autocomplete="current-password" />
       </div>
-      <button type="button" class="btn-primary" id="collector-btn" style="width:100%">Open collector</button>
+      <button type="button" class="btn-primary" id="collector-btn">Open collector</button>
       <div class="login-error" id="collector-error"></div>
     </div>
   </div>
@@ -121,7 +121,6 @@
           <div class="vsnd-pill vsnd-pill-ok" id="vsnd-kpi-delivered"></div>
           <div class="vsnd-pill vsnd-pill-bad" id="vsnd-kpi-vsnd"></div>
         </div>
-        <div class="kpi-row sla-kpi-row" id="vsnd-sla-kpis"></div>
       </div>
 
       <div class="lx-board">
@@ -152,7 +151,7 @@
         </div>
 
         <div class="vsnd-panel ix-panel lx-b-ct" id="vsnd-carrier-time" data-wide-title="الناقل delivery time" data-wide-sub="Time between the invoice date in Sales Raw and the delivery note · click a company for its VINs">
-          <h3>الناقل delivery time <span class="hint" id="ix-carrier-time-meta" style="font-weight:600">· invoice ↔ note</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier-time" title="Open wide">⤢ Wide</button></h3>
+          <h3>الناقل delivery time <span class="hint" id="ix-carrier-time-meta" style="font-weight:600">· invoice date ↔ delivery note</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier-time" title="Open wide">⤢ Wide</button></h3>
           <div class="vsnd-panel-body ix-body" id="ix-carrier-time-body" data-wide-body></div>
         </div>
 
@@ -166,8 +165,8 @@
           <div class="vsnd-panel-body vsnd-status-compact" id="vsnd-by-status-body" data-wide-body></div>
         </div>
 
-        <div class="vsnd-panel lx-b-carrier" id="vsnd-carrier" data-wide-title="الناقل" data-wide-sub="كل ما تم تسجيله لكل شركة">
-          <h3>الناقل <span class="hint" style="font-weight:600">· لكل شركة</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier" title="Open wide">⤢ Wide</button></h3>
+        <div class="vsnd-panel lx-b-carrier" id="vsnd-carrier" data-wide-title="الناقل" data-wide-sub="VINs for the month in the top bar · لكل شركة">
+          <h3>الناقل <span class="hint" id="ix-carrier-meta" style="font-weight:600">· لكل شركة</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier" title="Open wide">⤢ Wide</button></h3>
           <div class="vsnd-panel-body" id="vsnd-region-body" data-wide-body></div>
         </div>
 
@@ -591,7 +590,7 @@
     <section class="panel-tab" id="tab-archive">
       <section class="hero">
         <h1>Archive</h1>
-        <p>PDF copies for the selected month. Copies stay forever. Only the collector can edit. Use the month picker in the top bar to open another month.</p>
+        <p>PDF copies for the selected month. Original prints stay forever. When a coordinator makes an urgent edit, the new copy and the old copy both stay here.</p>
       </section>
 
       <div class="kpi-row" id="arch-kpis"></div>
@@ -600,7 +599,7 @@
         <div class="arch-head">
           <div>
             <h2>PDF copies</h2>
-            <p class="hint" id="arch-meta">Kept forever · collector edit only</p>
+            <p class="hint" id="arch-meta">Kept forever · original and edited copies</p>
           </div>
           <div class="arch-actions">
             <input type="search" id="pdf-search" placeholder="Search VIN / company / city / invoice…" />
@@ -658,8 +657,8 @@
   <script src="../scripts/muthakara-field-layout.js"></script>
   <script src="../scripts/check-note-field-layout.js"></script>
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="live.js?v=20261130h"></script>
-  <script src="admin-insights.js?v=20261130h"></script>
-  <script src="admin.js?v=20261130h"></script>
+  <script src="live.js?v=20261130i"></script>
+  <script src="admin-insights.js?v=20261130k"></script>
+  <script src="admin.js?v=20261130m"></script>
 </body>
 <

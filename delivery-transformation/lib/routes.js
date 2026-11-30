@@ -812,15 +812,23 @@ function createDeliveryTransformationRouter(opts = {}) {
     if (kind === 'display' && !label) {
       return res.status(400).json({ error: 'اختر المرفق: داخلي أو صالة عرض' });
     }
+    const editOf = String((req.body && req.body.editOf) || '').trim();
+    let prev = null;
+    if (editOf) {
+      prev = (store.data.prints || []).find((p) => p && p.id === editOf);
+      if (!prev) return res.status(404).json({ error: 'المذكرة غير موجودة' });
+    }
     const marked = [];
     raw.forEach((item) => {
       const v = store.getVehicle(item);
       if (!v) return;
       if (!v.ops) v.ops = emptyOps();
       if (kind !== 'warehouse') applyCoordinatorCarrier(v, printCompany, req.dtUser.name, now);
-      v.ops.coordinatorPrintedAt = now;
-      markDeliveryNote(store, v.vin);
-      v.ops.coordinatorPrintedBy = req.dtUser.name;
+      if (!prev) {
+        v.ops.coordinatorPrintedAt = now;
+        markDeliveryNote(store, v.vin);
+        v.ops.coordinatorPrintedBy = req.dtUser.name;
+      }
       v.ops.coordinatorPrintKind = kind;
       v.ops.coordinatorPrintLabel = label;
       if (kind === 'warehouse') {
@@ -830,7 +838,9 @@ function createDeliveryTransformationRouter(opts = {}) {
         v.ops.coordinatorPrintCompany = printCompany;
         v.ops.coordinatorPrintCity = printCity || String((v.ops.transferCity || '')).trim();
         if (printCompany) v.ops.carrier = printCompany;
-        if (invoiceNumber) v.ops.coordinatorPrintInvoice = invoiceNumber;
+        if (invoiceNumber || (prev && prev.invoiceNumber)) {
+          v.ops.coordinatorPrintInvoice = invoiceNumber || prev.invoiceNumber;
+        }
       }
       v.ops.updatedAt = now;
       v.ops.updatedBy = req.dtUser.name;
@@ -838,12 +848,12 @@ function createDeliveryTransformationRouter(opts = {}) {
       store.pushAudit({
         vin: v.vin,
         user: req.dtUser.name,
-        action: 'coordinator_print',
-        oldValue: '',
+        action: prev ? 'urgent_edit_print' : 'coordinator_print',
+        oldValue: prev ? prev.id : '',
         newValue: kind,
       });
     });
-    if (attendanceId) {
+    if (attendanceId && !prev) {
       const att = attendanceRows().find((e) => e.id === attendanceId);
       if (att && !att.usedAt) {
         att.usedAt = now;
@@ -863,8 +873,9 @@ function createDeliveryTransformationRouter(opts = {}) {
       ? [...new Set(raw.map((item) => normVin(item)).filter(Boolean))]
       : marked;
     if (printVins.length) {
-      store.data.prints.unshift({
-        id: `prn_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      const newId = `prn_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      const rec = {
+        id: newId,
         at: now,
         kind,
         label,
@@ -881,18 +892,36 @@ function createDeliveryTransformationRouter(opts = {}) {
             remarks: (typed && String(typed.remarks || '').trim()) || '',
           };
         }),
-        printedBy: req.dtUser.name,
-        attendanceId,
-        invoiceNumber: kind === 'warehouse' ? '' : invoiceNumber,
+        printedBy: prev ? (prev.printedBy || req.dtUser.name) : req.dtUser.name,
+        attendanceId: prev ? (prev.attendanceId || '') : attendanceId,
+        invoiceNumber: kind === 'warehouse' ? '' : (prev && prev.invoiceNumber ? prev.invoiceNumber : invoiceNumber),
         snapshot: (() => {
           const snap = req.body && req.body.snapshot;
           if (!snap || typeof snap !== 'object') return null;
           try { return JSON.parse(JSON.stringify(snap)); } catch { return snap; }
         })(),
-      });
+      };
+      if (prev) {
+        rec.editedFrom = prev.editedFrom || prev.id;
+        rec.replaces = prev.id;
+        rec.revision = (Number(prev.revision) || 1) + 1;
+        rec.editedBy = req.dtUser.name;
+        rec.editedAt = now;
+        rec.urgent = true;
+        prev.supersededBy = newId;
+        prev.supersededAt = now;
+        store.pushAudit({
+          vin: (rec.vins[0] && rec.vins[0].vin) || '',
+          user: req.dtUser.name,
+          action: 'urgent_edit_print',
+          oldValue: prev.id,
+          newValue: newId,
+        });
+      }
+      store.data.prints.unshift(rec);
     }
-    if (printVins.length || attendanceId) store.save();
-    return res.json({ ok: true, vins: marked });
+    if (printVins.length || (attendanceId && !prev)) store.save();
+    return res.json({ ok: true, vins: marked, edited: !!prev });
   });
 
   /** Coordinator picked another company for VINs that Hanouf / Rasha already gave a الناقل — update the Live Sheet now. */
@@ -2402,11 +2431,12 @@ function createDeliveryTransformationRouter(opts = {}) {
     allCarriers().forEach((c) => stat(c));
     const vinRow = (v, status) => {
       const ops = v.ops || {};
+      const raw = v.raw || {};
       return {
         vin: v.vin,
         status,
-        product: (v.raw && v.raw.product) || '',
-        customer: (v.raw && v.raw.userName) || '',
+        product: raw.product || '',
+        customer: raw.userName || '',
         city: String(ops.coordinatorPrintCity || ops.transferCity || '').trim(),
         carrier: String(ops.carrier || '').trim(),
         changedFrom: String(ops.carrierChangedFrom || '').trim(),
@@ -2416,6 +2446,10 @@ function createDeliveryTransformationRouter(opts = {}) {
         printedBy: ops.coordinatorPrintedBy || '',
         invoice: ops.coordinatorPrintInvoice || '',
         label: ops.coordinatorPrintLabel || '',
+        proformaDate: raw.proformaDate || raw.date || '',
+        invoiceDate: raw.invoiceDate || '',
+        assignedAt: ops.assignedAt || '',
+        sheetMonth: ops.sheetMonth || '',
       };
     };
     vehicles.forEach((v) => {
@@ -2525,6 +2559,60 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
     store.save();
     return res.json({ ok: true, carriers: allCarriers(), cities: allCities() });
+  });
+
+  function publicPrint(p, { snapshot = false } = {}) {
+    if (!p) return null;
+    const out = {
+      id: p.id,
+      at: p.at,
+      kind: p.kind,
+      label: p.label || '',
+      company: p.company || '',
+      city: p.city || '',
+      vins: p.vins || [],
+      printedBy: p.printedBy || '',
+      invoiceNumber: p.invoiceNumber || '',
+      attendanceId: p.attendanceId || '',
+      note: p.note || '',
+      editedFrom: p.editedFrom || '',
+      replaces: p.replaces || '',
+      revision: Number(p.revision) || (p.editedFrom ? 2 : 1),
+      editedBy: p.editedBy || '',
+      editedAt: p.editedAt || '',
+      supersededBy: p.supersededBy || '',
+      supersededAt: p.supersededAt || '',
+      urgent: !!p.urgent,
+    };
+    if (snapshot) out.snapshot = p.snapshot || null;
+    return out;
+  }
+
+  router.get('/prints', auth, (req, res) => {
+    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    let list = store.data.prints || [];
+    const month = String((req.query && req.query.month) || '').slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(month)) {
+      list = list.filter((p) => String(p.at || '').slice(0, 7) === month || String(p.editedAt || '').slice(0, 7) === month);
+    }
+    const mine = String((req.query && req.query.mine) || '') === '1';
+    if (mine) {
+      const name = String(req.dtUser.name || '');
+      list = list.filter((p) => p.printedBy === name || p.editedBy === name);
+    }
+    return res.json({ prints: list.map((p) => publicPrint(p)) });
+  });
+
+  router.get('/prints/:id', auth, (req, res) => {
+    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const id = String((req.params && req.params.id) || '').trim();
+    const print = (store.data.prints || []).find((p) => p && p.id === id);
+    if (!print) return res.status(404).json({ error: 'المذكرة غير موجودة' });
+    return res.json({ print: publicPrint(print, { snapshot: true }) });
   });
 
   router.put('/prints/:id', auth, requireRole('admin'), (req, res) => {

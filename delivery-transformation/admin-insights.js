@@ -147,18 +147,64 @@
     };
   }
 
+  function rowInvoice(r) {
+    return parseDate(r && r.raw && r.raw.invoiceDate);
+  }
+
+  function inChartMonth(r, month) {
+    if (!month) return true;
+    if (String((r && r.ops && r.ops.sheetMonth) || '').slice(0, 7) === month) return true;
+    return [rowInvoice(r), parseDate(r && r.raw && (r.raw.proformaDate || r.raw.date)), parseDate(r && r.ops && r.ops.assignedAt), parseDate(r && r.ops && r.ops.coordinatorPrintedAt)].some((ms) => ymOf(ms) === month);
+  }
+
   // ——— Carrier delivery time ———
   function computeCarrierTimes(rows, prints, { month = '' } = {}) {
-    const rowByVin = new Map((rows || []).map((r) => [vinOf(r.vin), r]));
+    const list = rows || [];
+    const rowByVin = new Map();
+    list.forEach((r) => {
+      const vin = vinOf(r && r.vin);
+      if (!vin) return;
+      const prev = rowByVin.get(vin);
+      if (!prev) { rowByVin.set(vin, r); return; }
+      const inv = (r.raw && r.raw.invoiceDate) || '';
+      const had = prev.raw && prev.raw.invoiceDate;
+      if (inv && !had) {
+        rowByVin.set(vin, { ...prev, raw: { ...(prev.raw || {}), ...(r.raw || {}) }, ops: { ...(prev.ops || {}), ...(r.ops || {}) } });
+      }
+    });
+    let uploaded = 0;
+    let uploadedWithInvoice = 0;
+    rowByVin.forEach((r) => {
+      if (!inChartMonth(r, month)) return;
+      uploaded += 1;
+      if (rowInvoice(r) != null) uploadedWithInvoice += 1;
+    });
     const notes = firstNoteByVin(prints);
+    (rows || []).forEach((r) => {
+      const vin = vinOf(r.vin);
+      if (!vin || notes.has(vin)) return;
+      const at = parseDate(r.ops && r.ops.coordinatorPrintedAt);
+      if (at == null) return;
+      const ops = r.ops || {};
+      notes.set(vin, {
+        at,
+        company: String(ops.coordinatorPrintCompany || ops.carrier || '').trim() || '—',
+        city: String(ops.coordinatorPrintCity || ops.transferCity || '').trim(),
+        invoiceNumber: ops.coordinatorPrintInvoice || '',
+        printedBy: ops.coordinatorPrintedBy || '',
+        product: (r.raw && r.raw.product) || '',
+      });
+    });
     const groups = new Map();
     let missingInvoice = 0;
+    let noteCount = 0;
     notes.forEach((note, vin) => {
       if (note.at == null) return;
-      if (month && ymOf(note.at) !== month) return;
       const r = rowByVin.get(vin);
-      const company = note.company || (r && r.ops && r.ops.carrier) || '—';
       const invAt = parseDate(r && r.raw && r.raw.invoiceDate);
+      if (month && ymOf(note.at) !== month && ymOf(invAt) !== month) return;
+      noteCount += 1;
+      const company = note.company || (r && r.ops && r.ops.carrier) || '—';
       if (!groups.has(company)) groups.set(company, { company, items: [] });
       if (invAt == null) {
         missingInvoice += 1;
@@ -199,6 +245,9 @@
       companies,
       measured: all.length,
       missingInvoice,
+      noteCount,
+      uploaded,
+      uploadedWithInvoice,
       avg: all.length ? all.reduce((s, x) => s + x, 0) / all.length : null,
       median: quantile(all, 0.5),
       within1: all.length ? all.filter((x) => x <= 1).length / all.length : null,
@@ -323,19 +372,28 @@
     if (!host) return;
     const e = ctx.esc || escHtml;
     if (!data) { host.innerHTML = '<p class="chart-empty">Loading…</p>'; return; }
-    const rows = data.companies.filter((c) => c.n);
+    const rows = data.companies.filter((c) => c.n || c.missing);
     const scale = Math.max(3, ...rows.map((c) => c.p90 || 0));
     const ticks = [0, scale / 3, (scale * 2) / 3, scale];
     const wide = isWide(host);
+    const empty = !data.noteCount
+      ? `${data.uploaded ? `${data.uploaded} VIN${data.uploaded === 1 ? '' : 's'} on the Live Sheet this month${data.uploadedWithInvoice ? ` · ${data.uploadedWithInvoice} have an invoice date` : ''}. ` : ''}Uploading VINs does not fill this chart — it starts after the coordinator prints a delivery note, then matches Invoice Date (column V) in Sales Raw.`
+      : (!data.measured
+        ? `${data.noteCount} delivery note${data.noteCount === 1 ? '' : 's'} this month · Invoice Date (column V) is still empty on Sales Raw.`
+        : 'No delivery notes with an invoice date in Sales Raw yet.');
+    const secondLabel = data.measured ? 'Median' : (data.noteCount ? 'No invoice date' : 'Live Sheet');
+    const secondValue = data.measured ? e(fmtDays(data.median)) : e(data.noteCount ? data.missingInvoice : (data.uploaded || 0));
+    const secondHint = data.measured ? 'half are faster' : (data.noteCount ? 'column V in Sales Raw' : 'VINs this month');
     host.innerHTML = `
       <div class="ix-stat-row ix-stat-row--4${wide ? '' : ' ix-compact-stats'}">
         <div class="ix-stat"><span>Average</span><strong class="t-${tone(data.avg)}">${e(fmtDays(data.avg))}</strong><em>invoice ↔ note</em></div>
-        <div class="ix-stat"><span>Median</span><strong class="t-${tone(data.median)}">${e(fmtDays(data.median))}</strong><em>half are faster</em></div>
+        <div class="ix-stat"><span>${secondLabel}</span><strong class="${!data.measured && (data.noteCount || data.uploaded) ? 't-warn' : ''} t-${tone(data.median)}">${secondValue}</strong><em>${secondHint}</em></div>
         <div class="ix-stat"><span>Within 1 day</span><strong>${e(pct(data.within1))}</strong><em>${e(data.measured)} VINs measured</em></div>
         <div class="ix-stat"><span>No invoice date</span><strong class="${data.missingInvoice ? 't-warn' : ''}">${e(data.missingInvoice)}</strong><em>not in Sales Raw yet</em></div>
       </div>
-      <div class="ix-range-head"><span>الناقل</span><span class="ix-axis">${ticks.map((t) => `<i style="left:${(t / scale) * 100}%">${t ? `${t < 10 ? t.toFixed(1) : Math.round(t)}d` : '0'}</i>`).join('')}</span><span>Avg</span><span>VINs</span></div>
-      <div class="ix-range-list">
+      <p class="hint" style="margin:6px 0 8px">${e(data.noteCount || 0)} delivery note${data.noteCount === 1 ? '' : 's'} · ${e(data.measured)} with invoice date · ${e(data.missingInvoice)} without · ${e(data.uploaded || 0)} VIN${data.uploaded === 1 ? '' : 's'} uploaded</p>
+      ${rows.length ? `<div class="ix-range-head"><span>الناقل</span><span class="ix-axis">${ticks.map((t) => `<i style="left:${(t / scale) * 100}%">${t ? `${t < 10 ? t.toFixed(1) : Math.round(t)}d` : '0'}</i>`).join('')}</span><span>Avg</span><span>VINs</span></div>
+      <div class="ix-range-list">` : '<div class="ix-range-list">'}
         ${rows.map((c) => {
           const L = (v) => `${Math.min(100, ((v || 0) / scale) * 100)}%`;
           return `<button type="button" class="ix-range-row" data-ct-co="${e(c.company)}" title="${e(c.company)} · avg ${fmtDays(c.avg)} · median ${fmtDays(c.median)} · 90% within ${fmtDays(c.p90)} · ${pct(c.within1)} within 1 day">
@@ -348,12 +406,12 @@
             <b class="t-${tone(c.avg)}">${e(fmtDays(c.avg))}</b>
             <em>${e(c.n)}${c.missing ? `<small> +${e(c.missing)}</small>` : ''}</em>
           </button>`;
-        }).join('') || '<p class="chart-empty">No delivery notes with an invoice date in Sales Raw yet.</p>'}
+        }).join('') || `<p class="chart-empty">${e(empty)}</p>`}
       </div>
-      <div class="vsnd-mini-legend ix-legend">
+      ${rows.length ? `<div class="vsnd-mini-legend ix-legend">
         <span><i class="ix-lg-span"></i> Fastest → 90% of VINs</span><span><i class="ix-lg-med"></i> Median</span><span><i class="ix-lg-avg"></i> Average</span>
         <span><i class="ix-lg-ok"></i> ≤1d</span><span><i class="ix-lg-warn"></i> ≤3d</span><span><i class="ix-lg-bad"></i> &gt;3d</span>
-      </div>`;
+      </div>` : ''}`;
     host.querySelectorAll('[data-ct-co]').forEach((b) => b.addEventListener('click', () => openCarrierTime(data, b.dataset.ctCo, ctx)));
   }
 

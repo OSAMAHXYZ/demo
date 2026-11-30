@@ -99,8 +99,41 @@
     return ymOfIso(iso) === ym;
   }
 
+  function printRootId(p) {
+    return (p && (p.editedFrom || p.id)) || '';
+  }
+
+  function printRevision(p) {
+    return Number(p && p.revision) || (p && p.editedFrom ? 2 : 1);
+  }
+
   function monthPrints() {
     return ((dash && dash.prints) || []).filter((p) => inMonth(p.at));
+  }
+
+  function archivePrints() {
+    const all = (dash && dash.prints) || [];
+    const ym = currentYm();
+    const hit = all.filter((p) => inMonth(p.at, ym) || inMonth(p.editedAt, ym));
+    const roots = new Set(hit.map((p) => printRootId(p)).filter(Boolean));
+    const rows = all.filter((p) => roots.has(printRootId(p)) || roots.has(p.id));
+    const familyAt = (p) => {
+      const root = printRootId(p);
+      let max = p.at || '';
+      rows.forEach((x) => {
+        if (printRootId(x) === root && String(x.at || '') > max) max = x.at;
+      });
+      return max;
+    };
+    return rows.slice().sort((a, b) => {
+      const fa = familyAt(a);
+      const fb = familyAt(b);
+      if (fa !== fb) return String(fb).localeCompare(String(fa));
+      const ra = printRootId(a);
+      const rb = printRootId(b);
+      if (ra !== rb) return String(ra).localeCompare(String(rb));
+      return printRevision(a) - printRevision(b);
+    });
   }
 
   DTXLive.wireHeader(user);
@@ -615,7 +648,7 @@
     const vins = (p.vins || []).map((v) => [v.vin, v.product, v.customer].join(' ')).join(' ');
     const snap = p.snapshot || {};
     return [
-      p.invoiceNumber, p.company, p.city, p.printedBy, p.kind, p.at, p.note, p.label,
+      p.invoiceNumber, p.company, p.city, p.printedBy, p.editedBy, p.kind, p.at, p.note, p.label,
       snap.customer_name, snap.company_rep, snap.branch_to, vins,
     ].join(' ').toLowerCase();
   }
@@ -627,9 +660,15 @@
     return 'Delivery note';
   }
 
+  function printVersionLabel(p) {
+    if (p && p.editedFrom) return `Edited · rev ${printRevision(p)}`;
+    if (p && p.supersededBy) return 'Original';
+    return 'Original';
+  }
+
   function filteredPrints() {
     const q = pdfQuery.trim().toLowerCase();
-    const rows = monthPrints();
+    const rows = archivePrints();
     if (!q) return rows;
     return rows.filter((p) => printHaystack(p).includes(q));
   }
@@ -637,41 +676,46 @@
   function renderPrints() {
     const host = $('pdf-list');
     if (!host) return;
-    const all = monthPrints();
+    const all = archivePrints();
     const rows = filteredPrints();
     const companies = (dash && dash.carriers) || [];
     const cities = (dash && dash.cities) || [];
     const ym = currentYm();
     if ($('arch-meta')) {
-      $('arch-meta').textContent = `${all.length} copies in ${monthLabel(ym) || ym} · kept forever · collector can edit · Excel is this month`;
+      $('arch-meta').textContent = `${all.length} copies in ${monthLabel(ym) || ym} · original and edited copies are both kept`;
     }
     if ($('arch-kpis')) {
+      const edited = all.filter((p) => p.editedFrom).length;
       $('arch-kpis').innerHTML = `
         <div class="kpi"><span class="lbl">PDF copies</span><strong class="val">${esc(all.length)}</strong></div>
+        <div class="kpi"><span class="lbl">Edited copies</span><strong class="val">${esc(edited)}</strong></div>
         <div class="kpi"><span class="lbl">Companies</span><strong class="val">${esc(companies.length)}</strong></div>
         <div class="kpi"><span class="lbl">Cities</span><strong class="val">${esc(cities.length)}</strong></div>`;
     }
     const head = `<thead><tr>
-      <th>When</th><th>Kind</th><th>Invoice</th><th>Company</th><th>City</th><th>VINs</th><th>By</th><th></th>
+      <th>When</th><th>Version</th><th>Kind</th><th>Invoice</th><th>Company</th><th>City</th><th>VINs</th><th>By</th><th></th>
     </tr></thead>`;
     if (!all.length) {
-      host.innerHTML = `${head}<tbody><tr><td colspan="8">No delivery-note copies in ${esc(monthLabel(ym) || ym)}. They appear here after coordinator print and stay in this archive.</td></tr></tbody>`;
+      host.innerHTML = `${head}<tbody><tr><td colspan="9">No delivery-note copies in ${esc(monthLabel(ym) || ym)}. They appear here after coordinator print and stay in this archive.</td></tr></tbody>`;
       return;
     }
     if (!rows.length) {
-      host.innerHTML = `${head}<tbody><tr><td colspan="8">No copies match “${esc(pdfQuery)}”.</td></tr></tbody>`;
+      host.innerHTML = `${head}<tbody><tr><td colspan="9">No copies match “${esc(pdfQuery)}”.</td></tr></tbody>`;
       return;
     }
     host.innerHTML = `${head}<tbody>${rows.map((p) => {
       const vins = (p.vins || []).map((v) => v.vin || v).join(', ');
-      return `<tr data-print-id="${esc(p.id)}">
+      const edited = !!p.editedFrom;
+      const who = edited ? `${p.editedBy || p.printedBy || '—'} · edit` : (p.printedBy || '—');
+      return `<tr data-print-id="${esc(p.id)}" class="${edited ? 'arch-row-edit' : (p.supersededBy ? 'arch-row-old' : '')}">
         <td>${esc(fmtWhen(p.at))}</td>
+        <td><span class="arch-ver ${edited ? 'arch-ver--edit' : 'arch-ver--old'}">${esc(printVersionLabel(p))}</span></td>
         <td>${esc(printKindLabel(p))}</td>
         <td>${esc(p.invoiceNumber || '—')}</td>
         <td>${esc(p.company || '—')}</td>
         <td>${esc(p.city || '—')}</td>
         <td class="detail-vin">${esc(vins || '—')}</td>
-        <td>${esc(p.printedBy || '—')}</td>
+        <td>${esc(who)}</td>
         <td class="arch-row-actions">
           <button type="button" class="btn" data-extract="${esc(p.id)}">PDF</button>
           <button type="button" class="btn-primary" data-arch-edit="${esc(p.id)}">Edit</button>
@@ -695,16 +739,30 @@
     const print = ((dash && dash.prints) || []).find((p) => p.id === id);
     if (!print) return;
     const vins = (print.vins || []).map((v) => v.vin || v).filter(Boolean);
+    const all = (dash && dash.prints) || [];
+    const root = printRootId(print);
+    const family = all.filter((p) => printRootId(p) === root).sort((a, b) => printRevision(a) - printRevision(b));
+    const familyHtml = family.length > 1 ? `<div class="arch-versions">${family.map((p) => {
+      const pvins = (p.vins || []).map((v) => v.vin || v).filter(Boolean).join(', ');
+      const edited = !!p.editedFrom;
+      return `<article class="arch-ver-card ${p.id === print.id ? 'is-current' : ''}">
+        <b>${esc(printVersionLabel(p))}</b>
+        <span>${esc(fmtWhen(p.at))}${edited && p.editedBy ? ` · ${esc(p.editedBy)}` : p.printedBy ? ` · ${esc(p.printedBy)}` : ''}</span>
+        <span>${esc(p.company || '—')} · ${esc(p.city || '—')}</span>
+        <span class="detail-vin">${esc(pvins || '—')}</span>
+      </article>`;
+    }).join('')}</div>` : '';
     openDrawer(`
       <div class="drawer-head">
         <div>
-          <h2>Edit archive copy</h2>
-          <p class="sub">Collector only · this copy is never deleted · VINs stay as printed</p>
+          <h2>${print.editedFrom ? 'Edited archive copy' : 'Archive copy'}</h2>
+          <p class="sub">Original and edited copies are both kept · this copy is never deleted</p>
         </div>
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
+      ${familyHtml}
       <form id="arch-edit-form" class="arch-edit-form">
-        <p class="hint">${esc(printKindLabel(print))} · ${esc(print.printedBy || '—')} · ${esc(fmtWhen(print.at))}</p>
+        <p class="hint">${esc(printVersionLabel(print))} · ${esc(printKindLabel(print))} · ${esc(print.printedBy || '—')} · ${esc(fmtWhen(print.at))}${print.editedBy ? ` · edited by ${esc(print.editedBy)}` : ''}</p>
         <label>Invoice
           <input name="invoiceNumber" value="${esc(print.invoiceNumber || '')}" />
         </label>
@@ -1231,8 +1289,41 @@
     const month = currentYm();
     const ctx = ixCtx();
     const ready = !!(liveRows && dash);
+    const byVin = new Map();
+    (liveRows || []).forEach((r) => {
+      const vin = String((r && r.vin) || '').trim().toUpperCase();
+      if (vin) byVin.set(vin, r);
+    });
+    ((dash && dash.carrierStats) || []).forEach((c) => {
+      (c.vins || []).forEach((v) => {
+        const vin = String((v && v.vin) || '').trim().toUpperCase();
+        if (!vin) return;
+        const extraRow = {
+          vin,
+          raw: { invoiceDate: v.invoiceDate || '', product: v.product || '', proformaDate: v.proformaDate || '', userName: v.customer || '' },
+          ops: {
+            carrier: v.carrier || c.company || '',
+            sheetMonth: v.sheetMonth || '',
+            assignedAt: v.assignedAt || '',
+            coordinatorPrintedAt: v.printedAt || '',
+            coordinatorPrintCompany: v.carrier || c.company || '',
+            coordinatorPrintCity: v.city || '',
+            coordinatorPrintInvoice: v.invoice || '',
+            coordinatorPrintedBy: v.printedBy || '',
+          },
+        };
+        const prev = byVin.get(vin);
+        if (!prev) { byVin.set(vin, extraRow); return; }
+        byVin.set(vin, {
+          ...prev,
+          raw: { ...(prev.raw || {}), invoiceDate: (prev.raw && prev.raw.invoiceDate) || extraRow.raw.invoiceDate, product: (prev.raw && prev.raw.product) || extraRow.raw.product },
+          ops: { ...(prev.ops || {}), coordinatorPrintedAt: (prev.ops && prev.ops.coordinatorPrintedAt) || extraRow.ops.coordinatorPrintedAt, coordinatorPrintCompany: (prev.ops && prev.ops.coordinatorPrintCompany) || extraRow.ops.coordinatorPrintCompany },
+        });
+      });
+    });
+    const carrierRows = [...byVin.values()];
     X.renderStock($('vsnd-last7-body'), ready ? X.computeStock(liveRows, prints, { month }) : null, ctx);
-    X.renderCarrierTimes($('ix-carrier-time-body'), ready ? X.computeCarrierTimes(liveRows, prints, { month }) : null, ctx);
+    X.renderCarrierTimes($('ix-carrier-time-body'), ready ? X.computeCarrierTimes(carrierRows, prints, { month }) : null, ctx);
     X.renderCompanyCity($('ix-company-city-body'), dash ? X.computeCompanyCity(prints, { month }) : null, ctx);
     const meta = $('ix-carrier-time-meta');
     if (meta) meta.textContent = `· ${monthLabel(month) || month} · invoice date ↔ delivery note`;
@@ -1746,15 +1837,17 @@
     changed_out: 'Changed away',
   };
 
+  function carrierVinYm(v) {
+    if (!v) return '';
+    const printed = v.status === 'printed' || v.status === 'display' || v.status === 'internal';
+    if (printed) return ymOfIso(v.printedAt) || ymOfIso(v.proformaDate);
+    return ymOfIso(v.sheetMonth) || ymOfIso(v.proformaDate) || ymOfIso(v.assignedAt) || ymOfIso(v.changedAt) || ymOfIso(v.printedAt);
+  }
+
   function monthCarrierStats() {
     const ym = currentYm();
-    const nowYm = new Date().toISOString().slice(0, 7);
     return ((dash && dash.carrierStats) || []).map((c) => {
-      const vins = (c.vins || []).filter((v) => {
-        const t = v.printedAt || v.changedAt;
-        if (t) return inMonth(t, ym);
-        return ym === nowYm;
-      });
+      const vins = (c.vins || []).filter((v) => !ym || carrierVinYm(v) === ym);
       const count = (status) => vins.filter((v) => v.status === status).length;
       const waiting = count('waiting');
       const printed = count('printed');
@@ -1784,6 +1877,10 @@
       return;
     }
     const stats = monthCarrierStats();
+    const ym = currentYm();
+    const lbl = monthLabel(ym) || ym;
+    const meta = $('ix-carrier-meta');
+    if (meta) meta.textContent = `· لكل شركة · ${lbl}`;
     const sum = (k) => stats.reduce((n, c) => n + (Number(c[k]) || 0), 0);
     const max = Math.max(1, ...stats.map((c) => c.total || 0));
     const seg = (c, k) => (c[k] ? `<i class="cs-seg cs-seg--${k}" style="width:${(c[k] / max) * 100}%" title="${esc(CARRIER_STATUS_LABEL[k])}: ${esc(c[k])}"></i>` : '');
@@ -1804,7 +1901,7 @@
             <span class="vsnd-hbar-lbl">${esc(c.company)}${c.changedIn ? `<em class="cs-chg cs-chg--in">+${esc(c.changedIn)}</em>` : ''}${c.changedOut ? `<em class="cs-chg cs-chg--out">−${esc(c.changedOut)}</em>` : ''}</span>
             <span class="vsnd-hbar-track cs-track">${seg(c, 'waiting')}${seg(c, 'printed')}${seg(c, 'display')}${seg(c, 'internal')}</span>
             <b>${esc(c.total || 0)}</b>
-          </button>`).join('') || '<p class="chart-empty" style="margin:0;font-size:.75rem">No carrier assignments yet</p>'}
+          </button>`).join('') || `<p class="chart-empty" style="margin:0;font-size:.75rem">No الناقل VINs in ${esc(lbl)}.</p>`}
       </div>`;
     const btn = $('carrier-show-schedule');
     if (btn) btn.onclick = () => openCarrierSchedule();
@@ -1824,7 +1921,7 @@
       <div class="drawer-head vsnd-sheet-head">
         <div>
           <h2>🚚 ${esc(c.company)}</h2>
-          <p class="sub">${esc(c.total)} VIN(s) · everything captured from employee.html (Hanouf / Rasha) + coordinator.html</p>
+          <p class="sub">${esc(c.total)} VIN(s) · ${esc(monthLabel(currentYm()) || currentYm())} · employee.html + coordinator.html</p>
         </div>
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
@@ -1863,9 +1960,50 @@
     });
   }
 
+  function monthCarrierPivot() {
+    const ym = currentYm();
+    const src = dash && dash.carrierPivot;
+    if (!src) return { total: 0, cities: [], rows: [], cityTotals: {} };
+    const keep = (v) => !ym || ymOfIso(v && (v.printedAt || v.proformaDate)) === ym;
+    const citySet = new Set();
+    const rows = (src.rows || []).map((r) => {
+      const cells = {};
+      let total = 0;
+      Object.keys(r.cells || {}).forEach((city) => {
+        const vins = ((r.cells[city] && r.cells[city].vins) || []).filter(keep);
+        if (!vins.length) return;
+        cells[city] = { count: vins.length, vins };
+        total += vins.length;
+        citySet.add(city);
+      });
+      return { company: r.company, total, cells };
+    }).filter((r) => r.total);
+    const cities = (src.cities || []).filter((c) => citySet.has(c));
+    const cityTotals = {};
+    cities.forEach((city) => {
+      cityTotals[city] = rows.reduce((s, r) => s + ((r.cells[city] && r.cells[city].count) || 0), 0);
+    });
+    return {
+      total: rows.reduce((s, r) => s + r.total, 0),
+      cities,
+      rows,
+      cityTotals,
+    };
+  }
+
   function openCarrierSchedule(focusCompany) {
-    if (!dash || !dash.carrierPivot) return;
-    const pivot = dash.carrierPivot;
+    const pivot = monthCarrierPivot();
+    if (!pivot.cities.length && !pivot.rows.length) {
+      openDrawer(`
+        <div class="drawer-head vsnd-sheet-head">
+          <div>
+            <h2>الناقل × المدينة · schedule</h2>
+            <p class="sub">No prints in ${esc(monthLabel(currentYm()) || currentYm())}</p>
+          </div>
+          <button type="button" class="btn" id="detail-close">Close</button>
+        </div>`);
+      return;
+    }
     const cities = pivot.cities || [];
     const rows = focusCompany
       ? (pivot.rows || []).filter((r) => r.company === focusCompany)
@@ -1877,7 +2015,7 @@
       <div class="drawer-head vsnd-sheet-head">
         <div>
           <h2>الناقل × المدينة · schedule</h2>
-          <p class="sub">${esc(pivot.total || 0)} VIN(s) from coordinator.html · click a number for VIN list</p>
+          <p class="sub">${esc(pivot.total || 0)} VIN(s) · ${esc(monthLabel(currentYm()) || currentYm())} · coordinator.html · click a number for VIN list</p>
         </div>
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
@@ -1931,7 +2069,7 @@
   }
 
   function showPivotVins(company, city, na) {
-    const pivot = dash && dash.carrierPivot;
+    const pivot = monthCarrierPivot();
     if (!pivot) return;
     const host = $('pivot-vin-host');
     if (!host) return;
@@ -2080,7 +2218,6 @@
     }
     renderVsndCharts(cal);
     if (slaDash && slaDash.controlCenter) {
-      renderControlKpis('vsnd-sla-kpis', slaDash.controlCenter);
       renderControlKpis('sla-control-kpis', slaDash.controlCenter);
     }
 
