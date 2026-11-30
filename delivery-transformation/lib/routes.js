@@ -978,137 +978,6 @@ function createDeliveryTransformationRouter(opts = {}) {
     return res.json({ ok: true, ...result, ...buildInventoryPayload(req.dtUser) });
   });
 
-  function finderKey(value) {
-    return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  }
-
-  const FINDER_RAW_FIELDS = [
-    ['salesAdvisor', 'S/A'],
-    ['product', 'Product'],
-    ['vin', 'VIN'],
-    ['salesOrder', 'Sales Order'],
-    ['gtLocation', 'GT Location'],
-    ['vehicleLocation', 'Vehicle Location'],
-    ['salesType', 'Sales Type'],
-    ['invoiceOwner', 'Invoice Owner'],
-    ['userName', 'Customer'],
-    ['proformaDate', 'Proforma Date'],
-    ['invoiceDate', 'Invoice Date'],
-    ['leadTime', 'Lead Time'],
-    ['phone', 'Phone'],
-    ['pic', 'PIC'],
-    ['date', 'Date'],
-  ];
-
-  function finderRawPayload(raw, ops, columns) {
-    const src = raw || {};
-    const vin = String(src.vin || '').trim();
-    const order = String(src.salesOrder || '').trim();
-    const full = Array.isArray(columns) && columns.length
-      ? columns.map((col) => ({
-        letter: String(col.letter || ''),
-        label: String(col.label || col.letter || ''),
-        value: String(col.value != null ? col.value : '').trim(),
-      }))
-      : FINDER_RAW_FIELDS.map(([key, label]) => ({
-        letter: '',
-        label,
-        value: String(src[key] != null ? src[key] : '').trim(),
-      }));
-    return {
-      vin,
-      order,
-      status: String((ops && ops.opsStatus) || '').trim(),
-      employee: String((ops && ops.assignedEmployeeName) || '').trim(),
-      full: Array.isArray(columns) && columns.length > 0,
-      raw: full,
-    };
-  }
-
-  function collectFinderRows(q) {
-    const seen = new Set();
-    const rows = [];
-    const push = (raw, ops, columns) => {
-      const vin = String((raw && raw.vin) || '').trim();
-      const order = String((raw && raw.salesOrder) || '').trim();
-      const vinKey = finderKey(vin);
-      const orderKey = finderKey(order);
-      if (!vinKey.includes(q) && !orderKey.includes(q)) return;
-      const id = [
-        vinKey,
-        orderKey,
-        finderKey(raw && raw.userName),
-        finderKey(raw && raw.proformaDate),
-      ].join('|');
-      if (seen.has(id)) return;
-      seen.add(id);
-      const row = finderRawPayload({ ...(raw || {}), vin: vin || (raw && raw.vin) || '' }, ops, columns);
-      row.exact = vinKey === q || orderKey === q;
-      rows.push(row);
-    };
-    const index = salesRawIndex();
-    store.allVehicles().forEach((v) => {
-      const saved = index[v.storeKey] || index[normVin(v.vin)];
-      const merged = { ...(v.raw || {}) };
-      if (saved && saved.raw) {
-        Object.entries(saved.raw).forEach(([k, val]) => {
-          if (val !== '' && val != null) merged[k] = val;
-        });
-      }
-      merged.vin = v.vin;
-      push(merged, v.ops, saved && saved.columns);
-    });
-    Object.values(index).forEach((saved) => {
-      if (!saved || !saved.raw) return;
-      push({ ...saved.raw, vin: saved.vin || saved.raw.vin }, null, saved.columns);
-    });
-    Object.values(pendingMap()).forEach((pending) => {
-      if (!pending || !pending.raw) return;
-      push({ ...pending.raw, vin: pending.vin || pending.raw.vin }, null, pending.columns);
-    });
-    return rows
-      .sort((a, b) => Number(b.exact) - Number(a.exact) || String(a.vin).localeCompare(String(b.vin)))
-      .slice(0, 20)
-      .map(({ exact, ...row }) => row);
-  }
-
-  /** VIN Finder — full Sales Raw row uploaded from employee.html. */
-  router.get('/vin-finder', (req, res) => {
-    const rawQ = String((req.query && (req.query.q || req.query.vin || req.query.order)) || '').trim();
-    const q = finderKey(rawQ);
-    if (q.length < 4) {
-      return res.status(400).json({ error: 'Type at least 4 characters of the VIN or order number' });
-    }
-    const rows = collectFinderRows(q);
-    return res.json({ q: rawQ, total: rows.length, rows });
-  });
-
-  /**
-   * Batch VIN Finder — exact order-number or VIN matches only (same Live Sheet fields as /vin-finder).
-   * body: { keys: string[] } → { results: { [normalisedKey]: { vin, order, status, employee } } }
-   */
-  router.post('/vin-finder/lookup', (req, res) => {
-    const raw = Array.isArray(req.body && req.body.keys) ? req.body.keys : [];
-    const wanted = new Set(raw.slice(0, 3000).map(finderKey).filter((k) => k.length >= 4));
-    const results = {};
-    if (wanted.size) {
-      store.allVehicles().forEach((v) => {
-        const row = {
-          vin: v.vin,
-          order: String((v.raw && v.raw.salesOrder) || '').trim(),
-          status: String((v.ops && v.ops.opsStatus) || '').trim(),
-          employee: String((v.ops && v.ops.assignedEmployeeName) || '').trim(),
-        };
-        [finderKey(v.vin), finderKey(row.order)].forEach((k) => {
-          if (!k || !wanted.has(k)) return;
-          const prev = results[k];
-          if (!prev || (!prev.status && row.status)) results[k] = row;
-        });
-      });
-    }
-    return res.json({ total: Object.keys(results).length, results });
-  });
-
   /** Live Sheet — every role can list; edit only admin/employee via PATCH */
   router.get('/live-sheet', auth, (req, res) => {
     monthClose.rollSheetMonths(store);
@@ -1717,10 +1586,9 @@ function createDeliveryTransformationRouter(opts = {}) {
     let changed = false;
     Object.entries(incoming || {}).forEach(([k, val]) => {
       if (val === '' || val == null) return;
-      if (String(v.raw[k] ?? '') !== String(val)) {
-        v.raw[k] = val;
-        changed = true;
-      }
+      if (String(v.raw[k] || '').trim()) return;
+      v.raw[k] = val;
+      changed = true;
     });
     v.raw.vin = v.vin;
     if (changed) v.rawUpdatedAt = now;
@@ -1959,11 +1827,11 @@ function createDeliveryTransformationRouter(opts = {}) {
         }
         if (!isCurrent && !takeLastMonth) {
           if (v && !isLastMonth) {
-            // Already on the Live Sheet from an older month: refresh non-blank details, never clear or reassign.
+            // Already on the Live Sheet from an older month: fill empty details only, never clear or reassign.
             if (!v.raw) v.raw = emptyRaw();
             let changed = false;
             Object.entries(item.raw).forEach(([k, val]) => {
-              if (!val || String(v.raw[k] ?? '') === String(val)) return;
+              if (!val || String(v.raw[k] || '').trim()) return;
               v.raw[k] = val;
               changed = true;
             });
@@ -2197,10 +2065,9 @@ function createDeliveryTransformationRouter(opts = {}) {
         let changed = false;
         Object.entries(item.raw).forEach(([k, val]) => {
           if (val === '' || val == null) return;
-          if (String(v.raw[k] ?? '') !== String(val)) {
-            v.raw[k] = val;
-            changed = true;
-          }
+          if (String(v.raw[k] || '').trim()) return;
+          v.raw[k] = val;
+          changed = true;
         });
         if (changed) {
           v.rawUpdatedAt = now;
@@ -2209,12 +2076,8 @@ function createDeliveryTransformationRouter(opts = {}) {
         }
       });
 
-      summary.clearedCancels = clearMissingCancelRows(
-        new Set(parsed.items.map((item) => normVin(item.vin))),
-        req.dtUser.name,
-        now,
-      );
-      summary.clearedCancel = summary.clearedCancels.length;
+      summary.clearedCancels = [];
+      summary.clearedCancel = 0;
       summary.replacements = [];
       summary.removedCancel = 0;
 
@@ -2233,7 +2096,7 @@ function createDeliveryTransformationRouter(opts = {}) {
         user: req.dtUser.name,
         action: 'upload_sales_raw',
         oldValue: filename,
-        newValue: `${summary.matched} matched · ${summary.updated} updated · ${summary.assignable} to Assignment · ${summary.clearedCancel} الغاء cleared · ${summary.cancelReview} الغاء changed for review`,
+        newValue: `${summary.matched} matched · ${summary.updated} updated · ${summary.assignable} to Assignment · ${summary.cancelReview} الغاء kept for review`,
       });
       store.save();
       summary.pendingTotal = Object.keys(pending).length;
@@ -2670,17 +2533,22 @@ function createDeliveryTransformationRouter(opts = {}) {
     const print = store.data.prints.find((p) => p && p.id === id);
     if (!print) return res.status(404).json({ error: 'Archive copy not found' });
     const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const keep = (incoming, prev) => {
+      if (incoming == null) return prev;
+      const s = String(incoming).trim();
+      return s || prev;
+    };
     const next = {
-      company: body.company != null ? String(body.company).trim() : print.company,
-      city: body.city != null ? String(body.city).trim() : print.city,
-      invoiceNumber: body.invoiceNumber != null ? String(body.invoiceNumber).trim() : print.invoiceNumber,
-      note: body.note != null ? String(body.note).trim() : print.note,
+      company: keep(body.company, print.company),
+      city: keep(body.city, print.city),
+      invoiceNumber: keep(body.invoiceNumber, print.invoiceNumber),
+      note: keep(body.note, print.note),
     };
     const oldValue = [print.company, print.city, print.invoiceNumber, print.note].join(' · ');
-    print.company = next.company || '';
-    print.city = next.city || '';
-    print.invoiceNumber = next.invoiceNumber || '';
-    print.note = next.note || '';
+    print.company = next.company || print.company || '';
+    print.city = next.city || print.city || '';
+    print.invoiceNumber = next.invoiceNumber || print.invoiceNumber || '';
+    print.note = next.note != null ? next.note : (print.note || '');
     print.updatedAt = new Date().toISOString();
     print.updatedBy = req.dtUser.name;
     store.pushAudit({
@@ -2991,36 +2859,13 @@ function createDeliveryTransformationRouter(opts = {}) {
     return res.json({ ok: true, results });
   });
 
-  /** Remove selected VINs from the Live Sheet; a full snapshot is kept in the audit log. */
-  router.post('/remove', auth, requireRole('admin', 'hanouf', 'employee'), (req, res) => {
-    const vins = selectedVins(req);
-    if (!vins.length) return res.status(400).json({ error: 'Select at least one VIN' });
-    const results = vins.map((vin) => {
-      const v = store.getVehicle(vin);
-      if (!v) return { vin, ok: false, error: 'VIN not found' };
-      store.deleteVehicle(vin);
-      store.pushAudit({
-        vin, user: req.dtUser.name, action: 'remove_vin', oldValue: JSON.stringify(v), newValue: '',
-      });
-      return { vin, ok: true };
-    });
-    store.save();
-    return res.json({ ok: true, results });
+  /** VINs stay on the Live Sheet. Existing entries are never deleted. */
+  router.post('/remove', auth, requireRole('admin', 'hanouf', 'employee'), (_req, res) => {
+    return res.status(403).json({ error: 'VINs are kept. Existing entries are not deleted.' });
   });
 
-  router.delete('/vehicles/:vin', auth, requireRole('admin'), (req, res) => {
-    const key = normVin(req.params.vin);
-    if (!store.getVehicle(key)) return res.status(404).json({ error: 'VIN not found' });
-    store.deleteVehicle(key);
-    store.pushAudit({
-      vin: key,
-      user: req.dtUser.name,
-      action: 'delete_vin',
-      oldValue: key,
-      newValue: '',
-    });
-    store.save();
-    return res.json({ ok: true });
+  router.delete('/vehicles/:vin', auth, requireRole('admin'), (_req, res) => {
+    return res.status(403).json({ error: 'VINs are kept. Existing entries are not deleted.' });
   });
 
   // ——— Assignment: auto-suggest by sales type, Hanouf confirms ———
@@ -3854,14 +3699,11 @@ function createDeliveryTransformationRouter(opts = {}) {
           pending: Object.keys((store.data.meta && store.data.meta.pendingAssignments) || {}).length,
         });
       }
-      const live = store.data;
-      live.vehicles = parsed.vehicles;
-      live.attendance = parsed.attendance;
+      store.mergeVehicles(parsed.vehicles);
+      store.mergeAttendance(parsed.attendance);
       store.mergePrints(parsed.prints);
-      live.audit = parsed.audit;
-      live.meta = parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {};
-      if (!Array.isArray(live.meta.customCarriers)) live.meta.customCarriers = [];
-      if (!Array.isArray(live.meta.customCities)) live.meta.customCities = [];
+      store.mergeAudit(parsed.audit);
+      store.mergeMeta(parsed.meta);
       store.pushAudit({
         vin: '',
         user: req.dtUser.name,

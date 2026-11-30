@@ -907,7 +907,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     return String($('branch_to').value || '').trim();
   }
 
-  /** Every company with how many cars it took — independent of attendance.html check-ins. */
+  /** Every company with how many cars it took. */
   async function loadAttendanceOptions() {
     if (isWarehouse()) return;
     lastLock = assignedCarrier();

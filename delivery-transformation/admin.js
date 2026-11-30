@@ -271,7 +271,7 @@
     const host = $('attend-chart');
     const rows = monthCompanies();
     if (!rows.length) {
-      host.innerHTML = `<p class="chart-empty">No attendance or printed notes in ${esc(monthLabel(currentYm()) || currentYm())}. Drivers check in on attendance.html; notes come from coordinator print.</p>`;
+      host.innerHTML = `<p class="chart-empty">No attendance or printed notes in ${esc(monthLabel(currentYm()) || currentYm())}. Notes come from coordinator print.</p>`;
       return;
     }
     const max = Math.max(1, ...rows.map((c) => Math.max(c.arrived, c.notes)));
@@ -1019,7 +1019,7 @@
       <div class="drawer-head vsnd-sheet-head">
         <div>
           <h2>Free / Left · all companies</h2>
-          <p class="sub">${esc(freeTotal)} free · ${esc(leftTotal)} left · live from attendance.html + coordinator print</p>
+          <p class="sub">${esc(freeTotal)} free · ${esc(leftTotal)} left · live from coordinator print</p>
         </div>
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
@@ -2924,7 +2924,7 @@
   async function uploadFullExcel(file) {
     const hint = $('xls-all-hint');
     if (!file) return;
-    if (!confirm('Read this Excel into Delivery Transformation? Extract all data replaces the saved records. The printed VINs, Live Sheet, and assignments file updates those sheets and leaves a blank cell as it is.')) return;
+    if (!confirm('Read this Excel into Delivery Transformation? New rows are added. Existing entries stay as they are and are not deleted. A blank cell does not clear a saved value.')) return;
     if (hint) hint.textContent = `Uploading ${file.name}…`;
     try {
       const res = await fetch(`${window.DTX.API}/import/full`, {
@@ -2995,7 +2995,7 @@
   if ($('backup-restore')) {
     $('backup-restore').addEventListener('click', async () => {
       const when = backup && backup.lastAt ? fmtWhen(backup.lastAt) : 'the last snapshot';
-      if (!confirm(`Restore employee.html and coordinator.html from ${when}? Current live data will be replaced.`)) return;
+      if (!confirm(`Restore missing records from ${when}? Live entries stay as they are and are not deleted.`)) return;
       $('backup-hint').textContent = 'Restoring…';
       try {
         backup = await api('/backup/restore', { method: 'POST' });

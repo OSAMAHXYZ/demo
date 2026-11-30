@@ -7,8 +7,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=20261130f" />
-  <link rel="stylesheet" href="admin-layout.css?v=20261130f" />
+  <link rel="stylesheet" href="admin.css?v=20261130h" />
+  <link rel="stylesheet" href="admin-layout.css?v=20261130h" />
 </head>
 <body class="lx">
   <div class="collector-gate" id="collector-gate">
@@ -56,8 +56,6 @@
       <p class="lx-nav-label">Other pages</p>
       <a href="coordinator.html">Coordinator</a>
       <a href="employee.html">Employee</a>
-      <a href="inventory-managment.html">Inventory</a>
-      <a href="attendance.html" target="_blank" rel="noopener">Attendance</a>
     </nav>
     <div class="lx-side-foot">
       <span id="who" class="badge">—</span>
@@ -265,7 +263,7 @@
           <p class="hint">
             Extract three sheets for the month in the top bar: printed VIN details from the coordinator, the Live Sheet, and assignments
             (who has each VIN, plus VINs still pending). Extract all data saves every record.
-            Upload either file and the system reads it. A blank cell does not clear a saved value.
+            Upload adds missing records only. Existing entries stay as they are and are never deleted.
           </p>
           <div class="toolbar" style="margin-top:10px">
             <button type="button" class="btn-primary" id="xls-data">Extract printed + sheet + assignments</button>
@@ -277,7 +275,7 @@
         </div>
         <div class="card backup-card" id="backup-card">
           <h2>Data backup — all program data</h2>
-          <p class="hint">A full snapshot is saved automatically every 10 minutes: Live Sheet, assignments, coordinator prints, attendance, audit, and settings. Download keeps that saved copy. Restore puts that copy back on employee.html and coordinator.html.</p>
+          <p class="hint">Every update is saved at once. A snapshot is written with each save. Restore fills missing records from that copy — live entries are not changed or deleted.</p>
           <div class="backup-meta" id="backup-meta">Last saved — · next scan —</div>
           <div class="toolbar" style="margin-top:10px">
             <button type="button" class="btn" id="backup-save">Save snapshot now</button>
@@ -660,8 +658,8 @@
   <script src="../scripts/muthakara-field-layout.js"></script>
   <script src="../scripts/check-note-field-layout.js"></script>
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="live.js?v=20261101a"></script>
-  <script src="admin-insights.js?v=20261130f"></script>
-  <script src="admin.js?v=20261130f"></script>
+  <script src="live.js?v=20261130h"></script>
+  <script src="admin-insights.js?v=20261130h"></script>
+  <script src="admin.js?v=20261130h"></script>
 </body>
 <
