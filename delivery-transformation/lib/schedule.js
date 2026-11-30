@@ -374,14 +374,13 @@ const VSND_ROWS = Object.freeze([
   { status: 'PSFU', label: 'PSFU', tone: 'psfu', icon: '🚚' },
   { status: 'تم التسليم', label: 'تم التسليم', tone: 'delivered', icon: '🚗' },
   { status: 'جاهز للتسليم', label: 'جاهز للتسليم', tone: 'ready', icon: '📦' },
+  { status: 'تسليم متقدم', label: 'تسليم متقدم', tone: 'advance', icon: '🚐' },
   { status: 'صادرة', label: 'صادر', tone: 'issued', icon: '📋' },
   { status: 'مرور', label: 'مرور', tone: 'traffic', icon: '📄' },
-  { status: 'رجوع مرور', label: 'رجوع مرور', tone: 'traffic-return', icon: '↩' },
   { status: 'بطاقة', label: 'بطاقة', tone: 'card', icon: '🪪' },
   { status: 'فسح', label: 'فسح', tone: 'clearance', icon: '🏢' },
   { status: 'معلقة', label: 'معلقة', tone: 'hold', icon: '⏸' },
   { status: 'الغاء', label: 'الغاء', tone: 'cancel', icon: '✕' },
-  { status: 'تسليم متقدم', label: 'تسليم متقدم', tone: 'advance', icon: '🚐' },
 ]);
 
 function previousMonthKey(ym) {
@@ -396,9 +395,14 @@ function previousMonthKey(ym) {
   return `${y}-${String(mo).padStart(2, '0')}`;
 }
 
-function isClosedDelivery(status, invoiceDate) {
+function isDeliveredOpsStatus(status) {
   const s = String(status || '').trim();
-  return !!invoiceDate || s === 'Claimed' || s === 'تم التسليم';
+  const lower = s.toLowerCase();
+  return lower === 'claimed' || lower === 'psfu' || s === 'تم التسليم';
+}
+
+function isClosedDelivery(status, invoiceDate) {
+  return !!invoiceDate || isDeliveredOpsStatus(status);
 }
 
 function daysInMonth(ym) {
@@ -446,7 +450,8 @@ function computeVsndCalendar({ vehicles, today, month, slaItems, slaControl, now
     const inv = dayKey(v.raw && v.raw.invoiceDate);
     const status = String((v.ops && v.ops.opsStatus) || '').trim();
 
-    if (inv && inv.slice(0, 7) === ym) {
+    const statusDelivered = isDeliveredOpsStatus(status) && p && p.slice(0, 7) === ym;
+    if ((inv && inv.slice(0, 7) === ym) || statusDelivered) {
       if (vinKey && !seenDelivered.has(vinKey)) {
         seenDelivered.add(vinKey);
         delivered += 1;
@@ -455,7 +460,7 @@ function computeVsndCalendar({ vehicles, today, month, slaItems, slaControl, now
 
     const prev = previousMonthKey(ym);
     const carried = !!(p && p.slice(0, 7) === prev && !isClosedDelivery(status, inv));
-    const isVsnd = !!((p && p.slice(0, 7) === ym && !inv) || carried);
+    const isVsnd = !!((p && p.slice(0, 7) === ym && !inv && !isDeliveredOpsStatus(status)) || carried);
     if (isVsnd && vinKey && !seenVsnd.has(vinKey)) {
       seenVsnd.add(vinKey);
       notDelivered += 1;
@@ -484,7 +489,7 @@ function computeVsndCalendar({ vehicles, today, month, slaItems, slaControl, now
       product: (v.raw && v.raw.product) || '',
       city: String((v.ops && (v.ops.transferCity || v.ops.coordinatorPrintCity)) || '').trim(),
       isVsnd,
-      isDelivered: !!inv,
+      isDelivered: !!inv || isDeliveredOpsStatus(status),
       statusChangedAt: evalRow.statusChangedAt,
       statusAgeHours: evalRow.statusAgeHours,
       slaWarning: evalRow.slaWarning,
@@ -736,20 +741,20 @@ function buildVsndAnalytics({ vehicles, ym, today, todayDay, days, psfuTarget, r
     const city = String((v.ops && (v.ops.transferCity || v.ops.coordinatorPrintCity)) || '').trim() || 'Other';
     const employee = String((v.ops && v.ops.assignedEmployeeName) || '').trim() || 'Unassigned';
 
-    // Last-7 delivered bars: Col V day in month
-    if (inv && inv.slice(0, 7) === ym) {
-      const d = Number(inv.slice(8, 10));
-      if (d && (!vinKey || !seenDel.has(`${vinKey}:${d}`))) {
-        if (vinKey) seenDel.add(`${vinKey}:${d}`);
-        deliveredByDay.set(d, (deliveredByDay.get(d) || 0) + 1);
-      }
+    // Last-7 delivered bars: Col V day in month, or CLAIMED / PSFU / تم التسليم on the proforma day
+    const deliveredDay = (inv && inv.slice(0, 7) === ym)
+      ? Number(inv.slice(8, 10))
+      : (isDeliveredOpsStatus(status) && p && p.slice(0, 7) === ym ? Number(p.slice(8, 10)) : 0);
+    if (deliveredDay && (!vinKey || !seenDel.has(`${vinKey}:${deliveredDay}`))) {
+      if (vinKey) seenDel.add(`${vinKey}:${deliveredDay}`);
+      deliveredByDay.set(deliveredDay, (deliveredByDay.get(deliveredDay) || 0) + 1);
     }
 
-    // VSND pool + last-7 VSND bars: Col P in month · Col V empty
+    // VSND pool + last-7 VSND bars: Col P in month · Col V empty · not CLAIMED / PSFU / تم التسليم
     // plus last month's VINs that are still not delivered
     const prev = previousMonthKey(ym);
     const carried = !!(p && p.slice(0, 7) === prev && !isClosedDelivery(status, inv));
-    if (!((p && p.slice(0, 7) === ym && !inv) || carried)) return;
+    if (!((p && p.slice(0, 7) === ym && !inv && !isDeliveredOpsStatus(status)) || carried)) return;
     let day = Number(p.slice(8, 10));
     if (carried && day > days) day = days;
     if (vinKey) {
@@ -778,7 +783,6 @@ function buildVsndAnalytics({ vehicles, ym, today, todayDay, days, psfuTarget, r
     'تسليم متقدم': '#ea580c',
     'صادرة': '#7c3aed',
     'مرور': '#0284c7',
-    'رجوع مرور': '#4f46e5',
     'بطاقة': '#e11d48',
     'فسح': '#0f766e',
     'معلقة': '#64748b',
@@ -793,11 +797,7 @@ function buildVsndAnalytics({ vehicles, ym, today, todayDay, days, psfuTarget, r
       color: statusColors[r.status] || '#64748b',
     }))
     .filter((x) => x.count > 0)
-    .sort((a, b) => {
-      const ia = VSND_ROWS.findIndex((r) => r.status === a.status);
-      const ib = VSND_ROWS.findIndex((r) => r.status === b.status);
-      return (ia === -1 ? VSND_ROWS.length : ia) - (ib === -1 ? VSND_ROWS.length : ib);
-    });
+    .sort((a, b) => b.count - a.count);
 
   const vsndStatusMap = new Map();
   vsnd.forEach((v) => {
@@ -816,11 +816,7 @@ function buildVsndAnalytics({ vehicles, ym, today, todayDay, days, psfuTarget, r
         color: statusColors[status] || '#64748b',
       };
     })
-    .sort((a, b) => {
-      const ia = VSND_ROWS.findIndex((r) => r.status === a.status);
-      const ib = VSND_ROWS.findIndex((r) => r.status === b.status);
-      return (ia === -1 ? VSND_ROWS.length : ia) - (ib === -1 ? VSND_ROWS.length : ib);
-    });
+    .sort((a, b) => b.count - a.count);
 
   let onTrack = 0;
   let dueToday = 0;

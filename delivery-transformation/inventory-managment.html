@@ -8,10 +8,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="inventory-managment.css?v=20261001gx1" />
-  <link rel="stylesheet" href="dt-motion.css?v=20261121a" />
 </head>
 <body>
-  <script src="dt-motion.js?v=20261121a"></script>
   <div class="login-screen" id="login-screen">
     <div class="login-card">
       <div class="brand">
@@ -60,7 +58,22 @@
       <p class="hint">Selecting a VIN puts it in your stock. It is <strong>not</strong> removed from this list until منسق التسليم generates a PDF in coordinator.html. <strong>Ruba</strong> must label each car as <strong>Display</strong> or <strong>Delivery</strong>.</p>
 
       <div class="toolbar">
-        <input type="search" id="search" placeholder="Search VIN / product / customer / stock owner…" />
+        <input type="search" id="search" placeholder="Search VIN / product / location / customer / stock owner…" />
+        <select id="filter-stock">
+          <option value="">All stock status</option>
+          <option>STOCK IN</option>
+          <option>WITH DELIVERY NOTE</option>
+          <option>SWAPPED IN</option>
+          <option>SWAPPED OUT</option>
+          <option>FREE IN MY STOCK</option>
+          <option>NEW ALLOCATION</option>
+          <option>MISSING FROM RTL</option>
+          <option>UNDEFINED</option>
+          <option>REMOVED</option>
+        </select>
+        <select id="filter-location">
+          <option value="">All locations</option>
+        </select>
         <div class="tabs" id="view-tabs">
           <button type="button" class="tab active" data-view="all">All VINs</button>
           <button type="button" class="tab" data-view="mine">My stock</button>
@@ -90,8 +103,11 @@
               <th>Product</th>
               <th>Type</th>
               <th>Proforma</th>
+              <th>Invoice</th>
               <th>Customer</th>
               <th>Employee</th>
+              <th>Location</th>
+              <th>Stock status</th>
               <th>Source</th>
               <th>Stock</th>
               <th>Label</th>
@@ -102,55 +118,7 @@
         </table>
       </div>
       <p class="empty hidden" id="empty">No VINs match this view.</p>
-
-      <section class="rtl-panel" id="rtl-panel">
-        <div class="rtl-head">
-          <div>
-            <h2>RTL inventory</h2>
-            <p class="hint" id="rtl-sync">Waiting for the next Admin Push to live.</p>
-          </div>
-        </div>
-        <div class="rtl-filters">
-          <input type="search" id="rtl-q" placeholder="VIN, model, employee, location" />
-          <select id="rtl-stock"><option value="">Stock status</option></select>
-          <select id="rtl-location"><option value="">Location</option></select>
-          <select id="rtl-city"><option value="">City</option></select>
-          <select id="rtl-company"><option value="">Company</option></select>
-          <select id="rtl-sales"><option value="">Proforma / invoice / delivered</option></select>
-          <input type="date" id="rtl-day" title="Snapshot or movement date" />
-        </div>
-        <div class="table-wrap">
-          <table class="data rtl-table">
-            <thead>
-              <tr>
-                <th>VIN</th>
-                <th>Model</th>
-                <th>Location</th>
-                <th>Employee</th>
-                <th>City</th>
-                <th>Company</th>
-                <th>Stock</th>
-                <th>Delivery note</th>
-                <th>Sales Raw</th>
-                <th>Updated</th>
-              </tr>
-            </thead>
-            <tbody id="rtl-rows"></tbody>
-          </table>
-        </div>
-        <p class="empty hidden" id="rtl-empty">No RTL rows match these filters.</p>
-      </section>
-    </div>
-  </div>
-
-  <div class="label-modal hidden" id="rtl-detail" aria-hidden="true">
-    <div class="label-modal-card rtl-detail-card">
-      <h2 id="rtl-detail-title">VIN</h2>
-      <p class="hint" id="rtl-detail-reason"></p>
-      <dl class="rtl-detail" id="rtl-detail-body"></dl>
-      <div class="label-modal-actions">
-        <button type="button" class="btn" id="rtl-detail-close">Close</button>
-      </div>
+      <p class="hint" id="vin-detail"></p>
     </div>
   </div>
 
@@ -168,6 +136,6 @@
   </div>
 
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="inventory-managment.js?v=20261018rtl1"></script>
+  <script src="inventory-managment.js?v=20261019d"></script>
 </body>
 </html>

@@ -19,14 +19,34 @@
 
   function card(row) {
     const status = row.status || '—';
+    const fields = Array.isArray(row.raw) && row.raw.length
+      ? row.raw
+      : [
+        { label: 'VIN', value: row.vin },
+        { label: 'Sales Order', value: row.order },
+      ];
+    const head = fields.map((field) => {
+      const letter = field.letter ? `<span>${esc(field.letter)}</span>` : '';
+      return `<th>${letter}${esc(field.label || field.letter || '')}</th>`;
+    }).join('');
+    const body = fields.map((field) => `<td>${esc(field.value || '—')}</td>`).join('');
+    const note = row.full
+      ? ''
+      : '<p class="raw-note">Showing the saved fields. Upload Sales Raw again to fill every Excel column.</p>';
     return `<article class="card">
       <h2>${esc(row.vin)}</h2>
-      <div class="grid">
-        <div><span>VIN number</span><strong>${esc(row.vin)}</strong></div>
-        <div><span>Order number</span><strong>${esc(row.order || '—')}</strong></div>
+      <div class="grid meta">
         <div><span>Current status</span><strong><span class="badge ${statusClass(status)}">${esc(status)}</span></strong></div>
         <div><span>Employee</span><strong>${esc(row.employee || '—')}</strong></div>
       </div>
+      <h3>Sales Raw · ${fields.length} columns</h3>
+      <div class="raw-scroll">
+        <table class="raw-cols">
+          <thead><tr>${head}</tr></thead>
+          <tbody><tr>${body}</tr></tbody>
+        </table>
+      </div>
+      ${note}
     </article>`;
   }
 
@@ -47,8 +67,8 @@
       if (!res.ok) throw new Error(data.error || res.statusText);
       const rows = data.rows || [];
       hint.textContent = rows.length
-        ? `${rows.length} match${rows.length === 1 ? '' : 'es'} on Live Sheet`
-        : 'No VIN or order found on Live Sheet.';
+        ? `${rows.length} Sales Raw row${rows.length === 1 ? '' : 's'}`
+        : 'No VIN or order found in the uploaded Sales Raw.';
       host.innerHTML = rows.length
         ? rows.map(card).join('')
         : '<p class="empty">No car matches this VIN or order number.</p>';

@@ -219,6 +219,21 @@ textarea:focus-visible {
   align-items: center;
   justify-content: flex-end;
 }
+.pii-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+  user-select: none;
+}
+.pii-toggle input { margin: 0; }
 .top-search {
   width: min(260px, 36vw);
   min-width: 140px;
@@ -1579,6 +1594,9 @@ table.live-sheet tr.selected td.col-num { box-shadow: inset 4px 0 0 var(--red) !
 }
 .asg-vin:hover { border-color: var(--navy); }
 .asg-vin.selected { border-color: var(--red); background: var(--red-soft); color: var(--red); }
+.asg-vin.is-cancel { border-color: #f0b429; background: #fffbeb; }
+.asg-vin small { display: block; margin-top: 4px; font-family: inherit; font-weight: 650; letter-spacing: 0; white-space: normal; max-width: 280px; }
+.asg-review-note { margin: 0 0 8px; }
 .asg-after { color: var(--green); font-weight: 800; }
 #asg-map-table td.num { text-align: center; }
 #asg-map-table tr.is-vacation td { background: #fffbeb; color: var(--muted); }
@@ -2608,6 +2626,10 @@ table.live-sheet thead tr.live-frow th.is-on {
 table.live-sheet tbody td {
   cursor: cell;
   user-select: none;
+}
+table.live-sheet.is-dragging,
+table.live-sheet.is-dragging * {
+  cursor: cell !important;
 }
 table.live-sheet tbody td.is-range {
   background-image: linear-gradient(rgba(37, 99, 235, 0.16), rgba(37, 99, 235, 0.16)) !important;

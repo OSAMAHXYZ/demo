@@ -11,46 +11,30 @@
     return !!(user && (user.id === 'collector' || user.role === 'admin'));
   }
 
-  const EMBED_VIEW = new URLSearchParams(location.search).get('view') === '1';
-  if (EMBED_VIEW) document.documentElement.classList.add('dt-embed');
-
   function showCollector(user) {
     $('collector-gate').classList.add('hidden');
     $('collector-app').classList.remove('hidden');
     startApp(user);
   }
 
-  async function collectorLogin(opts) {
-    const embed = EMBED_VIEW || !!(opts && opts.embed);
-    if (!embed) $('collector-error').textContent = '';
-    const post = (json) => api('/auth/collector', { method: 'POST', json });
+  function kickToGate(message) {
+    clearSession();
+    alert(message || 'Sign in again as Collector');
+    location.reload();
+  }
+
+  async function collectorLogin() {
+    $('collector-error').textContent = '';
     try {
-      let data;
-      if (embed) {
-        try {
-          data = await post({ view: '1' });
-        } catch {
-          data = await post({ password: ($('collector-pass') && $('collector-pass').value) || '1234' });
-        }
-      } else {
-        data = await post({ password: $('collector-pass').value });
-      }
+      const data = await api('/auth/collector', {
+        method: 'POST',
+        json: { password: $('collector-pass').value },
+      });
       setSession(data.token, data.user);
       showCollector(data.user);
     } catch (err) {
-      if (!embed) $('collector-error').textContent = err.message || 'Could not open collector';
-      else throw err;
+      $('collector-error').textContent = err.message || 'Could not open collector';
     }
-  }
-
-  function kickToGate(message) {
-    clearSession();
-    if (EMBED_VIEW) {
-      collectorLogin({ embed: true }).catch(() => {});
-      return;
-    }
-    alert(message || 'Sign in again as Collector');
-    location.reload();
   }
 
   $('collector-btn').addEventListener('click', collectorLogin);
@@ -64,14 +48,10 @@
           showCollector(me.user);
           return;
         }
-        if (!EMBED_VIEW) kickToGate('Collector access required');
-        else clearSession();
+        kickToGate('Collector access required');
       } catch {
         clearSession();
       }
-    }
-    if (EMBED_VIEW) {
-      try { await collectorLogin({ embed: true }); } catch { /* stay on the dashboard chrome */ }
     }
   }());
 
@@ -94,6 +74,10 @@
   let dashTimer = null;
   let dashInFlight = false;
   let pdfQuery = '';
+  let liveRows = null;
+  let liveAt = 0;
+  let ixScope = 'month';
+  const LIVE_TTL = 60000;
 
   DTXLive.wireHeader(user);
   if ($('who')) $('who').textContent = 'Collector';
@@ -320,7 +304,7 @@
     const team = empGap(t);
     if (kpis) {
       kpis.innerHTML = `
-        <div class="kpi"><strong>${esc(team.target || 0)}</strong><span>Team target</span></div>
+        <div class="kpi"><strong>${esc(team.target || 0)}</strong><span>Total target</span></div>
         <div class="kpi"><strong class="stay">${esc(team.mtd || 0)}</strong><span>MTD total</span></div>
         <div class="kpi"><strong class="sla-late-n">${esc(team.remaining || 0)}</strong><span>Still to target</span></div>
         <div class="kpi"><strong>${esc(achText(t.achPct))}</strong><span>Team Ach%</span></div>`;
@@ -346,7 +330,7 @@
       </button>`;
     }).join('') + `
       <div class="chart-row sla-row" style="cursor:default">
-        <span class="name">Team<small>Target ${team.target || '—'}</small></span>
+        <span class="name">Total target<small>${team.target || '—'}</small></span>
         <span class="bar" title="${team.mtd} MTD · ${team.remaining} to target">
           <i class="present" style="width:${(team.mtd / max) * 100}%"></i>
           <i class="sla-late" style="width:${(team.remaining / max) * 100}%"></i>
@@ -369,7 +353,7 @@
         </tr>`;
       }).join('') + `
         <tr class="emp-table-team">
-          <td><b>Team</b></td>
+          <td><b>Total target</b></td>
           <td class="num">${team.target || '—'}</td>
           <td class="num">${team.mtd}</td>
           <td class="num">${team.remaining}</td>
@@ -726,6 +710,7 @@
   }
 
   function openDrawer(html, { wide = false } = {}) {
+    if (window.DTXInsights) DTXInsights.restoreWide();
     const drawer = $('detail-drawer');
     drawer.classList.toggle('vsnd-sheet', !!wide);
     drawer.innerHTML = html;
@@ -735,6 +720,7 @@
   }
 
   function closeDrawer() {
+    if (window.DTXInsights && DTXInsights.restoreWide()) renderInventoryPanel();
     $('detail-back').classList.remove('open');
     const drawer = $('detail-drawer');
     if (drawer) drawer.classList.remove('vsnd-sheet');
@@ -921,12 +907,13 @@
           </h2>
           <div class="table-wrap" style="max-height:200px">
             <table class="data">
-              <thead><tr><th>VIN</th><th>Product</th><th>Printed</th><th>By</th></tr></thead>
+              <thead><tr><th>VIN</th><th>Product</th><th>Printed</th><th>Saved</th><th>By</th></tr></thead>
               <tbody>${(city.vins || []).map((v) => `
                 <tr>
                   <td class="detail-vin">${esc(v.vin)}</td>
                   <td>${esc(v.product || '—')}</td>
                   <td>${esc(fmtWhen(v.printedAt))}</td>
+                  <td>${esc(v.printMonth || '—')}</td>
                   <td>${esc(v.printedBy || '—')}</td>
                 </tr>`).join('')}</tbody>
             </table>
@@ -1045,42 +1032,36 @@
     return !!(p && p.slice(0, 7) === month && !inv);
   }
 
+  /** Stock In / Out (Live Sheet · location 7022), الناقل delivery time, Company × City. See admin-insights.js. */
+  function ixCtx() {
+    return {
+      esc,
+      openDrawer,
+      onVin: (vin) => {
+        closeDrawer();
+        if (window.DTXLive && DTXLive.openDrawer) DTXLive.openDrawer(vin, { mode: 'admin' });
+      },
+    };
+  }
+
   function renderInventoryPanel() {
-    const host = $('vsnd-last7-body');
-    if (!host) return;
-    const inv = inventoryDash;
-    if (!inv) {
-      host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">No inventory data</p>';
-      return;
-    }
-    const users = inv.users || [];
-    const stockIn = inv.stockIn != null ? inv.stockIn : users.reduce((s, u) => s + (u.stockIn || 0), 0);
-    const stockOut = inv.stockOut != null ? inv.stockOut : users.reduce((s, u) => s + (u.stockOut || 0), 0);
-    const max = Math.max(1, ...users.map((u) => Math.max(u.stockIn || 0, u.stockOut || 0)), stockIn, stockOut);
-    host.innerHTML = `
-      <div class="inv-compact-wrap">
-        <div class="inv-totals inv-totals-compact">
-          <div class="inv-total in"><span>Stock In</span><strong>${esc(stockIn)}</strong></div>
-          <div class="inv-total out"><span>Stock Out</span><strong>${esc(stockOut)}</strong></div>
-        </div>
-        <div class="inv-hbar-list">
-          ${users.map((u) => {
-            const inW = ((u.stockIn || 0) / max) * 100;
-            const outW = ((u.stockOut || 0) / max) * 100;
-            return `<div class="inv-hbar-row" title="${esc(u.name)} · ${u.stockIn || 0} in · ${u.stockOut || 0} out · ${u.notes || 0} delivery notes">
-              <span class="inv-hbar-name">${esc(u.name)}</span>
-              <span class="inv-hbar-tracks">
-                <span class="inv-hbar-track in"><i style="width:${inW}%"></i></span>
-                <span class="inv-hbar-track out"><i style="width:${outW}%"></i></span>
-              </span>
-              <span class="inv-hbar-nums"><b class="in">${esc(u.stockIn || 0)}</b>/<b class="out">${esc(u.stockOut || 0)}</b></span>
-            </div>`;
-          }).join('') || '<p class="chart-empty" style="margin:0;font-size:.75rem">No inventory users</p>'}
-        </div>
-        <div class="vsnd-mini-legend"><span><i class="del"></i> In</span><span><i class="vs"></i> Out</span></div>
-      </div>`;
-    const wide = $('inv-wide-btn');
-    if (wide) wide.onclick = () => openInventoryDetail();
+    const X = window.DTXInsights;
+    if (!X) return;
+    const prints = (dash && dash.prints) || [];
+    const month = (slaDash && slaDash.month) || empMonth || '';
+    const ctx = ixCtx();
+    const ready = !!(liveRows && dash);
+    X.renderStock($('vsnd-last7-body'), ready ? X.computeStock(liveRows, prints) : null, ctx);
+    X.renderCarrierTimes($('ix-carrier-time-body'), ready ? X.computeCarrierTimes(liveRows, prints, { month }) : null, ctx);
+    X.renderCompanyCity($('ix-company-city-body'), dash ? X.computeCompanyCity(prints, { month: ixScope === 'month' ? month : '' }) : null, ctx);
+    const meta = $('ix-carrier-time-meta');
+    if (meta) meta.textContent = `· ${monthLabel(month) || month || 'all months'} · invoice date ↔ delivery note`;
+    document.querySelectorAll('[data-ix-scope]').forEach((b) => {
+      b.classList.toggle('is-on', b.dataset.ixScope === ixScope);
+      b.onclick = () => { ixScope = b.dataset.ixScope; renderInventoryPanel(); };
+    });
+    const ccMeta = $('ix-company-city-meta');
+    if (ccMeta) ccMeta.textContent = ixScope === 'month' ? `· ${monthLabel(month) || month}` : '· all saved delivery notes';
   }
 
   function openInventoryDetail() {
@@ -1105,7 +1086,6 @@
             <div class="inv-detail-nums">
               <span><em>In</em><b>${esc(u.stockIn || 0)}</b></span>
               <span><em>Out</em><b>${esc(u.stockOut || 0)}</b></span>
-              <span><em>Notes</em><b>${esc(u.notes || 0)}</b></span>
               <span><em>Claims</em><b>${esc(u.claims || 0)}</b></span>
             </div>
             <div class="table-wrap vsnd-sheet-wrap" style="max-height:28vh">
@@ -1250,7 +1230,7 @@
         <div>
           <span class="vsnd-pill-lbl">Delivered · تم التسليم</span>
           <strong>${esc(cal.delivered || 0)}</strong>
-          <em>Current Month · Col V</em>
+          <em>Current Month · Col V or CLAIMED / PSFU / تم التسليم</em>
         </div>`;
     }
     if (vsndEl) {
@@ -1308,11 +1288,6 @@
     return `${y}-${String(mo).padStart(2, '0')}`;
   }
 
-  function isVinDelivered(v) {
-    const s = String((v && v.status) || '').trim();
-    return !!String((v && v.invoiceDate) || '').trim() || s === 'Claimed' || s === 'تم التسليم';
-  }
-
   function boardCompanyCities() {
     const month = (slaDash && slaDash.month) || empMonth || '';
     const prev = prevYm(month);
@@ -1321,9 +1296,11 @@
         const vins = (city.vins || []).filter((v) => {
           const ym = String(v.printedAt || v.proformaDate || '').slice(0, 7);
           if (!month) return true;
-          if (ym === month) return true;
-          return ym === prev && !isVinDelivered(v);
-        });
+          return ym === month || ym === prev;
+        }).map((v) => ({
+          ...v,
+          printMonth: String(v.printedAt || v.proformaDate || '').slice(0, 7) === prev ? prev : month,
+        }));
         return { city: city.city, count: vins.length, vins };
       }).filter((city) => city.count);
       return {
@@ -1351,8 +1328,16 @@
       return;
     }
     const rows = boardCompanyCities();
+    const month = (slaDash && slaDash.month) || empMonth || '';
+    const prev = prevYm(month);
+    let thisN = 0;
+    let lastN = 0;
+    rows.forEach((c) => (c.cities || []).forEach((city) => (city.vins || []).forEach((v) => {
+      if (prev && v.printMonth === prev) lastN += 1;
+      else thisN += 1;
+    })));
     if (!rows.length) {
-      host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">No coordinator prints this month. Last month’s undelivered prints stay in this chart.</p>';
+      host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">No saved coordinator prints for this month or last month.</p>';
       return;
     }
     host.innerHTML = `<div class="vsnd-hbars">${rows.map((c) => {
@@ -1367,7 +1352,7 @@
         <b>${esc(c.total)}</b>
       </button>`;
     }).join('')}</div>
-    <p class="hint" style="margin:6px 0 0">Printed by the coordinator this month, plus last month’s VINs that are still not delivered.</p>`;
+    <p class="hint" style="margin:6px 0 0">This month ${thisN}. Last month saved ${lastN}. Open a company to see each print.</p>`;
     host.querySelectorAll('[data-board-co]').forEach((b) => {
       const row = rows.find((c) => c.company === b.dataset.boardCo);
       b.addEventListener('click', () => openCompanyCities(b.dataset.boardCo, row));
@@ -2491,7 +2476,10 @@
         api(`/schedule/dashboard${monthQs}`).catch(() => null),
         api('/backup').catch(() => null),
         api('/inventory').catch(() => null),
-      ]);
+        (!liveRows || Date.now() - liveAt > LIVE_TTL)
+          ? api('/live-sheet').then((d) => { liveAt = Date.now(); return d; }).catch(() => null)
+          : Promise.resolve(null),
+      ]).then((res) => { if (res[5] && res[5].rows) liveRows = res[5].rows; return res; });
       dash = dashData;
       if (perfData) {
         perf = perfData;
@@ -2551,56 +2539,38 @@
     if (tab === 'schedule') loadSlaConfig().catch((err) => { if ($('sla-error')) $('sla-error').textContent = err.message; });
     if (tab === 'assign') loadAutoAssign().catch((err) => { if ($('aa-hint')) $('aa-hint').textContent = err.message; });
     if (tab === 'give') loadGive().catch((err) => { if ($('give-hint')) $('give-hint').textContent = err.message; });
-    if (tab === 'org') loadOrg().catch((err) => { if ($('org-msg')) $('org-msg').textContent = err.message; });
-    if (tab === 'overview' && window.DTOverview) window.DTOverview.load().catch(() => {});
-    if (tab === 'archive' && window.DTOverview) window.DTOverview.loadArchive().catch(() => {});
+    if (tab === 'org') loadOrg().catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
   }
 
   let orgData = { cities: [], companies: [] };
 
-  function orgMsg(text) {
-    if ($('org-msg')) $('org-msg').textContent = text || '';
-  }
-
-  function filteredOrg(list) {
-    const q = String(($('org-q') && $('org-q').value) || '').trim().toLowerCase();
-    const status = ($('org-status') && $('org-status').value) || '';
-    return list.filter((row) => {
-      if (status && row.status !== status) return false;
-      if (!q) return true;
-      return [row.name, row.country, row.code, row.cityName].join(' ').toLowerCase().includes(q);
-    });
+  function orgActive(row) {
+    return row && row.active !== false;
   }
 
   function renderOrg() {
-    const citySel = document.querySelector('#org-company-form select[name="cityId"]');
-    if (citySel) {
-      const current = citySel.value;
-      const active = (orgData.cities || []).filter((c) => c.status === 'active' || c.id === current);
-      citySel.innerHTML = '<option value="">No city</option>' + active.map((c) =>
-        `<option value="${esc(c.id)}">${esc(c.name)}${c.status === 'inactive' ? ' · inactive' : ''}</option>`).join('');
-      citySel.value = current;
-    }
-    const cities = filteredOrg(orgData.cities || []);
-    const cityHost = $('org-cities');
-    if (cityHost) {
-      cityHost.innerHTML = `<thead><tr><th>City</th><th>Country</th><th>Status</th><th>Companies</th><th></th></tr></thead><tbody>${
-        cities.map((c) => `<tr>
-          <td>${esc(c.name)}</td><td>${esc(c.country || '')}</td><td>${esc(c.status)}</td>
-          <td>${esc((c.companies || []).length)}</td>
-          <td><button type="button" class="btn" data-edit-city="${esc(c.id)}">Edit</button></td>
-        </tr>`).join('') || '<tr><td colspan="5">No cities</td></tr>'
-      }</tbody>`;
-    }
-    const companies = filteredOrg(orgData.companies || []);
-    const companyHost = $('org-companies');
-    if (companyHost) {
-      companyHost.innerHTML = `<thead><tr><th>Company</th><th>Code</th><th>City</th><th>Status</th><th></th></tr></thead><tbody>${
-        companies.map((c) => `<tr>
-          <td>${esc(c.name)}</td><td>${esc(c.code || '—')}</td><td>${esc(c.cityName || '—')}</td><td>${esc(c.status)}</td>
-          <td><button type="button" class="btn" data-edit-company="${esc(c.id)}">Edit</button></td>
-        </tr>`).join('') || '<tr><td colspan="5">No companies</td></tr>'
-      }</tbody>`;
+    const q = String(($('org-search') && $('org-search').value) || '').trim().toLowerCase();
+    const status = ($('org-status') && $('org-status').value) || '';
+    const match = (row) => {
+      if (status === 'active' && !orgActive(row)) return false;
+      if (status === 'inactive' && orgActive(row)) return false;
+      if (!q) return true;
+      return [row.name, row.country, row.code].join(' ').toLowerCase().includes(q);
+    };
+    const cities = (orgData.cities || []).filter(match);
+    const cityName = (id) => (orgData.cities.find((c) => c.id === id) || {}).name || '';
+    $('org-cities').innerHTML = `<thead><tr><th>City</th><th>Country</th><th>Status</th><th></th></tr></thead><tbody>${
+      cities.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.country || '')}</td><td>${orgActive(c) ? 'Active' : 'Inactive'}</td><td><button type="button" class="btn" data-org-edit="city" data-id="${esc(c.id)}">Edit</button></td></tr>`).join('')
+    }</tbody>`;
+    const companies = (orgData.companies || []).filter((c) => match({ ...c, country: cityName(c.cityId) }));
+    $('org-companies').innerHTML = `<thead><tr><th>Company</th><th>Code</th><th>City</th><th>Status</th><th></th></tr></thead><tbody>${
+      companies.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.code || '')}</td><td>${esc(cityName(c.cityId) || '—')}</td><td>${orgActive(c) ? 'Active' : 'Inactive'}</td><td><button type="button" class="btn" data-org-edit="company" data-id="${esc(c.id)}">Edit</button></td></tr>`).join('')
+    }</tbody>`;
+    const sel = $('org-city-select');
+    if (sel) {
+      const current = sel.value;
+      sel.innerHTML = `<option value="">No city</option>${(orgData.cities || []).filter(orgActive).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}`;
+      sel.value = current;
     }
   }
 
@@ -2609,38 +2579,38 @@
     renderOrg();
   }
 
-  async function saveOrgCity(form) {
-    const body = {
-      id: form.id.value,
-      name: form.name.value,
-      country: form.country.value,
-      status: form.status.value,
-    };
-    if (body.status === 'inactive' && body.id && !window.confirm('Deactivate this city? Historical companies keep the link.')) return;
-    const path = body.id ? `/org/cities/${encodeURIComponent(body.id)}` : '/org/cities';
-    await api(path, { method: body.id ? 'PUT' : 'POST', json: body });
-    form.reset();
-    form.country.value = 'Saudi Arabia';
-    form.status.value = 'active';
-    orgMsg('City saved.');
-    await loadOrg();
+  function fillOrgForm(kind, id) {
+    const form = $(kind === 'city' ? 'org-city-form' : 'org-company-form');
+    const row = (kind === 'city' ? orgData.cities : orgData.companies).find((item) => item.id === id);
+    if (!form || !row) return;
+    form.elements.id.value = row.id;
+    form.elements.name.value = row.name || '';
+    if (form.elements.country) form.elements.country.value = row.country || 'Saudi Arabia';
+    if (form.elements.code) form.elements.code.value = row.code || '';
+    if (form.elements.cityId) form.elements.cityId.value = row.cityId || '';
+    form.elements.active.value = row.active === false ? 'false' : 'true';
   }
 
-  async function saveOrgCompany(form) {
+  async function saveOrg(kind, form) {
     const body = {
-      id: form.id.value,
-      name: form.name.value,
-      code: form.code.value,
-      cityId: form.cityId.value,
-      status: form.status.value,
+      id: form.elements.id.value,
+      name: form.elements.name.value,
+      active: form.elements.active.value !== 'false',
     };
-    if (body.status === 'inactive' && body.id && !window.confirm('Deactivate this company? Inventory history is kept.')) return;
-    const path = body.id ? `/org/companies/${encodeURIComponent(body.id)}` : '/org/companies';
-    await api(path, { method: body.id ? 'PUT' : 'POST', json: body });
+    if (kind === 'city') body.country = form.elements.country.value;
+    if (kind === 'company') {
+      body.code = form.elements.code.value;
+      body.cityId = form.elements.cityId.value;
+    }
+    if (body.id && body.active === false && !window.confirm('Deactivate this record? History stays.')) return;
+    const data = await api(kind === 'city' ? '/org/cities' : '/org/companies', { method: 'POST', json: body });
+    orgData = { cities: data.cities || [], companies: data.companies || [] };
     form.reset();
-    form.status.value = 'active';
-    orgMsg('Company saved.');
-    await loadOrg();
+    form.elements.id.value = '';
+    if (form.elements.country) form.elements.country.value = 'Saudi Arabia';
+    if (form.elements.active) form.elements.active.value = 'true';
+    renderOrg();
+    if ($('org-hint')) $('org-hint').textContent = 'Saved. Stock eligibility is unchanged.';
   }
 
   let giveEmployees = [];
@@ -2794,45 +2764,30 @@
   if ($('org-city-form')) {
     $('org-city-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      saveOrgCity(e.target).catch((err) => orgMsg(err.message || 'Could not save the city'));
+      saveOrg('city', e.target).catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
     });
   }
   if ($('org-company-form')) {
     $('org-company-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      saveOrgCompany(e.target).catch((err) => orgMsg(err.message || 'Could not save the company'));
+      saveOrg('company', e.target).catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
     });
   }
-  if ($('org-q')) $('org-q').addEventListener('input', renderOrg);
+  if ($('org-search')) $('org-search').addEventListener('input', renderOrg);
   if ($('org-status')) $('org-status').addEventListener('change', renderOrg);
-  if ($('org-refresh')) $('org-refresh').addEventListener('click', () => loadOrg().catch((err) => orgMsg(err.message)));
-  if ($('org-cities')) {
-    $('org-cities').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-edit-city]');
-      if (!btn) return;
-      const city = (orgData.cities || []).find((row) => row.id === btn.dataset.editCity);
-      const form = $('org-city-form');
-      if (!city || !form) return;
-      form.id.value = city.id;
-      form.name.value = city.name;
-      form.country.value = city.country || 'Saudi Arabia';
-      form.status.value = city.status || 'active';
+  if ($('org-retry')) {
+    $('org-retry').addEventListener('click', () => {
+      api('/rtl-sync/retry', { method: 'POST', json: {} }).then((data) => {
+        const s = data.summary || {};
+        if ($('org-hint')) $('org-hint').textContent = s.skipped ? 'That RTL snapshot was already synced.' : `Synced ${s.unique || 0} VINs.`;
+      }).catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
     });
   }
-  if ($('org-companies')) {
-    $('org-companies').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-edit-company]');
-      if (!btn) return;
-      const company = (orgData.companies || []).find((row) => row.id === btn.dataset.editCompany);
-      const form = $('org-company-form');
-      if (!company || !form) return;
-      form.id.value = company.id;
-      form.name.value = company.name;
-      form.code.value = company.code || '';
-      form.cityId.value = company.cityId || '';
-      form.status.value = company.status || 'active';
-    });
-  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-org-edit]');
+    if (!btn) return;
+    fillOrgForm(btn.dataset.orgEdit, btn.dataset.id);
+  });
   if ($('give-form')) {
     $('give-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3118,6 +3073,14 @@
   $('add-company-form').addEventListener('submit', (e) => { e.preventDefault(); addList('company', e.target); });
   $('add-city-form').addEventListener('submit', (e) => { e.preventDefault(); addList('city', e.target); });
 
+  if (window.DTXInsights) {
+    DTXInsights.wireWide(document, {
+      ...ixCtx(),
+      rerender: renderInventoryPanel,
+      custom: { 'vsnd-by-status': openWideVsndStatusChart },
+    });
+  }
+
   setInterval(tickClock, 1000);
   tickClock();
   loadDash().catch((e) => alert(e.message));
@@ -3132,17 +3095,8 @@
     $('add-employee').innerHTML = '<option value="">— Unassigned —</option>'
       + (meta.employees || []).map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
 
-    function bars(el, counts, order) {
-      const entries = Object.entries(counts || {});
-      if (Array.isArray(order) && order.length) {
-        entries.sort((a, b) => {
-          const ia = order.indexOf(a[0]);
-          const ib = order.indexOf(b[0]);
-          return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib);
-        });
-      } else {
-        entries.sort((a, b) => b[1] - a[1]);
-      }
+    function bars(el, counts) {
+      const entries = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
       const max = Math.max(1, ...entries.map((e) => e[1]));
       el.innerHTML = entries.map(([k, n]) => `
         <div style="display:grid;grid-template-columns:120px 1fr 32px;gap:8px;align-items:center;margin:4px 0;font-size:.8rem">
@@ -3224,7 +3178,7 @@
         ['Unassigned', rows.length - assigned],
         ['With الناقل', withCarrier],
       ].map(([l, n]) => `<div class="kpi"><strong>${n}</strong><span>${esc(l)}</span></div>`).join('');
-      bars($('by-status'), live.byStatus, meta.statuses);
+      bars($('by-status'), live.byStatus);
       bars($('by-employee'), live.byEmployee);
       bars($('by-carrier'), live.byCarrier);
       $('live-meta').textContent = `${live.total} VINs · synced ${new Date(live.at).toLocaleTimeString()} · assign any month from the Employee column`;
@@ -3234,7 +3188,6 @@
         mode: 'admin',
         onOpen: (vin) => DTXLive.openDrawer(vin, { mode: 'admin', onSaved: loadAll }),
       });
-      if (window.DTXLiveExcel) DTXLiveExcel.attach($('live-table'));
       $('audit-table').innerHTML = `<thead><tr><th>Time</th><th>User</th><th>VIN</th><th>Action</th><th>Old</th><th>New</th></tr></thead>
         <tbody>${(audit.rows || []).map((a) => `<tr>
           <td>${esc(String(a.at || '').replace('T', ' ').slice(0, 19))}</td>
