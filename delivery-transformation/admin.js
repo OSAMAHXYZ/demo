@@ -76,12 +76,58 @@
   let pdfQuery = '';
   let liveRows = null;
   let liveAt = 0;
-  let ixScope = 'month';
   const LIVE_TTL = 60000;
+  const MONTH_KEY = 'dtx-lx-month';
+  try {
+    const savedMonth = localStorage.getItem(MONTH_KEY);
+    if (/^\d{4}-\d{2}$/.test(savedMonth)) empMonth = savedMonth;
+  } catch (_) { /* ignore */ }
+
+  function currentYm() {
+    if (/^\d{4}-\d{2}$/.test(empMonth)) return empMonth;
+    if (slaDash && /^\d{4}-\d{2}$/.test(slaDash.month)) return slaDash.month;
+    return new Date().toISOString().slice(0, 7);
+  }
+
+  function ymOfIso(iso) {
+    const m = String(iso || '').match(/^(\d{4}-\d{2})/);
+    return m ? m[1] : '';
+  }
+
+  function inMonth(iso, ym = currentYm()) {
+    if (!ym) return true;
+    return ymOfIso(iso) === ym;
+  }
+
+  function monthPrints() {
+    return ((dash && dash.prints) || []).filter((p) => inMonth(p.at));
+  }
 
   DTXLive.wireHeader(user);
   if ($('who')) $('who').textContent = 'Collector';
   document.body.classList.add('vsnd-screen');
+
+  const NAV_KEY = 'dtx-lx-nav';
+  function applyNavHidden(off) {
+    document.body.classList.toggle('lx-nav-off', !!off);
+    const hide = $('lx-nav-hide');
+    const show = $('lx-nav-show');
+    if (hide) hide.setAttribute('aria-expanded', String(!off));
+    if (show) {
+      show.setAttribute('aria-expanded', String(!off));
+      show.title = off ? 'Show menu' : 'Hide menu';
+      show.setAttribute('aria-label', off ? 'Show menu' : 'Hide menu');
+    }
+    try { localStorage.setItem(NAV_KEY, off ? 'off' : 'on'); } catch (_) { /* ignore */ }
+  }
+  function toggleNav() {
+    applyNavHidden(!document.body.classList.contains('lx-nav-off'));
+  }
+  try {
+    if (localStorage.getItem(NAV_KEY) === 'off') applyNavHidden(true);
+  } catch (_) { /* ignore */ }
+  if ($('lx-nav-hide')) $('lx-nav-hide').addEventListener('click', toggleNav);
+  if ($('lx-nav-show')) $('lx-nav-show').addEventListener('click', toggleNav);
 
   function fmtWhen(iso) {
     if (!iso) return '—';
@@ -121,9 +167,13 @@
   }
 
   function allDrivers() {
+    const ym = currentYm();
     const rows = [];
     (dash.companies || []).forEach((c) => {
-      (c.people || []).forEach((p) => rows.push({ ...p, company: c.company }));
+      (c.people || []).forEach((p) => {
+        if (ym && !inMonth(p.arrivedAt, ym)) return;
+        rows.push({ ...p, company: c.company });
+      });
     });
     return rows.sort((a, b) => {
       if (a.status !== b.status) return a.status === 'present' ? -1 : 1;
@@ -137,7 +187,7 @@
       <div class="drawer-head" style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:12px">
         <div>
           <h2>Drivers</h2>
-          <p class="sub">${dash.present} present now · ${dash.left} left · click any company chart for company-only view</p>
+          <p class="sub">${esc(monthLabel(currentYm()) || currentYm())} · ${people.filter((p) => p.status === 'present').length} present · ${people.filter((p) => p.leftAt).length} left</p>
         </div>
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
@@ -158,15 +208,46 @@
       </div>`);
   }
 
+  function monthCompanies() {
+    const ym = currentYm();
+    const prints = monthPrints();
+    const notesByCo = {};
+    prints.forEach((p) => {
+      const co = String(p.company || '').trim() || '—';
+      notesByCo[co] = (notesByCo[co] || 0) + (p.vins && p.vins.length ? p.vins.length : 1);
+    });
+    return ((dash && dash.companies) || []).map((c) => {
+      const people = (c.people || []).filter((p) => inMonth(p.arrivedAt, ym));
+      const vins = (c.vins || []).filter((v) => inMonth(v.printedAt || v.proformaDate, ym));
+      const notes = notesByCo[c.company] || vins.length;
+      return {
+        ...c,
+        people,
+        vins,
+        arrived: people.length,
+        notes,
+        present: people.filter((p) => p.status === 'present').length,
+        left: people.filter((p) => p.status === 'left').length,
+      };
+    }).filter((c) => c.arrived || c.notes);
+  }
+
   function renderKpis() {
     const host = $('dash-kpis');
+    const ym = currentYm();
+    const prints = monthPrints();
+    const notes = prints.filter((p) => p.kind !== 'warehouse').length;
+    const memos = prints.filter((p) => p.kind === 'warehouse' || p.kind === 'memo').length;
+    const companies = monthCompanies();
+    const present = companies.reduce((n, c) => n + (c.present || 0), 0);
+    const left = companies.reduce((n, c) => n + (c.left || 0), 0);
     host.innerHTML = `
-      <button type="button" class="kpi kpi-click" id="kpi-drivers" title="Open every driver · arrive, leave, company, VIN">
-        <strong><span class="stay">${esc(dash.present)}</span><span class="kpi-split"> / </span><span class="gone">${esc(dash.left)}</span></strong>
-        <span>Present now / Drivers left</span>
+      <button type="button" class="kpi kpi-click" id="kpi-drivers" title="Drivers who arrived in ${esc(monthLabel(ym) || ym)}">
+        <strong><span class="stay">${esc(present)}</span><span class="kpi-split"> / </span><span class="gone">${esc(left)}</span></strong>
+        <span>Arrived / left · ${esc(monthLabel(ym) || ym)}</span>
       </button>
-      <div class="kpi"><strong>${esc(dash.notes)}</strong><span>Delivery notes</span></div>
-      <div class="kpi"><strong>${esc(dash.memos)}</strong><span>Memos</span></div>`;
+      <div class="kpi"><strong>${esc(notes)}</strong><span>Delivery notes · ${esc(monthLabel(ym) || ym)}</span></div>
+      <div class="kpi"><strong>${esc(memos)}</strong><span>Memos · ${esc(monthLabel(ym) || ym)}</span></div>`;
     const btn = $('kpi-drivers');
     if (btn) btn.addEventListener('click', openAllDrivers);
     $('dash-sync').textContent = new Date(dash.at).toLocaleTimeString();
@@ -188,9 +269,9 @@
 
   function renderAttendance() {
     const host = $('attend-chart');
-    const rows = (dash.companies || []).filter((c) => c.arrived || c.notes);
+    const rows = monthCompanies();
     if (!rows.length) {
-      host.innerHTML = '<p class="chart-empty">No attendance or printed notes yet. Drivers check in on attendance.html; notes come from coordinator print.</p>';
+      host.innerHTML = `<p class="chart-empty">No attendance or printed notes in ${esc(monthLabel(currentYm()) || currentYm())}. Drivers check in on attendance.html; notes come from coordinator print.</p>`;
       return;
     }
     const max = Math.max(1, ...rows.map((c) => Math.max(c.arrived, c.notes)));
@@ -213,9 +294,14 @@
 
   function renderUsers() {
     const host = $('user-chart');
-    const rows = dash.coordinators || [];
+    const counts = {};
+    monthPrints().forEach((p) => {
+      const name = p.printedBy || '—';
+      counts[name] = (counts[name] || 0) + 1;
+    });
+    const rows = Object.entries(counts).map(([name, notes]) => ({ name, notes })).sort((a, b) => b.notes - a.notes);
     if (!rows.length) {
-      host.innerHTML = '<p class="chart-empty">No delivery notes printed yet.</p>';
+      host.innerHTML = `<p class="chart-empty">No delivery notes printed in ${esc(monthLabel(currentYm()) || currentYm())}.</p>`;
       return;
     }
     const max = maxOf(rows, 'notes');
@@ -229,9 +315,9 @@
 
   function renderCities() {
     const host = $('city-chart');
-    const rows = dash.companyCities || [];
+    const rows = boardCompanyCities();
     if (!rows.length) {
-      host.innerHTML = '<p class="chart-empty">No company city deliveries yet.</p>';
+      host.innerHTML = `<p class="chart-empty">No company city deliveries in ${esc(monthLabel(currentYm()) || currentYm())}.</p>`;
       return;
     }
     const max = maxOf(rows, 'total');
@@ -529,14 +615,21 @@
     const vins = (p.vins || []).map((v) => [v.vin, v.product, v.customer].join(' ')).join(' ');
     const snap = p.snapshot || {};
     return [
-      p.invoiceNumber, p.company, p.city, p.printedBy, p.kind, p.at,
+      p.invoiceNumber, p.company, p.city, p.printedBy, p.kind, p.at, p.note, p.label,
       snap.customer_name, snap.company_rep, snap.branch_to, vins,
     ].join(' ').toLowerCase();
   }
 
+  function printKindLabel(p) {
+    if (!p) return 'Copy';
+    if (p.kind === 'warehouse') return 'Warehouse';
+    if (p.kind === 'display') return p.label === 'داخلي' ? 'Internal' : 'Display';
+    return 'Delivery note';
+  }
+
   function filteredPrints() {
     const q = pdfQuery.trim().toLowerCase();
-    const rows = dash && dash.prints ? dash.prints : [];
+    const rows = monthPrints();
     if (!q) return rows;
     return rows.filter((p) => printHaystack(p).includes(q));
   }
@@ -544,32 +637,114 @@
   function renderPrints() {
     const host = $('pdf-list');
     if (!host) return;
-    const all = (dash && dash.prints) || [];
+    const all = monthPrints();
     const rows = filteredPrints();
+    const companies = (dash && dash.carriers) || [];
+    const cities = (dash && dash.cities) || [];
+    const ym = currentYm();
+    if ($('arch-meta')) {
+      $('arch-meta').textContent = `${all.length} copies in ${monthLabel(ym) || ym} · kept forever · collector can edit · Excel is this month`;
+    }
+    if ($('arch-kpis')) {
+      $('arch-kpis').innerHTML = `
+        <div class="kpi"><span class="lbl">PDF copies</span><strong class="val">${esc(all.length)}</strong></div>
+        <div class="kpi"><span class="lbl">Companies</span><strong class="val">${esc(companies.length)}</strong></div>
+        <div class="kpi"><span class="lbl">Cities</span><strong class="val">${esc(cities.length)}</strong></div>`;
+    }
+    const head = `<thead><tr>
+      <th>When</th><th>Kind</th><th>Invoice</th><th>Company</th><th>City</th><th>VINs</th><th>By</th><th></th>
+    </tr></thead>`;
     if (!all.length) {
-      host.innerHTML = '<p class="chart-empty">No delivery-note copies yet. They appear here after coordinator print.</p>';
+      host.innerHTML = `${head}<tbody><tr><td colspan="8">No delivery-note copies in ${esc(monthLabel(ym) || ym)}. They appear here after coordinator print and stay in this archive.</td></tr></tbody>`;
       return;
     }
     if (!rows.length) {
-      host.innerHTML = `<p class="chart-empty">No copies match “${esc(pdfQuery)}”.</p>`;
+      host.innerHTML = `${head}<tbody><tr><td colspan="8">No copies match “${esc(pdfQuery)}”.</td></tr></tbody>`;
       return;
     }
-    host.innerHTML = rows.map((p) => {
+    host.innerHTML = `${head}<tbody>${rows.map((p) => {
       const vins = (p.vins || []).map((v) => v.vin || v).join(', ');
-      const kind = p.kind === 'warehouse' ? 'Warehouse' : 'Delivery note';
-      return `<article class="pdf-item" data-print-id="${esc(p.id)}">
-        <b>${esc(kind)}${p.invoiceNumber ? ` · #${esc(p.invoiceNumber)}` : ''}</b>
-        <span>${esc(p.company || '—')} · ${esc(p.city || '—')}</span><br />
-        <span class="detail-vin">${esc(vins || '—')}</span><br />
-        <span>${esc(p.printedBy || '')} · ${esc(fmtWhen(p.at))}</span>
-        <div class="pdf-item-actions">
-          <button type="button" class="btn" data-extract="${esc(p.id)}">Extract PDF</button>
-        </div>
-      </article>`;
-    }).join('');
+      return `<tr data-print-id="${esc(p.id)}">
+        <td>${esc(fmtWhen(p.at))}</td>
+        <td>${esc(printKindLabel(p))}</td>
+        <td>${esc(p.invoiceNumber || '—')}</td>
+        <td>${esc(p.company || '—')}</td>
+        <td>${esc(p.city || '—')}</td>
+        <td class="detail-vin">${esc(vins || '—')}</td>
+        <td>${esc(p.printedBy || '—')}</td>
+        <td class="arch-row-actions">
+          <button type="button" class="btn" data-extract="${esc(p.id)}">PDF</button>
+          <button type="button" class="btn-primary" data-arch-edit="${esc(p.id)}">Edit</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody>`;
     host.querySelectorAll('[data-extract]').forEach((b) => {
       b.addEventListener('click', () => extractPrints([b.dataset.extract]));
     });
+    host.querySelectorAll('[data-arch-edit]').forEach((b) => {
+      b.addEventListener('click', () => openArchiveEdit(b.dataset.archEdit));
+    });
+  }
+
+  function archiveOptions(list, current) {
+    const names = [...new Set([current, ...(list || [])].filter(Boolean))];
+    return names.map((name) => `<option value="${esc(name)}"${name === current ? ' selected' : ''}>${esc(name)}</option>`).join('');
+  }
+
+  function openArchiveEdit(id) {
+    const print = ((dash && dash.prints) || []).find((p) => p.id === id);
+    if (!print) return;
+    const vins = (print.vins || []).map((v) => v.vin || v).filter(Boolean);
+    openDrawer(`
+      <div class="drawer-head">
+        <div>
+          <h2>Edit archive copy</h2>
+          <p class="sub">Collector only · this copy is never deleted · VINs stay as printed</p>
+        </div>
+        <button type="button" class="btn" id="detail-close">Close</button>
+      </div>
+      <form id="arch-edit-form" class="arch-edit-form">
+        <p class="hint">${esc(printKindLabel(print))} · ${esc(print.printedBy || '—')} · ${esc(fmtWhen(print.at))}</p>
+        <label>Invoice
+          <input name="invoiceNumber" value="${esc(print.invoiceNumber || '')}" />
+        </label>
+        <label>Company
+          <input name="company" list="arch-co-list" value="${esc(print.company || '')}" />
+        </label>
+        <datalist id="arch-co-list">${archiveOptions(dash.carriers, print.company)}</datalist>
+        <label>City
+          <input name="city" list="arch-city-list" value="${esc(print.city || '')}" />
+        </label>
+        <datalist id="arch-city-list">${archiveOptions(dash.cities, print.city)}</datalist>
+        <label>Note
+          <input name="note" value="${esc(print.note || '')}" />
+        </label>
+        <p class="hint">VINs (read-only)<br /><b>${esc(vins.join(', ') || '—')}</b></p>
+        <div class="arch-edit-actions">
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+        <p class="hint" id="arch-edit-hint"></p>
+      </form>`);
+    const form = $('arch-edit-form');
+    if (!form) return;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveArchivePrint(id, {
+        invoiceNumber: form.invoiceNumber.value,
+        company: form.company.value,
+        city: form.city.value,
+        note: form.note.value,
+      }).catch((err) => {
+        if ($('arch-edit-hint')) $('arch-edit-hint').textContent = err.message || 'Could not save';
+      });
+    });
+  }
+
+  async function saveArchivePrint(id, fields) {
+    await api(`/prints/${encodeURIComponent(id)}`, { method: 'PUT', json: fields });
+    toast('Archive copy saved');
+    closeDrawer();
+    await loadDash();
   }
 
   function splitDateParts(iso) {
@@ -727,7 +902,8 @@
   }
 
   function openCompany(name) {
-    const c = (dash.companies || []).find((x) => x.company === name);
+    const c = monthCompanies().find((x) => x.company === name)
+      || (dash.companies || []).find((x) => x.company === name);
     if (!c) return;
     const people = (c.people || []).slice().sort((a, b) => (Date.parse(b.arrivedAt) || 0) - (Date.parse(a.arrivedAt) || 0));
     const freePeople = people.filter((p) => p.status !== 'left');
@@ -889,7 +1065,7 @@
   }
 
   function openCompanyCities(name, source) {
-    const c = source || (dash.companyCities || []).find((x) => x.company === name);
+    const c = source || boardCompanyCities().find((x) => x.company === name);
     if (!c) return;
     openDrawer(`
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:12px">
@@ -935,16 +1111,20 @@
   }
 
   function syncMonthInputs() {
-    ['emp-month', 'sla-month', 'ekpi-month'].forEach((id) => {
+    const ym = currentYm();
+    ['emp-month', 'sla-month', 'ekpi-month', 'vin-month', 'lx-month'].forEach((id) => {
       const el = $(id);
-      if (el && empMonth && el.value !== empMonth) el.value = empMonth;
+      if (el && ym && el.value !== ym) el.value = ym;
     });
   }
 
   function setDashMonth(ym) {
-    empMonth = ym || '';
+    empMonth = ym || currentYm();
+    liveAt = 0;
+    try { localStorage.setItem(MONTH_KEY, empMonth); } catch (_) { /* ignore */ }
     syncMonthInputs();
-    return loadDash();
+    if (typeof window.__dtxReloadVins === 'function') window.__dtxReloadVins();
+    return loadDash().then(() => loadGive().catch(() => {}));
   }
 
   function donutSvg(segments, centerLabel, centerSub, { clickable = false, size = 84 } = {}) {
@@ -1048,20 +1228,16 @@
     const X = window.DTXInsights;
     if (!X) return;
     const prints = (dash && dash.prints) || [];
-    const month = (slaDash && slaDash.month) || empMonth || '';
+    const month = currentYm();
     const ctx = ixCtx();
     const ready = !!(liveRows && dash);
-    X.renderStock($('vsnd-last7-body'), ready ? X.computeStock(liveRows, prints) : null, ctx);
+    X.renderStock($('vsnd-last7-body'), ready ? X.computeStock(liveRows, prints, { month }) : null, ctx);
     X.renderCarrierTimes($('ix-carrier-time-body'), ready ? X.computeCarrierTimes(liveRows, prints, { month }) : null, ctx);
-    X.renderCompanyCity($('ix-company-city-body'), dash ? X.computeCompanyCity(prints, { month: ixScope === 'month' ? month : '' }) : null, ctx);
+    X.renderCompanyCity($('ix-company-city-body'), dash ? X.computeCompanyCity(prints, { month }) : null, ctx);
     const meta = $('ix-carrier-time-meta');
-    if (meta) meta.textContent = `· ${monthLabel(month) || month || 'all months'} · invoice date ↔ delivery note`;
-    document.querySelectorAll('[data-ix-scope]').forEach((b) => {
-      b.classList.toggle('is-on', b.dataset.ixScope === ixScope);
-      b.onclick = () => { ixScope = b.dataset.ixScope; renderInventoryPanel(); };
-    });
+    if (meta) meta.textContent = `· ${monthLabel(month) || month} · invoice date ↔ delivery note`;
     const ccMeta = $('ix-company-city-meta');
-    if (ccMeta) ccMeta.textContent = ixScope === 'month' ? `· ${monthLabel(month) || month}` : '· all saved delivery notes';
+    if (ccMeta) ccMeta.textContent = `· ${monthLabel(month) || month}`;
   }
 
   function openInventoryDetail() {
@@ -1272,34 +1448,19 @@
     renderEntryAccuracy(a.entryAccuracy);
 
     if ($('vsnd-aging-dist-body')) renderBoardCompanyCities();
-    if ($('vsnd-emp-body')) renderDisplayCounter();
     if ($('vsnd-region-body')) renderCarrierPanel();
   }
 
-  function prevYm(ym) {
-    const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
-    if (!m) return '';
-    let y = Number(m[1]);
-    let mo = Number(m[2]) - 1;
-    if (mo < 1) {
-      mo = 12;
-      y -= 1;
-    }
-    return `${y}-${String(mo).padStart(2, '0')}`;
-  }
-
   function boardCompanyCities() {
-    const month = (slaDash && slaDash.month) || empMonth || '';
-    const prev = prevYm(month);
+    const month = currentYm();
     return ((dash && dash.companyCities) || []).map((c) => {
       const cities = (c.cities || []).map((city) => {
         const vins = (city.vins || []).filter((v) => {
           const ym = String(v.printedAt || v.proformaDate || '').slice(0, 7);
-          if (!month) return true;
-          return ym === month || ym === prev;
+          return !month || ym === month;
         }).map((v) => ({
           ...v,
-          printMonth: String(v.printedAt || v.proformaDate || '').slice(0, 7) === prev ? prev : month,
+          printMonth: month,
         }));
         return { city: city.city, count: vins.length, vins };
       }).filter((city) => city.count);
@@ -1328,16 +1489,11 @@
       return;
     }
     const rows = boardCompanyCities();
-    const month = (slaDash && slaDash.month) || empMonth || '';
-    const prev = prevYm(month);
+    const month = currentYm();
     let thisN = 0;
-    let lastN = 0;
-    rows.forEach((c) => (c.cities || []).forEach((city) => (city.vins || []).forEach((v) => {
-      if (prev && v.printMonth === prev) lastN += 1;
-      else thisN += 1;
-    })));
+    rows.forEach((c) => (c.cities || []).forEach((city) => { thisN += city.count || 0; }));
     if (!rows.length) {
-      host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">No saved coordinator prints for this month or last month.</p>';
+      host.innerHTML = `<p class="chart-empty" style="margin:0;font-size:.75rem">No saved coordinator prints in ${esc(monthLabel(month) || month)}.</p>`;
       return;
     }
     host.innerHTML = `<div class="vsnd-hbars">${rows.map((c) => {
@@ -1352,7 +1508,7 @@
         <b>${esc(c.total)}</b>
       </button>`;
     }).join('')}</div>
-    <p class="hint" style="margin:6px 0 0">This month ${thisN}. Last month saved ${lastN}. Open a company to see each print.</p>`;
+    <p class="hint" style="margin:6px 0 0">${esc(monthLabel(month) || month)} · ${thisN} printed VIN(s). Open a company to see each print.</p>`;
     host.querySelectorAll('[data-board-co]').forEach((b) => {
       const row = rows.find((c) => c.company === b.dataset.boardCo);
       b.addEventListener('click', () => openCompanyCities(b.dataset.boardCo, row));
@@ -1590,6 +1746,36 @@
     changed_out: 'Changed away',
   };
 
+  function monthCarrierStats() {
+    const ym = currentYm();
+    const nowYm = new Date().toISOString().slice(0, 7);
+    return ((dash && dash.carrierStats) || []).map((c) => {
+      const vins = (c.vins || []).filter((v) => {
+        const t = v.printedAt || v.changedAt;
+        if (t) return inMonth(t, ym);
+        return ym === nowYm;
+      });
+      const count = (status) => vins.filter((v) => v.status === status).length;
+      const waiting = count('waiting');
+      const printed = count('printed');
+      const display = count('display');
+      const internal = count('internal');
+      const changedOut = vins.filter((v) => v.status === 'changed_out' || v.changedFrom).length;
+      const changedIn = vins.filter((v) => v.changedFrom).length;
+      return {
+        ...c,
+        vins,
+        waiting,
+        printed,
+        display,
+        internal,
+        changedIn,
+        changedOut,
+        total: waiting + printed + display + internal,
+      };
+    }).filter((c) => c.total || c.changedOut);
+  }
+
   function renderCarrierPanel() {
     const host = $('vsnd-region-body');
     if (!host) return;
@@ -1597,7 +1783,7 @@
       host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">Loading…</p>';
       return;
     }
-    const stats = dash.carrierStats || [];
+    const stats = monthCarrierStats();
     const sum = (k) => stats.reduce((n, c) => n + (Number(c[k]) || 0), 0);
     const max = Math.max(1, ...stats.map((c) => c.total || 0));
     const seg = (c, k) => (c[k] ? `<i class="cs-seg cs-seg--${k}" style="width:${(c[k] / max) * 100}%" title="${esc(CARRIER_STATUS_LABEL[k])}: ${esc(c[k])}"></i>` : '');
@@ -1629,7 +1815,7 @@
 
   /** Everything captured for one الناقل: assigned VINs, prints, display / internal, coordinator changes. */
   function openCarrierCompany(company, filter = '') {
-    const c = (dash && dash.carrierStats || []).find((x) => x.company === company);
+    const c = monthCarrierStats().find((x) => x.company === company);
     if (!c) return;
     const { na } = window.DTX;
     const list = (c.vins || []).filter((v) => !filter || (filter === 'changed' ? (v.changedFrom || v.status === 'changed_out') : v.status === filter));
@@ -1784,106 +1970,6 @@
     host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
-  function renderDisplayCounter() {
-    const host = $('vsnd-emp-body');
-    if (!host) return;
-    const inv = inventoryDash;
-    if (!inv) {
-      host.innerHTML = '<p class="chart-empty" style="margin:0;font-size:.75rem">No inventory data</p>';
-      return;
-    }
-    const display = inv.display || 0;
-    const delivery = inv.delivery || 0;
-    const max = Math.max(1, display, delivery);
-    host.innerHTML = `
-      <div class="inv-totals">
-        <div class="inv-total in"><span>Display</span><strong>${esc(display)}</strong></div>
-        <div class="inv-total out"><span>Delivery</span><strong>${esc(delivery)}</strong></div>
-        <button type="button" class="btn inv-more" id="display-more-details">More details</button>
-      </div>
-      <div class="vsnd-hbars">
-        <button type="button" class="vsnd-hbar fleet-row" data-disp-kind="display" title="Display cars">
-          <span class="vsnd-hbar-lbl">Display</span>
-          <span class="vsnd-hbar-track"><i style="width:${(display / max) * 100}%;background:#7c3aed"></i></span>
-          <b>${esc(display)}</b>
-        </button>
-        <button type="button" class="vsnd-hbar fleet-row" data-disp-kind="delivery" title="Delivery cars">
-          <span class="vsnd-hbar-lbl">Delivery</span>
-          <span class="vsnd-hbar-track"><i style="width:${(delivery / max) * 100}%;background:#059669"></i></span>
-          <b>${esc(delivery)}</b>
-        </button>
-      </div>
-      <div class="vsnd-mini-legend"><span><i style="background:#7c3aed"></i> Display</span><span><i style="background:#059669"></i> Delivery</span></div>`;
-    const more = $('display-more-details');
-    if (more) more.onclick = () => openDisplayDetail();
-    host.querySelectorAll('[data-disp-kind]').forEach((btn) => {
-      btn.addEventListener('click', () => openDisplayDetail(btn.dataset.dispKind));
-    });
-  }
-
-  function openDisplayDetail(kind) {
-    const inv = inventoryDash;
-    if (!inv) return;
-    const { na } = window.DTX;
-    const sections = [];
-    if (!kind || kind === 'display') {
-      sections.push({
-        title: 'Display',
-        count: inv.display || 0,
-        rows: inv.displayRows || [],
-        color: '#7c3aed',
-      });
-    }
-    if (!kind || kind === 'delivery') {
-      sections.push({
-        title: 'Delivery',
-        count: inv.delivery || 0,
-        rows: inv.deliveryRows || [],
-        color: '#059669',
-      });
-    }
-    openDrawer(`
-      <div class="drawer-head vsnd-sheet-head">
-        <div>
-          <h2>${esc(kind === 'delivery' ? 'Delivery' : kind === 'display' ? 'Display' : 'Display / Delivery')}</h2>
-          <p class="sub">${esc(inv.display || 0)} display · ${esc(inv.delivery || 0)} delivery · labeled by Ruba in inventory</p>
-        </div>
-        <button type="button" class="btn" id="detail-close">Close</button>
-      </div>
-      <div class="inv-detail-summary">
-        ${sections.map((s) => `
-          <div class="inv-detail-card">
-            <h3 style="color:${esc(s.color)}">${esc(s.title)} · ${esc(s.count)}</h3>
-            <div class="table-wrap vsnd-sheet-wrap" style="max-height:36vh">
-              <table class="data vsnd-live-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>VIN</th>
-                    <th>Product</th>
-                    <th>Customer</th>
-                    <th>Stock</th>
-                    <th>Proforma</th>
-                    <th>Claimed</th>
-                  </tr>
-                </thead>
-                <tbody>${(s.rows || []).map((r, i) => `
-                  <tr>
-                    <td>${i + 1}</td>
-                    <td><b>${esc(r.vin)}</b></td>
-                    <td>${esc(na(r.product))}</td>
-                    <td>${esc(na(r.customer))}</td>
-                    <td>${esc(na(r.stockOwner))}</td>
-                    <td>${esc(na(r.proformaDate))}</td>
-                    <td>${esc(fmtWhen(r.claimedAt))}</td>
-                  </tr>`).join('') || `<tr><td colspan="7">No ${esc(s.title.toLowerCase())} cars</td></tr>`}
-                </tbody>
-              </table>
-            </div>
-          </div>`).join('')}
-      </div>`, { wide: true });
-  }
-
   function accuracyColor(score) {
     const n = Number(score) || 0;
     if (n >= 90) return '#22c55e';
@@ -1997,7 +2083,6 @@
       renderControlKpis('vsnd-sla-kpis', slaDash.controlCenter);
       renderControlKpis('sla-control-kpis', slaDash.controlCenter);
     }
-    renderScheduleAlerts(cal);
 
     const headers = cal.dayHeaders || [];
     const headCells = headers.map((h) => `
@@ -2055,77 +2140,6 @@
       el.addEventListener('click', () => {
         if (el.disabled) return;
         openVsndCell(el.dataset.status, el.dataset.day ? Number(el.dataset.day) : 0);
-      });
-    });
-  }
-
-  function scheduleAlertRank(condition) {
-    const order = [
-      'SLA_BREACHED', 'NO_MOVEMENT', 'DELIVERY_LATE', 'COMPLETED_LATE',
-      'DUE_TODAY', 'AT_RISK', 'MISSING_DATA',
-    ];
-    const i = order.indexOf(condition);
-    return i >= 0 ? i : 99;
-  }
-
-  function isScheduleAlert(condition) {
-    return scheduleAlertRank(condition) < 99;
-  }
-
-  function renderScheduleAlerts(cal) {
-    const host = $('vsnd-alerts-body');
-    const meta = $('vsnd-alerts-meta');
-    if (!host) return;
-    const vins = (cal && cal.vins) || [];
-    const alerts = vins
-      .filter((v) => isScheduleAlert(v.condition) || v.zone === 'red' || v.zone === 'yellow')
-      .slice()
-      .sort((a, b) => {
-        const ra = scheduleAlertRank(a.condition);
-        const rb = scheduleAlertRank(b.condition);
-        if (ra !== rb) return ra - rb;
-        return (b.statusAgeHours || 0) - (a.statusAgeHours || 0);
-      });
-
-    const breached = alerts.filter((a) => a.condition === 'SLA_BREACHED' || a.condition === 'NO_MOVEMENT' || a.condition === 'DELIVERY_LATE').length;
-    const risk = alerts.filter((a) => a.condition === 'AT_RISK' || a.condition === 'DUE_TODAY').length;
-    if (meta) {
-      meta.textContent = alerts.length
-        ? `${alerts.length} alert(s) · ${breached} critical · ${risk} at risk/due · live from schedule`
-        : 'No schedule alerts · all on track';
-    }
-
-    if (!alerts.length) {
-      host.innerHTML = '<p class="chart-empty">No schedule alerts right now</p>';
-      return;
-    }
-
-    const tone = (c) => {
-      if (c === 'SLA_BREACHED' || c === 'NO_MOVEMENT' || c === 'DELIVERY_LATE' || c === 'COMPLETED_LATE') return 'crit';
-      if (c === 'AT_RISK' || c === 'DUE_TODAY') return 'warn';
-      return 'info';
-    };
-
-    host.innerHTML = `
-      <div class="vsnd-alert-list">
-        ${alerts.map((r) => `
-          <button type="button" class="vsnd-alert-row tone-${tone(r.condition)}"
-            data-status="${esc(r.status)}" data-day="${esc(r.day)}" data-vin="${esc(r.vin)}"
-            title="Open schedule cell">
-            <span class="vsnd-alert-badge">${esc(r.conditionLabel || r.condition || 'ALERT')}</span>
-            <span class="vsnd-alert-vin"><b>${esc(r.vin)}</b></span>
-            <span class="vsnd-alert-model">${esc(r.product || '—')}</span>
-            <span class="vsnd-alert-status">${esc(r.status || '—')}</span>
-            <span class="vsnd-alert-age">${r.statusAgeHours != null ? `${esc(r.statusAgeHours)}h` : '—'}</span>
-            <span class="vsnd-alert-pro">${esc(r.proforma || '—')}</span>
-          </button>`).join('')}
-      </div>`;
-
-    host.querySelectorAll('.vsnd-alert-row').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const day = Number(btn.dataset.day) || 0;
-        const status = btn.dataset.status || '';
-        openVsndCell(status, day);
       });
     });
   }
@@ -2469,6 +2483,7 @@
         if (!silent) kickToGate('Collector session missing — sign in again');
         return;
       }
+      if (!empMonth) empMonth = currentYm();
       const monthQs = empMonth ? `?month=${encodeURIComponent(empMonth)}` : '';
       const [dashData, perfData, slaData, backupData, invData] = await Promise.all([
         api('/admin/dashboard'),
@@ -2477,7 +2492,7 @@
         api('/backup').catch(() => null),
         api('/inventory').catch(() => null),
         (!liveRows || Date.now() - liveAt > LIVE_TTL)
-          ? api('/live-sheet').then((d) => { liveAt = Date.now(); return d; }).catch(() => null)
+          ? api(`/live-sheet${monthQs}`).then((d) => { liveAt = Date.now(); return d; }).catch(() => null)
           : Promise.resolve(null),
       ]).then((res) => { if (res[5] && res[5].rows) liveRows = res[5].rows; return res; });
       dash = dashData;
@@ -2501,7 +2516,6 @@
       renderSchedule();
       renderInventoryPanel();
       renderBoardCompanyCities();
-      renderDisplayCounter();
       renderCarrierPanel();
       renderPrints();
       if (kpiOpenId) loadEmployeeKpi().catch(() => {});
@@ -2540,6 +2554,7 @@
     if (tab === 'assign') loadAutoAssign().catch((err) => { if ($('aa-hint')) $('aa-hint').textContent = err.message; });
     if (tab === 'give') loadGive().catch((err) => { if ($('give-hint')) $('give-hint').textContent = err.message; });
     if (tab === 'org') loadOrg().catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
+    if (tab === 'archive') renderPrints();
   }
 
   let orgData = { cities: [], companies: [] };
@@ -2637,7 +2652,8 @@
     }
     const body = $('give-pending') && $('give-pending').querySelector('tbody');
     if (!body) return;
-    const rows = data.rows || [];
+    const ym = currentYm();
+    const rows = (data.rows || []).filter((r) => !ym || ymOfIso(r.proformaDate) === ym);
     body.innerHTML = rows.map((r) => `<tr>
       <td>${esc(r.vin)}</td>
       <td>${esc(r.salesType || '')}</td>
@@ -2645,7 +2661,7 @@
       <td>${esc(r.proformaDate || '')}</td>
       <td>${esc(r.suggestedEmployeeName || '—')}</td>
       <td><select class="give-row-emp" data-vin="${esc(r.vin)}">${giveOptions('')}</select></td>
-    </tr>`).join('') || '<tr><td colspan="6">No VINs waiting. Type a VIN above to assign it now.</td></tr>';
+    </tr>`).join('') || `<tr><td colspan="6">No VINs waiting in ${esc(monthLabel(ym) || ym)}. Type a VIN above to assign it now.</td></tr>`;
     body.querySelectorAll('.give-row-emp').forEach((sel) => {
       sel.addEventListener('change', () => {
         if (!sel.value) return;
@@ -2845,28 +2861,23 @@
   }
   if ($('aa-save')) $('aa-save').addEventListener('click', () => saveAutoAssign().catch((err) => alert(err.message)));
   $('detail-back').addEventListener('click', (e) => { if (e.target === $('detail-back')) closeDrawer(); });
-  const empMonthInp = $('emp-month');
-  if (empMonthInp) {
-    empMonthInp.addEventListener('change', (e) => {
-      setDashMonth(e.target.value || '').catch((err) => alert(err.message));
+  function bindMonthInput(id) {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('change', (e) => {
+      setDashMonth(e.target.value || currentYm()).catch((err) => alert(err.message));
     });
   }
-  const slaMonthInp = $('sla-month');
-  if (slaMonthInp) {
-    slaMonthInp.addEventListener('change', (e) => {
-      setDashMonth(e.target.value || '').catch((err) => alert(err.message));
-    });
+  ['emp-month', 'sla-month', 'ekpi-month', 'lx-month', 'vin-month'].forEach(bindMonthInput);
+  function stepMonth(delta) {
+    setDashMonth(shiftMonth(currentYm(), delta)).catch((err) => alert(err.message));
   }
-  if ($('vsnd-prev')) {
-    $('vsnd-prev').addEventListener('click', () => {
-      setDashMonth(shiftMonth(empMonth || (slaDash && slaDash.month) || '', -1)).catch((err) => alert(err.message));
-    });
-  }
-  if ($('vsnd-next')) {
-    $('vsnd-next').addEventListener('click', () => {
-      setDashMonth(shiftMonth(empMonth || (slaDash && slaDash.month) || '', 1)).catch((err) => alert(err.message));
-    });
-  }
+  ['vsnd-prev', 'lx-month-prev'].forEach((id) => {
+    if ($(id)) $(id).addEventListener('click', () => stepMonth(-1));
+  });
+  ['vsnd-next', 'lx-month-next'].forEach((id) => {
+    if ($(id)) $(id).addEventListener('click', () => stepMonth(1));
+  });
   if ($('vsnd-refresh')) {
     $('vsnd-refresh').addEventListener('click', () => {
       loadDash().catch((err) => alert(err.message));
@@ -2876,12 +2887,6 @@
   if ($('ekpi-emp')) {
     $('ekpi-emp').addEventListener('change', (e) => {
       if (e.target.value) openEmployeeKpi(e.target.value, { keepExpand: kpiExpanded }).catch((err) => alert(err.message));
-    });
-  }
-  if ($('ekpi-month')) {
-    $('ekpi-month').addEventListener('change', (e) => {
-      empMonth = e.target.value || empMonth;
-      if (kpiOpenId) loadEmployeeKpi().catch((err) => alert(err.message));
     });
   }
   if ($('ekpi-overall')) {
@@ -2903,13 +2908,17 @@
     }
   }
   if ($('xls-live')) {
-    $('xls-live').addEventListener('click', () => runExport('/export/data', 'DT-Printed-Live-Assignments.xlsx'));
+    $('xls-live').addEventListener('click', () => {
+      const ym = currentYm();
+      const qs = ym ? `?month=${encodeURIComponent(ym)}` : '';
+      runExport(`/export/data${qs}`, `DT-Printed-Live-Assignments-${ym || 'all'}.xlsx`);
+    });
   }
   if ($('xls-admin')) {
     $('xls-admin').addEventListener('click', () => {
       const month = ($('ekpi-month') && $('ekpi-month').value) || empMonth || '';
       const qs = month ? `?month=${encodeURIComponent(month)}` : '';
-      runExport(`/export/admin${qs}`, 'DT-Admin.xlsx');
+      runExport(`/export/admin${qs}`, `DT-Admin-${month || 'all'}.xlsx`);
     });
   }
   async function uploadFullExcel(file) {
@@ -2946,7 +2955,13 @@
     const input = $('xls-all-file');
     if (input) input.click();
   }
-  if ($('xls-data')) $('xls-data').addEventListener('click', () => runExport('/export/data', 'DT-Printed-Live-Assignments.xlsx'));
+  if ($('xls-data')) {
+    $('xls-data').addEventListener('click', () => {
+      const ym = currentYm();
+      const qs = ym ? `?month=${encodeURIComponent(ym)}` : '';
+      runExport(`/export/data${qs}`, `DT-Printed-Live-Assignments-${ym || 'all'}.xlsx`);
+    });
+  }
   if ($('xls-all')) $('xls-all').addEventListener('click', () => runExport('/export/full', 'DT-All-Data.xlsx'));
   if ($('xls-all-card')) $('xls-all-card').addEventListener('click', () => runExport('/export/full', 'DT-All-Data.xlsx'));
   if ($('xls-all-upload')) $('xls-all-upload').addEventListener('click', pickFullExcel);
@@ -2993,85 +3008,30 @@
       }
     });
   }
-  $('pdf-min').addEventListener('click', () => $('pdf-win').classList.toggle('is-min'));
-
-  (function enablePdfWinDrag() {
-    const win = $('pdf-win');
-    const bar = win && win.querySelector('.pdf-win-bar');
-    if (!win || !bar) return;
-    const POS_KEY = 'dt_xform_pdf_win_pos';
-    let drag = null;
-
-    function clamp(left, top) {
-      const pad = 8;
-      const w = win.offsetWidth || 200;
-      const h = win.offsetHeight || 40;
-      const maxL = Math.max(pad, window.innerWidth - w - pad);
-      const maxT = Math.max(pad, window.innerHeight - h - pad);
-      return {
-        left: Math.min(maxL, Math.max(pad, left)),
-        top: Math.min(maxT, Math.max(pad, top)),
-      };
-    }
-
-    function applyPos(left, top) {
-      const p = clamp(left, top);
-      win.style.left = `${p.left}px`;
-      win.style.top = `${p.top}px`;
-      win.style.right = 'auto';
-      win.style.bottom = 'auto';
-      return p;
-    }
-
-    try {
-      const saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
-      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
-        applyPos(saved.left, saved.top);
-      }
-    } catch {
-      /* ignore */
-    }
-
-    bar.addEventListener('pointerdown', (e) => {
-      if (e.button != null && e.button !== 0) return;
-      if (e.target.closest('button, a, input, select, textarea')) return;
-      const rect = win.getBoundingClientRect();
-      drag = {
-        id: e.pointerId,
-        ox: e.clientX - rect.left,
-        oy: e.clientY - rect.top,
-      };
-      win.classList.add('is-dragging');
-      try { bar.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      e.preventDefault();
+  if ($('pdf-search')) {
+    $('pdf-search').addEventListener('input', (e) => {
+      pdfQuery = e.target.value || '';
+      renderPrints();
     });
-
-    bar.addEventListener('pointermove', (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      applyPos(e.clientX - drag.ox, e.clientY - drag.oy);
+  }
+  if ($('pdf-extract-all')) {
+    $('pdf-extract-all').addEventListener('click', () => {
+      extractPrints(filteredPrints().map((p) => p.id));
     });
-
-    function endDrag(e) {
-      if (!drag || (e.pointerId != null && drag.id !== e.pointerId)) return;
-      const rect = win.getBoundingClientRect();
-      const p = applyPos(rect.left, rect.top);
-      try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
-      win.classList.remove('is-dragging');
-      drag = null;
-    }
-
-    bar.addEventListener('pointerup', endDrag);
-    bar.addEventListener('pointercancel', endDrag);
-  })();
-  $('pdf-search').addEventListener('input', (e) => {
-    pdfQuery = e.target.value || '';
-    renderPrints();
-  });
-  $('pdf-extract-all').addEventListener('click', () => {
-    extractPrints(filteredPrints().map((p) => p.id));
-  });
-  $('add-company-form').addEventListener('submit', (e) => { e.preventDefault(); addList('company', e.target); });
-  $('add-city-form').addEventListener('submit', (e) => { e.preventDefault(); addList('city', e.target); });
+  }
+  if ($('arch-excel')) {
+    $('arch-excel').addEventListener('click', () => {
+      const ym = currentYm();
+      const qs = ym ? `?month=${encodeURIComponent(ym)}` : '';
+      runExport(`/export/archive${qs}`, `DT-Archive-${ym || 'all'}.xlsx`);
+    });
+  }
+  if ($('add-company-form')) {
+    $('add-company-form').addEventListener('submit', (e) => { e.preventDefault(); addList('company', e.target); });
+  }
+  if ($('add-city-form')) {
+    $('add-city-form').addEventListener('submit', (e) => { e.preventDefault(); addList('city', e.target); });
+  }
 
   if (window.DTXInsights) {
     DTXInsights.wireWide(document, {
@@ -3162,12 +3122,13 @@
       const q = $('search').value.trim();
       const qs = new URLSearchParams();
       if (q) qs.set('q', q);
+      vinFilters.month = currentYm();
       if (vinFilters.month) qs.set('month', vinFilters.month);
       if (vinFilters.employee.length) qs.set('employee', vinFilters.employee.join(','));
       if (vinFilters.status.length) qs.set('status', vinFilters.status.join(','));
       const [live, audit] = await Promise.all([
         api(`/live-sheet${qs.toString() ? `?${qs}` : ''}`),
-        api('/audit?limit=100'),
+        api(`/audit?limit=100${vinFilters.month ? `&month=${encodeURIComponent(vinFilters.month)}` : ''}`),
       ]);
       const rows = live.rows || [];
       const assigned = rows.filter((r) => r.ops.assignedEmployeeId).length;
@@ -3181,7 +3142,7 @@
       bars($('by-status'), live.byStatus);
       bars($('by-employee'), live.byEmployee);
       bars($('by-carrier'), live.byCarrier);
-      $('live-meta').textContent = `${live.total} VINs · synced ${new Date(live.at).toLocaleTimeString()} · assign any month from the Employee column`;
+      $('live-meta').textContent = `${live.total} VINs · ${monthLabel(vinFilters.month) || vinFilters.month} only · synced ${new Date(live.at).toLocaleTimeString()}`;
       paintVinFilter('vin-employee-filter', (meta.employees || []).map((e) => ({ value: e.name, label: e.name })), vinFilters.employee, (value, on) => setVinFilter('employee', value, on));
       paintVinFilter('vin-status-filter', (meta.statuses || []).map((s) => ({ value: s, label: s })), vinFilters.status, (value, on) => setVinFilter('status', value, on));
       DTXLive.renderTable($('live-table'), rows, {
@@ -3214,8 +3175,7 @@
       t = setTimeout(loadAll, 250);
     });
     $('refresh-btn').addEventListener('click', loadAll);
-    const vinMonth = $('vin-month');
-    if (vinMonth) vinMonth.addEventListener('change', (e) => { vinFilters.month = e.target.value; loadAll(); });
+    window.__dtxReloadVins = () => loadAll().catch(() => {});
     loadAll().catch((e) => console.error(e));
   }());
 

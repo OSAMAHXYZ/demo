@@ -70,7 +70,7 @@
     return [raw.vehicleLocation, raw.gtLocation].some((x) => String(x == null ? '' : x).includes(STOCK_LOC));
   }
 
-  function computeStock(rows, prints, { now = Date.now() } = {}) {
+  function computeStock(rows, prints, { now = Date.now(), month = '' } = {}) {
     const notes = firstNoteByVin(prints);
     const list = [];
     (rows || []).forEach((r) => {
@@ -94,8 +94,11 @@
         ageDays: inAt != null ? Math.max(0, (now - inAt) / DAY) : null,
       });
     });
-    const onHand = list.filter((x) => !x.outBy);
-    const out = list.filter((x) => x.outBy);
+    const monthList = month
+      ? list.filter((x) => ymOf(x.inAt) === month || ymOf(x.outAt) === month)
+      : list;
+    const onHand = monthList.filter((x) => !x.outBy);
+    const out = monthList.filter((x) => x.outBy);
     const byProduct = {};
     onHand.forEach((x) => { const k = x.product || '—'; byProduct[k] = (byProduct[k] || 0) + 1; });
     const buckets = [
@@ -109,21 +112,30 @@
       const b = buckets.find((k) => x.ageDays <= k.max);
       if (b) b.n += 1;
     });
-    // last 14 days of movement
-    const today = new Date(now); today.setHours(0, 0, 0, 0);
     const days = [];
-    for (let i = 13; i >= 0; i -= 1) {
-      const start = today.getTime() - i * DAY;
-      days.push({ start, label: new Date(start).getDate(), in: 0, out: 0 });
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [y, m] = month.split('-').map(Number);
+      const last = new Date(y, m, 0).getDate();
+      for (let d = 1; d <= last; d += 1) {
+        const start = new Date(y, m - 1, d).getTime();
+        days.push({ start, label: d, in: 0, out: 0 });
+      }
+    } else {
+      const today = new Date(now); today.setHours(0, 0, 0, 0);
+      for (let i = 13; i >= 0; i -= 1) {
+        const start = today.getTime() - i * DAY;
+        days.push({ start, label: new Date(start).getDate(), in: 0, out: 0 });
+      }
     }
     const slot = (ms) => (ms == null ? null : days.find((d) => ms >= d.start && ms < d.start + DAY));
-    list.forEach((x) => {
+    monthList.forEach((x) => {
       const a = slot(x.inAt); if (a) a.in += 1;
       const b = slot(x.outAt); if (b) b.out += 1;
     });
+    const ins = month ? monthList.filter((x) => ymOf(x.inAt) === month) : monthList;
     return {
-      list,
-      stockIn: list.length,
+      list: monthList,
+      stockIn: ins.length,
       stockOut: out.length,
       onHand: onHand.length,
       outByNote: out.filter((x) => x.outBy === 'note').length,
@@ -131,6 +143,7 @@
       byProduct: Object.entries(byProduct).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
       aging: buckets,
       days,
+      daysLabel: month ? month : 'Last 14 days',
     };
   }
 
@@ -262,8 +275,8 @@
         <button type="button" class="ix-stat ix-out" data-stock-view="out"><span>Stock out</span><strong>${e(data.stockOut)}</strong><em>${e(data.outByNote)} note · ${e(data.outByInvoice)} invoice</em></button>
         <button type="button" class="ix-stat ix-hand" data-stock-view="hand"><span>On hand</span><strong>${e(data.onHand)}</strong><em>In − out</em></button>
       </div>
-      <div class="ix-sub">${wide ? 'Last 14 days' : 'Last 14 days · in / out'}</div>
-      <div class="ix-cols" role="img" aria-label="Stock in and out per day, last 14 days">
+      <div class="ix-sub">${e(data.daysLabel || 'Last 14 days')}${wide ? '' : ' · in / out'}</div>
+      <div class="ix-cols" role="img" aria-label="Stock in and out per day">
         ${data.days.map((d) => `<div class="ix-col" title="${e(fmtDay(d.start))} · in ${d.in} · out ${d.out}">
           <div class="ix-col-bars"><i class="in" style="height:${(d.in / maxDay) * 100}%"></i><i class="out" style="height:${(d.out / maxDay) * 100}%"></i></div>
           <span>${e(d.label)}</span></div>`).join('')}

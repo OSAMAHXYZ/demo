@@ -290,9 +290,26 @@ function createStore(filePath) {
     return backupStatus();
   }
 
+  function unionPrints(primary, extra) {
+    const byId = new Map();
+    (extra || []).forEach((p) => { if (p && p.id) byId.set(String(p.id), p); });
+    (primary || []).forEach((p) => { if (p && p.id) byId.set(String(p.id), p); });
+    return [...byId.values()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  }
+
+  /** Add/update copies from a file. Existing copies with other ids are never dropped. */
+  function mergePrints(incoming) {
+    if (!Array.isArray(data.prints)) data.prints = [];
+    data.prints = unionPrints(incoming, data.prints);
+    return data.prints.length;
+  }
+
   function restoreLastBackup(by) {
     const snap = readLastBackup();
     if (!snap) throw new Error('No saved snapshot yet');
+    const livePrints = Array.isArray(data.prints) ? data.prints.slice() : [];
+    const liveCarriers = Array.isArray(data.meta && data.meta.customCarriers) ? data.meta.customCarriers.slice() : [];
+    const liveCities = Array.isArray(data.meta && data.meta.customCities) ? data.meta.customCities.slice() : [];
     const copy = JSON.parse(JSON.stringify(snap));
     data = {
       vehicles: copy.vehicles && typeof copy.vehicles === 'object' ? copy.vehicles : {},
@@ -301,8 +318,11 @@ function createStore(filePath) {
       prints: Array.isArray(copy.prints) ? copy.prints : [],
       meta: copy.meta && typeof copy.meta === 'object' ? copy.meta : emptyStore().meta,
     };
+    data.prints = unionPrints(livePrints, data.prints);
     if (!Array.isArray(data.meta.customCarriers)) data.meta.customCarriers = [];
     if (!Array.isArray(data.meta.customCities)) data.meta.customCities = [];
+    data.meta.customCarriers = [...new Set([...data.meta.customCarriers, ...liveCarriers])];
+    data.meta.customCities = [...new Set([...data.meta.customCities, ...liveCities])];
     pushAudit({
       user: by || 'Collector',
       action: 'restore_backup',
@@ -368,6 +388,7 @@ function createStore(filePath) {
     upsertVehicle,
     deleteVehicle,
     pushAudit,
+    mergePrints,
     readLastBackup,
     writeBackup,
     restoreLastBackup,
