@@ -516,6 +516,16 @@ body.dt-ui .print-sheet {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  aspect-ratio: 210 / 297;
+}
+body.dt-ui .print-sheet img,
+body.dt-ui #previewFormImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  visibility: visible;
+  opacity: 1;
 }
 body.dt-ui .vin-modal.open { background: color-mix(in srgb, #000 45%, transparent); }
 body.dt-ui .vin-modal-panel,
