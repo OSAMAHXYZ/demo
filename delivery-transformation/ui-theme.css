@@ -118,7 +118,18 @@ body.dt-ui .overlay-cover,
 body.dt-ui #overlayFields {
   min-height: 0;
   max-width: none;
-  font-size: inherit;
+}
+body.dt-ui .overlay-cover {
+  background: #fff !important;
+  border: 1px solid #000;
+  z-index: 1;
+}
+body.dt-ui .overlay-field {
+  color: #111;
+  z-index: 2;
+}
+body.dt-ui .overlay-field.overlay-field--invoice {
+  color: #EB0A1E;
 }
 body.dt-ui input:focus-visible,
 body.dt-ui select:focus-visible,
