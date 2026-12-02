@@ -1,0 +1,134 @@
+{
+  "employees": [
+    {
+      "id": "1",
+      "name": "Employee 1",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.982Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "2",
+      "name": "Employee 2",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "3",
+      "name": "Employee 3",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "4",
+      "name": "Employee 4",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "5",
+      "name": "Employee 5",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "6",
+      "name": "Employee 6",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "7",
+      "name": "Employee 7",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "8",
+      "name": "Employee 8",
+      "status": "available",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system"
+    },
+    {
+      "id": "S1",
+      "name": "ali",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S2",
+      "name": "muteb",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S3",
+      "name": "lujain",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S4",
+      "name": "al jawhara",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S5",
+      "name": "eissa",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S6",
+      "name": "kholod",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S7",
+      "name": "haneen",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    },
+    {
+      "id": "S8",
+      "name": "raoom",
+      "status": "out_of_office",
+      "updatedAt": "2026-10-07T12:01:49.983Z",
+      "updatedBy": "system",
+      "type": "advisor",
+      "dailyCustomersCount": 0
+    }
+  ],
+  "customers": [],
+  "waitingList": []
+}

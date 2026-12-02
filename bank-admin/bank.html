@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank Profit Editor</title>
+  <link rel="stylesheet" href="bank-admin.css" />
+</head>
+<body>
+  <div id="authGate" class="gate">
+    <div class="gate-card">
+      <h2>Bank Admin</h2>
+      <p class="sub" style="color:#94a3b8;margin-bottom:14px">Enter password to edit profit rates</p>
+      <label for="authPassword">Password</label>
+      <input id="authPassword" type="password" autocomplete="current-password" style="margin-bottom:12px" />
+      <button type="button" class="btn btn-primary" id="btnAuth" style="width:100%">Login</button>
+      <p id="authStatus" class="status"></p>
+    </div>
+  </div>
+
+  <div id="appRoot" class="shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">%</div>
+        <div>
+          <h1 id="bankTitle">Bank</h1>
+          <p id="bankSub">Profit rate editor</p>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="index.html">All banks</a>
+        <button type="button" class="btn btn-primary" id="btnSave">Save changes</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>Default rates</h2>
+      <p class="sub">Used when no car/year special rate matches in the calculator.</p>
+      <div class="grid-4">
+        <div>
+          <label for="profitRate">Default profit %</label>
+          <input id="profitRate" type="number" step="0.01" inputmode="decimal" />
+        </div>
+        <div>
+          <label for="interestRate">Interest %</label>
+          <input id="interestRate" type="number" step="0.01" inputmode="decimal" />
+        </div>
+        <div>
+          <label for="adminFees">Admin fees %</label>
+          <input id="adminFees" type="number" step="0.01" inputmode="decimal" />
+        </div>
+        <div>
+          <label for="balloonPayment">Balloon %</label>
+          <input id="balloonPayment" type="number" step="1" inputmode="numeric" />
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Special offer (optional)</h2>
+      <p class="sub">50/50 and related offer fields for this bank.</p>
+      <div class="grid-4">
+        <div>
+          <label><input type="checkbox" id="hasSpecialOffer" /> Has special offer</label>
+        </div>
+        <div>
+          <label for="specialOfferProfitRate">Offer profit %</label>
+          <input id="specialOfferProfitRate" type="number" step="0.01" />
+        </div>
+        <div>
+          <label for="specialOfferCrownProfitRate">Crown offer profit %</label>
+          <input id="specialOfferCrownProfitRate" type="number" step="0.01" />
+        </div>
+        <div>
+          <label for="specialOfferAdminFees">Offer admin fees %</label>
+          <input id="specialOfferAdminFees" type="number" step="0.01" />
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <div class="grow">
+          <label for="rateSearch">Search car / year</label>
+          <input id="rateSearch" type="search" placeholder="e.g. Corolla, 2026, Fortuner…" autocomplete="off" />
+        </div>
+        <div>
+          <label for="bulkRate">Fill visible ST/NST</label>
+          <div style="display:flex;gap:8px">
+            <input id="bulkRate" type="number" step="0.01" placeholder="4.75" style="width:100px" />
+            <button type="button" class="btn" id="btnBulkFill">Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <h2>Profit rates by car & year</h2>
+      <p class="sub">ST and NST percentages — calculator uses these when model year is selected.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Car / Year key</th>
+              <th>ST %</th>
+              <th>NST %</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="ratesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="toolbar" style="margin-top:14px">
+        <div>
+          <label for="addCar">Add row — car</label>
+          <select id="addCar"></select>
+        </div>
+        <div>
+          <label for="addYear">Year</label>
+          <select id="addYear"></select>
+        </div>
+        <div>
+          <label for="addST">ST %</label>
+          <input id="addST" type="number" step="0.01" />
+        </div>
+        <div>
+          <label for="addNST">NST %</label>
+          <input id="addNST" type="number" step="0.01" />
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button type="button" class="btn btn-primary" id="btnAddRow">Add</button>
+        </div>
+      </div>
+
+      <p id="pageStatus" class="status"></p>
+    </section>
+  </div>
+
+  <script src="bank-admin.js"></script>
+  <script>
+    let bank = null;
+    let rateKeys = [];
+
+    const params = new URLSearchParams(location.search);
+    const bankId = Number(params.get('id'));
+
+    BankAdmin.requireAuth(() => {
+      if (!bankId) {
+        location.href = 'index.html';
+        return;
+      }
+      initPage();
+    });
+
+    document.getElementById('btnSave')?.addEventListener('click', saveBank);
+    document.getElementById('rateSearch')?.addEventListener('input', renderRatesTable);
+    document.getElementById('btnBulkFill')?.addEventListener('click', bulkFillVisible);
+    document.getElementById('btnAddRow')?.addEventListener('click', addRow);
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        saveBank();
+      }
+    });
+
+    async function initPage() {
+      populateAddForm();
+      try {
+        const banks = await BankAdmin.fetchBanks();
+        bank = banks.find((b) => b.id === bankId);
+        if (!bank) throw new Error('Bank not found');
+        if (!bank.specialRates) bank.specialRates = {};
+        document.getElementById('bankTitle').textContent = bank.name;
+        document.getElementById('bankSub').textContent = `Bank ID ${bank.id} · ${Object.keys(bank.specialRates).length} rates`;
+        document.title = `${bank.name} — Profit Admin`;
+        fillFormFromBank();
+        rateKeys = BankAdmin.sortRateKeys(Object.keys(bank.specialRates));
+        renderRatesTable();
+      } catch (err) {
+        BankAdmin.setStatus(document.getElementById('pageStatus'), err.message, 'err');
+      }
+    }
+
+    function populateAddForm() {
+      const carSel = document.getElementById('addCar');
+      const yearSel = document.getElementById('addYear');
+      carSel.innerHTML = BankAdmin.CAR_OPTIONS.map((c) =>
+        `<option value="${BankAdmin.esc(c.key)}">${BankAdmin.esc(c.label)}</option>`
+      ).join('');
+      yearSel.innerHTML = BankAdmin.YEARS.map((y) => `<option value="${y}">${y}</option>`).join('');
+    }
+
+    function fillFormFromBank() {
+      document.getElementById('profitRate').value = bank.profitRate ?? bank.interestRate ?? '';
+      document.getElementById('interestRate').value = bank.interestRate ?? '';
+      document.getElementById('adminFees').value = bank.adminFees ?? '';
+      document.getElementById('balloonPayment').value = bank.balloonPayment ?? '';
+      document.getElementById('hasSpecialOffer').checked = Boolean(bank.hasSpecialOffer);
+      document.getElementById('specialOfferProfitRate').value = bank.specialOfferProfitRate ?? '';
+      document.getElementById('specialOfferCrownProfitRate').value = bank.specialOfferCrownProfitRate ?? '';
+      document.getElementById('specialOfferAdminFees').value = bank.specialOfferAdminFees ?? '';
+    }
+
+    function renderRatesTable() {
+      const tbody = document.getElementById('ratesBody');
+      const q = String(document.getElementById('rateSearch')?.value || '').trim().toLowerCase();
+      const keys = rateKeys.filter((k) => !q || k.toLowerCase().includes(q));
+
+      if (!keys.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:#94a3b8;padding:16px">No rates match.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = keys.map((key) => {
+        const rates = bank.specialRates[key] || { ST: '', NST: '' };
+        const safeKey = BankAdmin.esc(key);
+        return `<tr data-key="${safeKey}">
+          <td><code>${safeKey}</code></td>
+          <td><input class="rate-input" type="number" step="0.01" data-field="ST" data-key="${safeKey}" value="${rates.ST ?? ''}" /></td>
+          <td><input class="rate-input" type="number" step="0.01" data-field="NST" data-key="${safeKey}" value="${rates.NST ?? ''}" /></td>
+          <td class="row-actions">
+            <button type="button" class="btn" data-copy="${safeKey}">ST→NST</button>
+            <button type="button" class="btn" data-del="${safeKey}">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('[data-copy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.copy;
+          const st = tbody.querySelector(`input[data-key="${key}"][data-field="ST"]`);
+          const nst = tbody.querySelector(`input[data-key="${key}"][data-field="NST"]`);
+          if (st && nst) nst.value = st.value;
+        });
+      });
+      tbody.querySelectorAll('[data-del]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.del;
+          delete bank.specialRates[key];
+          rateKeys = rateKeys.filter((k) => k !== key);
+          renderRatesTable();
+        });
+      });
+    }
+
+    function collectSpecialRatesFromTable() {
+      const updated = { ...bank.specialRates };
+      document.querySelectorAll('#ratesBody input[data-key]').forEach((input) => {
+        const key = input.dataset.key;
+        const field = input.dataset.field;
+        if (!updated[key]) updated[key] = { ST: '', NST: '' };
+        const val = parseFloat(input.value);
+        updated[key][field] = Number.isFinite(val) ? val : 0;
+      });
+      return updated;
+    }
+
+    function bulkFillVisible() {
+      const val = parseFloat(document.getElementById('bulkRate').value);
+      if (!Number.isFinite(val)) return;
+      document.querySelectorAll('#ratesBody tr[data-key]').forEach((row) => {
+        if (row.style.display === 'none') return;
+        row.querySelectorAll('input.rate-input').forEach((inp) => { inp.value = val; });
+      });
+    }
+
+    function addRow() {
+      const carKey = document.getElementById('addCar').value;
+      const year = document.getElementById('addYear').value;
+      const key = BankAdmin.makeRateKey(carKey, year);
+      const st = parseFloat(document.getElementById('addST').value);
+      const nst = parseFloat(document.getElementById('addNST').value);
+      if (!Number.isFinite(st) || !Number.isFinite(nst)) {
+        BankAdmin.setStatus(document.getElementById('pageStatus'), 'Enter ST and NST for the new row', 'err');
+        return;
+      }
+      bank.specialRates[key] = { ST: st, NST: nst };
+      if (!rateKeys.includes(key)) rateKeys.push(key);
+      rateKeys = BankAdmin.sortRateKeys(rateKeys);
+      renderRatesTable();
+      BankAdmin.setStatus(document.getElementById('pageStatus'), `Added ${key}`, 'ok');
+    }
+
+    async function saveBank() {
+      const status = document.getElementById('pageStatus');
+      const btn = document.getElementById('btnSave');
+      btn.disabled = true;
+      BankAdmin.setStatus(status, 'Saving…');
+      try {
+        const payload = {
+          id: bank.id,
+          profitRate: parseFloat(document.getElementById('profitRate').value),
+          interestRate: parseFloat(document.getElementById('interestRate').value),
+          adminFees: parseFloat(document.getElementById('adminFees').value),
+          balloonPayment: parseFloat(document.getElementById('balloonPayment').value),
+          hasSpecialOffer: document.getElementById('hasSpecialOffer').checked,
+          specialOfferProfitRate: parseFloat(document.getElementById('specialOfferProfitRate').value),
+          specialOfferCrownProfitRate: parseFloat(document.getElementById('specialOfferCrownProfitRate').value),
+          specialOfferAdminFees: parseFloat(document.getElementById('specialOfferAdminFees').value),
+          specialRates: collectSpecialRatesFromTable()
+        };
+        await BankAdmin.saveSingleBank(payload);
+        bank = { ...bank, ...payload };
+        BankAdmin.setStatus(status, 'Saved — calculators will pick up new rates', 'ok');
+      } catch (err) {
+        BankAdmin.setStatus(status, err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

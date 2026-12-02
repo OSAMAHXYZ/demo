@@ -1,0 +1,2453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Workforce Control Center</title>
+<style>
+  :root {
+    --bg: #f3f5f7;
+    --card: #ffffff;
+    --ink: #14181f;
+    --muted: #667085;
+    --line: #e6ebf1;
+    --green: #0f6e56;
+    --green-soft: #e8f6f1;
+    --off: #667085;
+    --off-soft: #f2f4f7;
+    --vac: #3d4c9e;
+    --vac-soft: #eef0fa;
+    --warn: #b54708;
+    --warn-soft: #fff6ed;
+    --shadow: 0 10px 30px rgba(16, 24, 40, .06);
+    --radius: 16px;
+    --nav: 68px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 400px at 10% -10%, rgba(15, 110, 86, .08), transparent 50%),
+      radial-gradient(900px 360px at 100% 0%, rgba(61, 76, 158, .06), transparent 46%),
+      var(--bg);
+    min-height: 100vh;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .topnav {
+    position: sticky; top: 0; z-index: 30;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "brand links tools";
+    align-items: center; gap: 14px;
+    min-height: var(--nav); padding: 10px 22px;
+    background: rgba(255, 255, 255, .92);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { grid-area: brand; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; text-align: left; }
+  .mark {
+    width: 38px; height: 38px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: linear-gradient(160deg, #1a4f45, #102820);
+    color: white; flex: 0 0 auto;
+  }
+  .brand strong { display: block; font-size: 13px; letter-spacing: .14em; }
+  .brand em { display: block; font-style: normal; font-size: 11px; letter-spacing: .16em; color: var(--muted); }
+  .nav-links { grid-area: links; display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links button {
+    border: 0; background: transparent; color: #3f4854;
+    padding: 8px 12px; border-radius: 999px; white-space: nowrap;
+    transition: background .18s, color .18s;
+  }
+  .nav-links button:hover { background: #f2f4f7; }
+  .nav-links button.on { background: #14181f; color: white; }
+  .nav-right { grid-area: tools; display: flex; align-items: center; gap: 8px; }
+  .today-chip { color: var(--muted); font-size: 13px; padding-right: 6px; white-space: nowrap; }
+  .icon-btn, .btn, .btn-primary, .btn-ghost {
+    border-radius: 999px; border: 1px solid var(--line); background: white;
+    padding: 8px 14px; transition: transform .18s, box-shadow .18s, background .18s;
+  }
+  .icon-btn { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; position: relative; }
+  .icon-btn:hover, .btn:hover, .btn-ghost:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+  .btn-primary {
+    border: 0; color: white; padding: 10px 16px;
+    background: linear-gradient(180deg, #1c564b, #123f37);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(18, 63, 55, .25); }
+  .btn-primary.small { padding: 6px 10px; font-size: 13px; }
+  .btn-ghost { background: transparent; }
+  .btn.small, .btn-ghost.small { padding: 6px 10px; font-size: 13px; }
+  .badge {
+    position: absolute; top: -4px; right: -4px;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+    background: #b54708; color: white; font-size: 11px; display: grid; place-items: center;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 22px 72px; }
+  .wrap.wide { max-width: none; }
+  .month-sheet { overflow-x: auto; background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+  .month-sheet table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  .month-sheet th, .month-sheet td { border: 1px solid var(--line); padding: 5px 3px; text-align: center; min-width: 52px; vertical-align: middle; line-height: 1.25; }
+  .month-sheet td { white-space: normal; }
+  .month-sheet .st-leave { background: #fff6ed; color: #9a5410; font-weight: 650; }
+  .sched-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin: 4px 0 8px; }
+  .sched-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+  .sched-controls select, .sched-controls input { border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; background: white; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .week-time { display: flex; justify-content: space-between; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-top: 8px; background: #f8fafb; }
+  .week-time small { display: block; color: var(--muted); font-size: 12px; }
+  .month-sheet thead th { background: #f8fafb; font-size: 11px; }
+  .month-sheet th span { display: block; font-weight: 500; color: var(--muted); font-size: 10px; }
+  .month-sheet .who { text-align: left; min-width: 148px; position: sticky; left: 0; background: white; z-index: 1; padding: 6px 8px; }
+  .month-sheet thead .who { background: #f8fafb; z-index: 2; }
+  .month-sheet .who b, .month-sheet .who small { display: block; }
+  .month-sheet .who small { color: var(--muted); font-size: 10px; }
+  .month-sheet .st-work { background: var(--green-soft); color: var(--green); font-weight: 650; }
+  .month-sheet .st-off { background: var(--off-soft); color: var(--off); }
+  .month-sheet .st-vac { background: var(--vac-soft); color: var(--vac); font-weight: 650; }
+  .month-sheet .st-empty { color: var(--muted); }
+  .month-sheet .fri { box-shadow: inset 0 -2px 0 #d0d5dd; }
+  .page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 22px; flex-wrap: wrap; }
+  .kicker { margin: 0 0 6px; color: var(--muted); letter-spacing: .12em; font-size: 12px; text-transform: uppercase; }
+  h1 { margin: 0; font-size: 32px; letter-spacing: -.03em; font-weight: 650; }
+  .sub { margin: 6px 0 0; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid-5, .grid-4, .grid-2 { display: grid; gap: 14px; }
+  .grid-5 { grid-template-columns: repeat(5, 1fr); }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid-2 { grid-template-columns: 1.4fr .8fr; }
+  .card {
+    background: var(--card); border: 1px solid rgba(255,255,255,.8);
+    border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px;
+  }
+  .kpi .lbl, .stat .lbl { color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+  .kpi .val, .stat .val { font-size: 34px; letter-spacing: -.04em; margin-top: 8px; font-weight: 650; }
+  .kpi .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .section-title { margin: 26px 0 12px; font-size: 13px; letter-spacing: .12em; color: #3f4854; }
+  .stat { min-height: 118px; }
+  .band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .chart-card { margin-top: 14px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 14px; }
+  .seg button { border: 1px solid var(--line); background: #f8fafb; border-radius: 999px; padding: 7px 12px; }
+  .seg button.on { background: #14181f; color: white; border-color: #14181f; }
+  .legend { display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 99px; display: inline-block; margin-right: 6px; }
+  canvas#man-chart { width: 100%; height: 280px; display: block; }
+  .tip {
+    position: absolute; pointer-events: none; background: #14181f; color: white;
+    padding: 8px 10px; border-radius: 10px; font-size: 12px; opacity: 0; transition: opacity .15s;
+  }
+  .chart-wrap { position: relative; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .filters input, .filters select, .field input, .field select, .field textarea {
+    border: 1px solid var(--line); background: white; border-radius: 12px; padding: 10px 12px; outline: none;
+  }
+  .filters input { min-width: 220px; flex: 1; }
+  .filters input:focus, .field input:focus, .field select:focus, .field textarea:focus { border-color: #9aa8b8; box-shadow: 0 0 0 4px rgba(20, 24, 31, .05); }
+  .emp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .emp-card { padding: 18px; display: flex; flex-direction: column; gap: 8px; transition: transform .18s, box-shadow .18s; }
+  .emp-card:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(16, 24, 40, .08); }
+  .emp-top { display: flex; gap: 12px; align-items: center; }
+  .avatar {
+    width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+    font-weight: 650; color: #143d36; background: #e7f3ef; flex: 0 0 auto;
+  }
+  .avatar.sm { width: 36px; height: 36px; border-radius: 12px; font-size: 12px; }
+  .emp-top b { display: block; }
+  .muted, .emp-top small, .who small { color: var(--muted); }
+  .meta { font-size: 13px; color: #3f4854; line-height: 1.45; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; border-radius: 999px; padding: 4px 8px; background: var(--green-soft); color: var(--green); }
+  .pill.off { background: var(--off-soft); color: var(--off); }
+  .pill.vac { background: var(--vac-soft); color: var(--vac); }
+  .emp-card .actions { margin-top: auto; padding-top: 8px; }
+  .board-scroll { overflow: auto; max-height: calc(100vh - 230px); border-radius: 18px; border: 1px solid var(--line); background: white; box-shadow: var(--shadow); }
+  table.sheet { border-collapse: separate; border-spacing: 0; min-width: 980px; width: 100%; }
+  .sheet th, .sheet td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; background: white; }
+  .sheet thead th { position: sticky; top: 0; z-index: 2; font-size: 12px; letter-spacing: .06em; color: var(--muted); text-align: left; background: #fbfcfd; }
+  .sheet .who { position: sticky; left: 0; z-index: 1; min-width: 240px; max-width: 280px; }
+  .sheet thead .who { z-index: 3; }
+  .who-box { display: flex; gap: 10px; align-items: center; }
+  .who-box > span { min-width: 0; }
+  .who-box b, .who small { display: block; line-height: 1.3; }
+  .cell-card { border-radius: 12px; padding: 10px 8px; min-height: 78px; text-align: center; }
+  .cell-card b { display: block; font-size: 11px; letter-spacing: .08em; margin-bottom: 4px; }
+  .cell-card span { display: block; font-size: 12px; }
+  .cell-card.work { background: var(--green-soft); color: #0b5c48; }
+  .cell-card.off { background: var(--off-soft); color: #526071; }
+  .cell-card.vacation { background: var(--vac-soft); color: var(--vac); }
+  .health { display: flex; gap: 16px; align-items: center; }
+  .ring { width: 92px; height: 92px; }
+  .ring-bg { fill: none; stroke: #e7ebf0; stroke-width: 8; }
+  .ring-fg { fill: none; stroke: var(--green); stroke-width: 8; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 44px 44px; }
+  .ring text { font-size: 16px; font-weight: 650; fill: var(--ink); transform: none; }
+  .warn {
+    background: var(--warn-soft); border: 1px solid #f5d7bd; color: #8a3b0c;
+    border-radius: 14px; padding: 14px 16px; margin: 12px 0;
+  }
+  .warn b { letter-spacing: .06em; }
+  .heat { width: 100%; border-collapse: separate; border-spacing: 8px; }
+  .heat th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .heat-cell, .heat-closed {
+    width: 100%; min-height: 74px; border-radius: 14px; border: 0;
+    font-size: 22px; font-weight: 650; transition: transform .18s;
+  }
+  .heat-cell:hover { transform: translateY(-2px); }
+  .heat-closed { background: #eef1f4; color: #98a2b3; font-size: 16px; }
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .cal-dow { text-align: center; color: var(--muted); font-size: 12px; letter-spacing: .06em; }
+  .cal-day { min-height: 108px; border-radius: 14px; background: white; border: 1px solid var(--line); padding: 8px; text-align: left; cursor: pointer; font: inherit; }
+  .cal-day.out { opacity: .45; }
+  .cal-day.today { outline: 2px solid #143d36; }
+  .cal-day .n { font-size: 12px; color: var(--muted); }
+  .chip {
+    display: block; width: 100%; text-align: left; margin-top: 4px; border: 0; border-radius: 8px;
+    padding: 4px 6px; font-size: 11px; background: var(--vac-soft); color: var(--vac);
+  }
+  .chip.t-annual { background: #eef0fa; color: #3d4c9e; }
+  .chip.t-emergency { background: #fff4e8; color: #9a5410; }
+  .chip.t-sick { background: #fdecec; color: #8d3a3a; }
+  .chip.t-personal { background: #e8f6f1; color: #0f6e56; }
+  .chip.t-training { background: #eef3f8; color: #3d5270; }
+  .chip.t-other { background: #f2f4f7; color: #526071; }
+  table.list { width: 100%; border-collapse: collapse; }
+  table.list th, table.list td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  table.list th { color: var(--muted); font-size: 12px; letter-spacing: .06em; }
+  .empty {
+    text-align: center; padding: 48px 16px; color: var(--muted);
+  }
+  .empty svg { margin-bottom: 8px; }
+  .empty h3 { margin: 8px 0; color: var(--ink); letter-spacing: .08em; }
+  .rule { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+  .rule + .rule { margin-top: 12px; }
+  .scrim {
+    position: fixed; inset: 0; z-index: 40; background: rgba(16, 20, 24, .35);
+    display: grid; place-items: center; padding: 22px;
+    animation: fade .18s ease;
+  }
+  .dialog, .drawer {
+    background: white; border-radius: 20px; box-shadow: 0 24px 60px rgba(16, 24, 40, .18);
+    width: min(560px, 100%); max-height: min(86vh, 820px); overflow: auto; padding: 22px;
+    animation: rise .22s ease;
+  }
+  .drawer { width: min(420px, 100%); margin-left: auto; height: 100%; max-height: none; border-radius: 20px 0 0 20px; }
+  .scrim.drawer-scrim { place-items: stretch end; padding: 0; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .field.row { flex-direction: row; gap: 10px; }
+  .field.row > div { flex: 1; }
+  .vac-range {
+    display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px 10px; align-items: end;
+    padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafb;
+  }
+  .vac-range .field { margin: 0; }
+  .vac-range .vac-type { grid-column: 1 / 3; }
+  .days { display: flex; flex-wrap: wrap; gap: 8px; }
+  .days label { border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; font-size: 13px; }
+  .step { padding: 8px 0; color: var(--muted); }
+  .step.on { color: var(--ink); font-weight: 650; }
+  .step.done { color: var(--green); }
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #14181f; color: white; padding: 10px 14px; border-radius: 999px;
+    z-index: 50; font-size: 13px;
+  }
+  .menu { position: relative; }
+  .menu summary { list-style: none; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu-pop {
+    position: absolute; right: 0; top: calc(100% + 6px); background: white;
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+    min-width: 180px; padding: 6px; z-index: 5;
+  }
+  .menu-pop button { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 10px; padding: 8px 10px; }
+  .menu-pop button:hover { background: #f4f6f8; }
+  .check { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (max-width: 1100px) {
+    .topnav {
+      grid-template-columns: 1fr auto;
+      grid-template-areas: "brand tools" "links links";
+      row-gap: 6px;
+    }
+  }
+  @media (max-width: 980px) {
+    .grid-5, .grid-4, .band, .grid-2 { grid-template-columns: 1fr 1fr; }
+    h1 { font-size: 26px; }
+  }
+  @media (max-width: 720px) {
+    .topnav { padding: 10px; }
+    .grid-5, .grid-4, .band, .grid-2 { grid-template-columns: 1fr; }
+    .brand { min-width: 0; }
+    .today-chip { display: none; }
+    .cal-day { min-height: 78px; }
+    .wrap { padding: 18px 12px 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  .cell-print { display: none; }
+  .sheet-stage { margin-top: 14px; }
+  @media print {
+    .topnav, .actions, .filters, .sched-controls, .scrim, .toast, #overlay, #toast, #import-file, .screen-only, .menu, .card, .warn { display: none !important; }
+    html, body {
+      width: 420mm;
+      height: 296mm;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      background: #fff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .wrap {
+      width: 420mm;
+      height: 296mm;
+      max-width: none;
+      margin: 0;
+      padding: 7mm 8mm 6mm;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: #fff;
+    }
+    .page-head { margin: 0 0 2.5mm; align-items: flex-end; }
+    h1 { font-size: 20px; letter-spacing: -0.03em; }
+    .sub { margin: 1mm 0 0; font-size: 11px; }
+    .legend {
+      display: flex !important;
+      margin: 0 0 2.5mm;
+      font-size: 10px;
+      gap: 14px;
+    }
+    .sheet-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      margin: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    .month-sheet {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+      border: 1px solid #e6ebf1;
+      border-radius: 10px;
+      box-shadow: none;
+      background: #fff;
+    }
+    .month-sheet table {
+      width: 100%;
+      height: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 8px;
+    }
+    .month-sheet th, .month-sheet td {
+      min-width: 0;
+      height: 1px;
+      padding: 1px 2px;
+      line-height: 1.15;
+      white-space: normal;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .month-sheet thead th { font-size: 8.5px; background: #f8fafb !important; }
+    .month-sheet th span, .month-sheet .who small { font-size: 7px; }
+    .month-sheet thead .who, .month-sheet td.who { width: 7.2%; }
+    .month-sheet th:nth-child(2), .month-sheet td:nth-child(2) { width: 6.4%; }
+    .month-sheet .who { min-width: 0; position: static; text-align: left; padding: 1px 4px; background: #fff !important; }
+    .month-sheet thead .who { background: #f8fafb !important; }
+    .month-sheet .st-work { background: #e8f6f1 !important; color: #0f6e56 !important; }
+    .month-sheet .st-off { background: #f2f4f7 !important; color: #667085 !important; }
+    .month-sheet .st-vac { background: #eef0fa !important; color: #3d4c9e !important; }
+    .month-sheet .st-leave { background: #fff6ed !important; color: #9a5410 !important; }
+    .cell-screen { display: none !important; }
+    .cell-print { display: block !important; }
+  }
+  @page { size: A3 landscape; margin: 0; }
+</style>
+</head>
+<body>
+<header class="topnav">
+  <button class="brand" type="button" data-go="dashboard">
+    <span class="mark" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <rect x="3" y="5" width="18" height="16" rx="2"></rect>
+        <path d="M3 10h18M8 3v4M16 3v4"></path>
+      </svg>
+    </span>
+    <span><strong>WORKFORCE</strong><em>CONTROL CENTER</em></span>
+  </button>
+  <nav class="nav-links" aria-label="Primary">
+    <button type="button" data-go="dashboard">Dashboard</button>
+    <button type="button" data-go="employees">Employees</button>
+    <button type="button" data-go="schedule">Schedule</button>
+    <button type="button" data-go="manpower">Manpower</button>
+    <button type="button" data-go="vacations">Vacations</button>
+    <button type="button" data-go="rules">Rotation</button>
+  </nav>
+  <div class="nav-right">
+    <span class="today-chip" id="today-label"></span>
+    <button class="icon-btn" type="button" data-act="notes" aria-label="Notifications">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>
+      <span class="badge" id="note-badge" hidden>0</span>
+    </button>
+    <button class="icon-btn" type="button" data-act="settings" aria-label="Settings">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"></path></svg>
+    </button>
+  </div>
+</header>
+<main id="main"></main>
+<div id="overlay"></div>
+<div id="toast" hidden></div>
+<input id="import-file" type="file" accept="application/json,.json" hidden />
+
+<script>
+(() => {
+  const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const WEEKDAYS = DAYS.slice(0, 6);
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const BLOCKS = [
+    { id: 'am', label: '9 AM – 12 PM', short: '9–12', start: 9 * 60, end: 12 * 60 },
+    { id: 'mid', label: '12 PM – 5 PM', short: '12–5', start: 12 * 60, end: 17 * 60 },
+    { id: 'pm', label: '5 PM – 9 PM', short: '5–9', start: 17 * 60, end: 21 * 60 },
+  ];
+  const ROLES = [
+    ['advisor', 'Sales Advisors'],
+    ['promoter', 'Promoters'],
+    ['testdrive', 'Test Drive'],
+    ['coordinator', 'Coordinator'],
+  ];
+  const VACATION_TYPES = ['Annual Vacation', 'Emergency Vacation', 'Sick Leave', 'Personal Leave', 'Training', 'Other'];
+  const VIEWS = ['dashboard', 'employees', 'schedule', 'manpower', 'vacations', 'rules'];
+  const KEY = 'wcc-store-v1';
+  const LEGACY_KEY = 'employee-shift-scheduler-v1';
+  const THU_A = ['48476', '49973', '50338', '47674'];
+  const SAT_A = ['50345', '50093', '50822'];
+  const ADVISORS = [
+    { id: '48476', ar: 'علي الحربي', short: 'Ali' },
+    { id: '50345', ar: 'متعب الشهري', short: 'Muteb' },
+    { id: '49973', ar: 'غدير الطياري', short: 'Ghadeer' },
+    { id: '50093', ar: 'لجين بازهير', short: 'Lujen' },
+    { id: '50338', ar: 'احمد فتني', short: 'Ahmed Yousef' },
+    { id: '50822', ar: 'احمد بن محفوظ', short: 'Ahmed Saleh' },
+    { id: '47674', ar: 'منصور القحطاني', short: 'Mansour' },
+  ];
+  const ADVISOR_IDS = ADVISORS.map((a) => a.id);
+  const PROMOTER_ROT = ['50651', '50648', '50649'];
+  const MIDWEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday'];
+  const CHECKS = [
+    ['friday', 'Friday OFF'],
+    ['rotation', 'Thursday/Saturday rotation'],
+    ['promoter', 'Sunday–Wednesday promoter rotation'],
+    ['shifts', 'Correct shifts'],
+    ['split', 'Ali split shift'],
+    ['ahmed', 'Ahmed Yousef 9:00am – 6:00pm'],
+    ['noon', 'Sales advisors 12:00pm – 9:00pm'],
+    ['vacation', 'Vacation respected'],
+    ['timeoff', 'Time off respected'],
+    ['workvac', 'No employee scheduled during leave'],
+    ['conflict', 'No conflicting shifts'],
+    ['duplicate', 'No duplicate assignment'],
+  ];
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function defaultEmployees() {
+    const row = (id, name, department, position, offMode, shifts, fixedOffDays) => ({
+      id, name, department, position, offMode, shifts, fixedOffDays: fixedOffDays || ['Friday'], notes: '',
+    });
+    const noon = [{ start: '12:00', end: '21:00' }];
+    const day = [{ start: '09:00', end: '18:00' }];
+    const omar = [{ start: '08:50', end: '12:45' }, { start: '17:00', end: '21:00' }];
+    const ali = [{ start: '08:50', end: '12:45' }, { start: '17:00', end: '21:00' }];
+    return [
+      row('49099', 'Ruba Hamed Albarakati', 'Delivery', 'Sales Coordinator', 'friday-only', noon),
+      row('49973', 'Ghadeer Abdulhadi Attia Altayyari', 'SA Showroom', 'Sales Advisor', 'rotation', noon),
+      row('50093', 'Lujen Sami Saeed Bazhair', 'SA Showroom', 'Sales Advisor', 'rotation', noon),
+      row('47674', 'Mansour Alqahtani', 'Toyota Sales', 'Sales Advisor', 'rotation', noon),
+      row('48476', 'Ali Muharraq A. Alharbi', 'SA Showroom', 'Sales Advisor', 'rotation', ali),
+      row('50345', 'Muteb Abdullah Nasser AlShehri', 'SA Showroom', 'Sales Advisor', 'rotation', noon),
+      row('50822', 'Ahmed Saleh Binmahfoodh', 'SA Showroom', 'Sales Advisor', 'rotation', noon),
+      row('50338', 'Ahmed Yousef Alftini', 'SA Showroom', 'Sales Advisor', 'rotation', day),
+      row('50648', 'Omar Mohammad Mahlawi', 'Showroom', 'Promoters', 'midweek', omar),
+      row('50649', 'Shuruq Abdulagani Alansari', 'Showroom', 'Promoters', 'midweek', omar.map((s) => ({ ...s }))),
+      row('50650', 'Fahad Ali Alshahrani', 'Showroom', 'Promoters', 'fixed', noon, ['Thursday', 'Friday']),
+      row('50651', 'Haifa Ibrahim Alhasani', 'Showroom', 'Promoters', 'midweek', noon),
+      row('50652', 'Shahad Mastour Almutairi', 'Showroom', 'Promoters', 'flexible', noon),
+      row('50623', 'Saleh Abdullah Alsubaie', 'Showroom', 'Test Drive', 'fixed', day, ['Saturday', 'Friday']),
+    ];
+  }
+
+  const now = new Date();
+  const state = {
+    view: 'dashboard',
+    employees: [],
+    vacations: [],
+    settings: { minManpower: 8, strategy: 'balanced' },
+    schedule: null,
+    generation: 0,
+    lastSig: '',
+    sameArrangement: false,
+    stale: false,
+    validation: null,
+    warnings: [],
+    filters: { q: '', dept: '', pos: '', status: '', vacation: '', offday: '' },
+    chartRole: 'total',
+    heatRole: 'total',
+    cal: { y: now.getFullYear(), m: now.getMonth() },
+    soft: false,
+    busy: false,
+    editingId: '',
+  };
+
+  function toMin(hhmm) {
+    const [h, m] = String(hhmm || '0:0').split(':').map((n) => parseInt(n, 10) || 0);
+    return h * 60 + m;
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function clock(mins) { return `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`; }
+  function span(s) { return `${clock(s.start)} – ${clock(s.end)}`; }
+  function shortClock(mins) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h}:${pad(m)}` : String(h);
+  }
+  function shortSpan(s) { return `${shortClock(s.start)}–${shortClock(s.end)}`; }
+  function clock12(mins) {
+    let h = Math.floor(mins / 60);
+    const m = mins % 60;
+    const ap = h >= 12 ? 'pm' : 'am';
+    h %= 12;
+    if (h === 0) h = 12;
+    return `${h}:${pad(m)}${ap}`;
+  }
+  function prettySpan(s) { return `${clock12(s.start)} - ${clock12(s.end)}`; }
+  function isAdvisor(id) { return ADVISOR_IDS.includes(String(id)); }
+  function isPromoterRot(id) { return PROMOTER_ROT.includes(String(id)); }
+  function midweekRoster() {
+    const saved = state.employees.filter((emp) => emp.offMode === 'midweek').map((emp) => String(emp.id));
+    const ordered = PROMOTER_ROT.filter((id) => saved.includes(id));
+    saved.slice().sort().forEach((id) => {
+      if (!ordered.includes(id)) ordered.push(id);
+    });
+    return ordered.length ? ordered : PROMOTER_ROT.slice();
+  }
+  function promoterOffId(dateKey) {
+    const roster = midweekRoster();
+    const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const end = parseISO(dateKey);
+    const origin = parseISO(rotationStartKey());
+    if (!roster.length || end < origin || !MIDWEEK.includes(names[end.getDay()])) return '';
+    let count = 0;
+    for (let d = origin; d <= end; d = addDays(d, 1)) {
+      if (MIDWEEK.includes(names[d.getDay()])) count += 1;
+    }
+    return roster[(count - 1) % roster.length];
+  }
+  function namedRotation(id) {
+    const key = String(id);
+    return THU_A.includes(key) || SAT_A.includes(key);
+  }
+  function flexibleOffDay(emp) {
+    const days = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+    let n = 0;
+    const id = String(emp && emp.id || '');
+    for (let i = 0; i < id.length; i += 1) n += id.charCodeAt(i);
+    return days[n % days.length];
+  }
+  function poolTakesThursday(emp, weekIndex) {
+    const peers = state.employees
+      .filter((person) => (person.offMode === 'rotation' || person.offMode === 'advisor-pool') && !namedRotation(person.id))
+      .map((person) => String(person.id))
+      .sort();
+    const index = Math.max(0, peers.indexOf(String(emp.id)));
+    const thursdayOnA = index % 2 === 0;
+    return weekIndex === 0 ? thursdayOnA : !thursdayOnA;
+  }
+  function offReasonFor(emp, col) {
+    const day = col.name;
+    const mode = emp.offMode || 'friday-only';
+    if (day === 'Friday') return 'friday';
+    if (mode === 'fixed' && (emp.fixedOffDays || []).includes(day)) return 'fixed';
+    if (mode === 'rotation' || mode === 'advisor-pool') {
+      const rot = rotationIndexFor(col.key);
+      if (namedRotation(emp.id)) {
+        if (day === 'Thursday' && groupFor(rot, 'Thursday').includes(String(emp.id))) return 'thursday';
+        if (day === 'Saturday' && groupFor(rot, 'Saturday').includes(String(emp.id))) return 'saturday';
+        return '';
+      }
+      const thursday = poolTakesThursday(emp, rot);
+      if (day === 'Thursday' && thursday) return 'thursday';
+      if (day === 'Saturday' && !thursday) return 'saturday';
+      return '';
+    }
+    if (mode === 'midweek' && MIDWEEK.includes(day) && promoterOffId(col.key) === String(emp.id)) return 'midweek';
+    if (mode === 'flexible' && day === flexibleOffDay(emp)) return 'flexible';
+    return '';
+  }
+  function rotationAnchorThursday(startKey) {
+    const d = parseISO(startKey || iso(new Date()));
+    return addDays(d, -((d.getDay() + 7 - 4) % 7));
+  }
+  function rotationStartKey() {
+    return (state.settings && state.settings.rotationStart) || (state.schedule && state.schedule.rotationStart) || iso(new Date());
+  }
+  function rotationIndexFor(dateKey) {
+    const a = rotationAnchorThursday(rotationStartKey());
+    const b = rotationAnchorThursday(dateKey);
+    const weeks = Math.round((b.getTime() - a.getTime()) / 86400000 / 7);
+    return ((weeks % 2) + 2) % 2;
+  }
+  function rotationName(index) { return index === 0 ? 'Week A' : 'Week B'; }
+  function groupFor(weekIndex, day) {
+    if (day === 'Thursday') return weekIndex === 0 ? THU_A : SAT_A;
+    if (day === 'Saturday') return weekIndex === 0 ? SAT_A : THU_A;
+    return [];
+  }
+  function absenceOf(vac) {
+    if (!vac) return '';
+    if (vac.absence === 'timeoff' || String(vac.type || '').toLowerCase() === 'time off') return 'timeoff';
+    return 'vacation';
+  }
+  function syncAdvisorRoster() {
+    let changed = false;
+    defaultEmployees().forEach((src) => {
+      if (state.employees.some((emp) => emp.id === src.id)) return;
+      state.employees.push({
+        ...src,
+        shifts: src.shifts.map((shift) => ({ ...shift })),
+        fixedOffDays: [...(src.fixedOffDays || ['Friday'])],
+      });
+      changed = true;
+    });
+    if (!state.settings.rotationStart) state.settings.rotationStart = '2026-10-01';
+    return changed;
+  }
+  function scheduleColumns() {
+    const advisors = ADVISORS.map((advisor) => ({ id: advisor.id, title: advisor.ar, sub: advisor.short }));
+    const others = state.employees.filter((emp) => !isAdvisor(emp.id)).map((emp) => {
+      const parts = String(emp.name || '').trim().split(/\s+/);
+      const title = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : (parts[0] || emp.id);
+      return { id: emp.id, title, sub: emp.position || '' };
+    });
+    return advisors.concat(others);
+  }
+  function compactShifts(shifts) {
+    if (!shifts.length) return '';
+    const ordered = [...shifts].sort((a, b) => a.start - b.start);
+    const continuous = ordered.every((s, i) => i === 0 || s.start <= ordered[i - 1].end);
+    if (ordered.length === 1 || continuous) return `${shortClock(ordered[0].start)}–${shortClock(ordered[ordered.length - 1].end)}`;
+    return ordered.map(shortSpan).join(' · ');
+  }
+  function iso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function parseISO(s) {
+    const [y, m, d] = String(s || '').split('-').map((n) => parseInt(n, 10));
+    return new Date(y, (m || 1) - 1, d || 1);
+  }
+  function addDays(date, n) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+  function fmtShort(key) {
+    const d = parseISO(key);
+    return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  }
+  function fmtLong(value) {
+    const d = value instanceof Date ? value : parseISO(value);
+    return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  function inclusiveDays(a, b) {
+    return Math.round((parseISO(b) - parseISO(a)) / 86400000) + 1;
+  }
+  function weekStartSaturday(date) {
+    const d = parseISO(iso(date));
+    d.setDate(d.getDate() - ((d.getDay() + 1) % 7));
+    return d;
+  }
+  function weekFrom(startValue) {
+    const start = weekStartSaturday(parseISO(startValue || iso(new Date())));
+    return DAYS.map((name, i) => {
+      const date = addDays(start, i);
+      return { name, key: iso(date) };
+    });
+  }
+  function currentWeek() { return weekFrom(iso(new Date())); }
+  function weeksTouchingMonth(year, month) {
+    const first = new Date(year, month, 1);
+    const last = new Date(year, month + 1, 0);
+    const weeks = [];
+    let cursor = weekStartSaturday(first);
+    const end = weekStartSaturday(last);
+    while (cursor <= end) {
+      weeks.push(weekFrom(iso(cursor)));
+      cursor = addDays(cursor, 7);
+    }
+    return weeks;
+  }
+  function monthDates(year, month) {
+    const count = new Date(year, month + 1, 0).getDate();
+    const dates = [];
+    for (let day = 1; day <= count; day += 1) {
+      const date = new Date(year, month, day);
+      const name = DAYS[(date.getDay() + 1) % 7];
+      dates.push({ key: iso(date), name, day, dow: name.slice(0, 3) });
+    }
+    return dates;
+  }
+  function scheduleWeeks() {
+    if (!state.schedule) return [];
+    if (Array.isArray(state.schedule.weeks) && state.schedule.weeks.length) return state.schedule.weeks;
+    if (state.schedule.week && state.schedule.rows) return [state.schedule];
+    return [];
+  }
+  function focusWeek() {
+    const weeks = scheduleWeeks();
+    const today = iso(new Date());
+    return weeks.find((w) => w.start <= today && w.end >= today) || weeks[0] || null;
+  }
+  function allRows() { return scheduleWeeks().flatMap((w) => w.rows || []); }
+  function scheduleMonth() {
+    if (!state.schedule) return null;
+    if (state.schedule.year != null && state.schedule.month != null) return { year: state.schedule.year, month: state.schedule.month };
+    const d = parseISO(state.schedule.start);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  }
+
+  function weekStartKey(dateKey) {
+    return iso(weekStartSaturday(parseISO(dateKey || iso(new Date()))));
+  }
+  function shiftsForDate(emp, dateKey) {
+    const fallback = (emp && emp.shifts) || [];
+    if (!emp || !dateKey) return fallback;
+    const dayCustom = emp.dayShifts && emp.dayShifts[dateKey];
+    if (Array.isArray(dayCustom) && dayCustom.length) return dayCustom;
+    const weekCustom = emp.weekShifts && emp.weekShifts[weekStartKey(dateKey)];
+    if (Array.isArray(weekCustom) && weekCustom.length) return weekCustom;
+    return fallback;
+  }
+  function normalizeShifts(emp, dateKey) {
+    return shiftsForDate(emp, dateKey).map((s) => {
+      const start = toMin(s.start);
+      const end = toMin(s.end);
+      return { start, end, label: span({ start, end }) };
+    });
+  }
+  function weekRangeLabel(key) {
+    return `${fmtShort(key)} – ${fmtShort(iso(addDays(parseISO(key), 6)))}`;
+  }
+  function weekTimingText(emp) {
+    const keys = Object.keys((emp && emp.weekShifts) || {}).sort();
+    if (!keys.length) return '';
+    return keys.map((key) => {
+      const label = normalizeShifts({ shifts: emp.weekShifts[key] }).map((s) => s.label).join(' / ');
+      return `${weekRangeLabel(key)}: ${label}`;
+    }).join('\n');
+  }
+  function dayTimingText(emp) {
+    const keys = Object.keys((emp && emp.dayShifts) || {}).sort();
+    if (!keys.length) return '';
+    return keys.map((key) => {
+      const label = normalizeShifts({ shifts: emp.dayShifts[key] }).map((s) => s.label).join(' / ');
+      return `${fmtLong(key)}: ${label}`;
+    }).join('\n');
+  }
+  function shiftRowError(shifts) {
+    if (!shifts.length || shifts.some((s) => !s.start || !s.end)) return 'Enter a start and end time.';
+    const parsed = normalizeShifts({ shifts });
+    if (parsed.some((s) => s.end <= s.start)) return 'Each shift needs an end time after the start.';
+    if (shiftsOverlap(parsed)) return 'The two shifts overlap.';
+    return '';
+  }
+  function shiftsOverlap(shifts) {
+    for (let i = 0; i < shifts.length; i += 1) {
+      for (let j = i + 1; j < shifts.length; j += 1) {
+        if (shifts[i].start < shifts[j].end && shifts[j].start < shifts[i].end) return true;
+      }
+    }
+    return false;
+  }
+  function overlaps(s, block) { return s.start < block.end && s.end > block.start; }
+  function roleKey(position) {
+    const p = String(position || '').toLowerCase();
+    if (p.includes('coordinator')) return 'coordinator';
+    if (p.includes('advisor')) return 'advisor';
+    if (p.includes('promot')) return 'promoter';
+    if (p.includes('test')) return 'testdrive';
+    return 'other';
+  }
+  function roleLabel(key) {
+    return (ROLES.find(([id]) => id === key) || ['other', 'Other'])[1];
+  }
+  function initials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+  }
+  function empById(id) { return state.employees.find((e) => e.id === id) || null; }
+  function vacationOn(empId, dateKey, list = state.vacations) {
+    return list.find((v) => v.employeeId === empId && v.startDate <= dateKey && v.endDate >= dateKey) || null;
+  }
+  function vacationsFor(empId) {
+    return state.vacations.filter((v) => v.employeeId === empId).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }
+  function vacStatus(v, today = iso(new Date())) {
+    if (v.endDate < today) return 'Past';
+    if (v.startDate > today) return 'Upcoming';
+    return 'Active';
+  }
+  function typeClass(type) {
+    const map = {
+      'Annual Vacation': 't-annual',
+      'Emergency Vacation': 't-emergency',
+      'Sick Leave': 't-sick',
+      'Personal Leave': 't-personal',
+      Training: 't-training',
+      Other: 't-other',
+    };
+    return map[type] || 't-other';
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(list, rng) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function splitPool(list, rng) {
+    const shuffled = shuffle(list, rng);
+    const n = shuffled.length;
+    if (!n) return { thursday: [], saturday: [] };
+    let thuN;
+    if (n >= 6) thuN = 3;
+    else thuN = rng() < 0.5 ? Math.ceil(n / 2) : Math.floor(n / 2);
+    return { thursday: shuffled.slice(0, thuN), saturday: shuffled.slice(thuN) };
+  }
+  function weekKey(week, day) {
+    const col = week.find((d) => d.name === day);
+    return col ? col.key : '';
+  }
+  function dayLoad(day, offMap, employees, week, vacations) {
+    let score = 0;
+    const key = weekKey(week, day);
+    employees.forEach((emp) => {
+      if (offMap[emp.id].has(day) || vacationOn(emp.id, key, vacations)) return;
+      const shifts = normalizeShifts(emp, key);
+      BLOCKS.forEach((block) => {
+        if (shifts.some((s) => overlaps(s, block))) score += 1;
+      });
+    });
+    return score;
+  }
+  function minOpenBlock(offMap, employees, week, vacations, extraId, extraDay) {
+    let min = Infinity;
+    WEEKDAYS.forEach((day) => {
+      BLOCKS.forEach((block) => {
+        let total = 0;
+        const key = weekKey(week, day);
+        employees.forEach((emp) => {
+          if (offMap[emp.id].has(day) || (emp.id === extraId && day === extraDay)) return;
+          if (vacationOn(emp.id, key, vacations)) return;
+          if (normalizeShifts(emp, key).some((s) => overlaps(s, block))) total += 1;
+        });
+        if (total < min) min = total;
+      });
+    });
+    return min === Infinity ? 0 : min;
+  }
+  function costScore(emp, day, offMap, employees, week, vacations, minManpower) {
+    const key = weekKey(week, day);
+    const shifts = normalizeShifts(emp, key);
+    let covered = 0;
+    let breaks = 0;
+    BLOCKS.forEach((block) => {
+      if (!shifts.some((s) => overlaps(s, block))) return;
+      covered += 1;
+      let others = 0;
+      employees.forEach((other) => {
+        if (other.id === emp.id || offMap[other.id].has(day) || vacationOn(other.id, key, vacations)) return;
+        if (normalizeShifts(other, key).some((s) => overlaps(s, block))) others += 1;
+      });
+      if (others < minManpower) breaks += 1;
+    });
+    return covered * 10 - breaks * 1000;
+  }
+  function scoreOffChoice(day, emp, offMap, employees, week, vacations, strategy, minManpower) {
+    if (strategy === 'maximum') return minOpenBlock(offMap, employees, week, vacations, emp.id, day);
+    if (strategy === 'minimum') return costScore(emp, day, offMap, employees, week, vacations, minManpower);
+    return dayLoad(day, offMap, employees, week, vacations);
+  }
+
+  function generateSchedule(employees, seed, week, vacations) {
+    const rows = [];
+    employees.forEach((emp) => {
+      week.forEach((col) => {
+        const shifts = normalizeShifts(emp, col.key);
+        const kind = shifts.length > 1 ? 'split' : 'standard';
+        const vac = vacationOn(emp.id, col.key, vacations);
+        const rot = (emp.offMode === 'rotation' || emp.offMode === 'advisor-pool') ? rotationIndexFor(col.key) : null;
+        const offReason = offReasonFor(emp, col);
+        const leave = vac ? absenceOf(vac) : '';
+        let status = 'work';
+        if (leave === 'timeoff') status = 'timeoff';
+        else if (leave) status = 'vacation';
+        else if (offReason) status = 'off';
+        rows.push({
+          employeeId: emp.id,
+          day: col.name,
+          date: col.key,
+          status,
+          shifts: status === 'work' ? shifts.map((s) => ({ ...s })) : [],
+          plannedShifts: shifts.map((s) => ({ ...s })),
+          offReason,
+          rotation: rot,
+          kind,
+          vacation: vac ? { id: vac.id, type: vac.type, notes: vac.notes || '', startDate: vac.startDate, endDate: vac.endDate, absence: leave } : null,
+        });
+      });
+    });
+    return { seed, rows, strategy: 'rotation', week, start: week[0].key, end: week[6].key };
+  }
+
+  function signature(rows) {
+    return rows.filter((r) => r.offReason === 'generated').map((r) => `${r.employeeId}:${r.day}`).sort().join('|');
+  }
+  function rowFor(empId, day, week) {
+    const source = week || focusWeek();
+    if (!source) return null;
+    return (source.rows || []).find((r) => r.employeeId === empId && r.day === day) || null;
+  }
+  function rowOnDate(empId, date) {
+    return allRows().find((r) => r.employeeId === empId && r.date === date) || null;
+  }
+  function applyVacations() {
+    const weeks = scheduleWeeks();
+    if (!weeks.length) {
+      state.warnings = [];
+      state.validation = null;
+      return;
+    }
+    weeks.forEach((week) => week.rows.forEach((row) => {
+      const emp = empById(row.employeeId);
+      if (!emp) return;
+      const planned = (row.plannedShifts && row.plannedShifts.length) ? row.plannedShifts : normalizeShifts(emp, row.date);
+      row.plannedShifts = planned.map((s) => ({ ...s }));
+      row.kind = planned.length > 1 ? 'split' : 'standard';
+      const vac = vacationOn(emp.id, row.date);
+      if (vac) {
+        const leave = absenceOf(vac);
+        row.status = leave === 'timeoff' ? 'timeoff' : 'vacation';
+        row.shifts = [];
+        row.vacation = { id: vac.id, type: vac.type, notes: vac.notes || '', startDate: vac.startDate, endDate: vac.endDate, absence: leave };
+      } else if (row.offReason) {
+        row.status = 'off';
+        row.shifts = [];
+        row.vacation = null;
+      } else {
+        row.status = 'work';
+        row.shifts = planned.map((s) => ({ ...s }));
+        row.vacation = null;
+      }
+    }));
+    state.warnings = buildWarnings();
+    state.validation = validateSchedule();
+  }
+
+  function pushIssue(issues, code, message) {
+    if (issues.filter((issue) => issue.code === code).length >= 6) return;
+    issues.push({ code, message });
+  }
+  function shiftKey(shifts) {
+    return (shifts || []).map((s) => `${s.start}-${s.end}`).sort().join(',');
+  }
+  function validateSchedule() {
+    const issues = [];
+    const rows = allRows();
+    if (!rows.length) return { ok: false, issues: [{ code: 'complete', message: 'Generate a schedule first.' }], checks: {} };
+    const seen = new Set();
+    rows.forEach((row) => {
+      const key = `${row.employeeId}:${row.date}`;
+      if (seen.has(key)) pushIssue(issues, 'duplicate', `Duplicate assignment for ${row.employeeId} on ${row.date}.`);
+      seen.add(key);
+      const emp = empById(row.employeeId);
+      if (!emp) return;
+      const defined = normalizeShifts(emp, row.date);
+      if (shiftsOverlap(defined)) pushIssue(issues, 'conflict', `${emp.name} has two conflicting shifts.`);
+      const leave = row.vacation ? absenceOf(row.vacation) : '';
+      if (row.day === 'Friday' && row.status === 'work') pushIssue(issues, 'friday', `${emp.name} is scheduled to work on ${row.date}.`);
+      if (leave === 'vacation' && row.status !== 'vacation') pushIssue(issues, 'vacation', `${emp.name} should be VACATION on ${row.date}.`);
+      if (leave === 'timeoff' && row.status !== 'timeoff') pushIssue(issues, 'timeoff', `${emp.name} should be TIME OFF on ${row.date}, not OFF.`);
+      if ((leave || row.status !== 'work') && row.shifts.length) pushIssue(issues, 'workvac', `${emp.name} still has a shift on ${row.date} while ${row.status}.`);
+      if (row.status === 'work' && leave) pushIssue(issues, 'workvac', `${emp.name} is scheduled during leave on ${row.date}.`);
+      const expect = offReasonFor(emp, { name: row.day, key: row.date });
+      const mode = emp.offMode || 'friday-only';
+      const ruleCode = mode === 'midweek' ? 'promoter' : (mode === 'rotation' || mode === 'advisor-pool') ? 'rotation' : 'shifts';
+      if (!leave && row.offReason !== expect) {
+        pushIssue(issues, ruleCode, `${emp.name} ${row.date} does not follow the off days saved on the employee.`);
+      }
+      if (!leave && expect && row.status !== 'off') pushIssue(issues, ruleCode, `${emp.name} should be OFF on ${row.date}.`);
+      if (!leave && !expect && row.status !== 'work') pushIssue(issues, ruleCode, `${emp.name} should be working on ${row.date}.`);
+      if (row.status === 'work' && shiftKey(row.shifts) !== shiftKey(defined)) {
+        const code = emp.id === '48476' ? 'split' : emp.id === '50338' ? 'ahmed' : isAdvisor(emp.id) ? 'noon' : 'shifts';
+        pushIssue(issues, code, `${emp.name} has the wrong shift on ${row.date}.`);
+      }
+    });
+    const checks = {};
+    CHECKS.forEach(([code]) => { checks[code] = !issues.some((issue) => issue.code === code); });
+    const passed = Object.values(checks).filter(Boolean).length;
+    return { ok: issues.length === 0, issues, checks, health: Math.round((passed / CHECKS.length) * 100) };
+  }
+
+  function buildCoverage() {
+    const week = focusWeek();
+    if (!week) return [];
+    return week.week.map((col) => {
+      if (col.name === 'Friday') {
+        return { ...col, day: col.name, closed: true, blocks: BLOCKS.map((block) => ({ ...block, counts: { advisor: 0, promoter: 0, testdrive: 0, coordinator: 0, other: 0 }, total: 0, working: [], vacationImpact: [] })) };
+      }
+      const blocks = BLOCKS.map((block) => {
+        const counts = { advisor: 0, promoter: 0, testdrive: 0, coordinator: 0, other: 0 };
+        const working = [];
+        const vacationImpact = [];
+        state.employees.forEach((emp) => {
+          const row = rowFor(emp.id, col.name);
+          if (!row) return;
+          const planned = row.plannedShifts || [];
+          const hits = planned.some((s) => overlaps(s, block));
+          const key = roleKey(emp.position);
+          if (row.status === 'work' && hits) {
+            counts[key] += 1;
+            working.push({ id: emp.id, name: emp.name, position: emp.position, role: key });
+          }
+          if (row.status === 'vacation' && !row.offReason && hits) {
+            vacationImpact.push({ id: emp.id, name: emp.name, type: row.vacation ? row.vacation.type : 'Vacation' });
+          }
+        });
+        const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+        return { ...block, counts, total, working, vacationImpact };
+      });
+      return { ...col, day: col.name, closed: false, blocks };
+    });
+  }
+  function buildWarnings() {
+    const min = Number(state.settings.minManpower) || 0;
+    const warnings = [];
+    buildCoverage().forEach((day) => {
+      if (day.closed) return;
+      day.blocks.forEach((block) => {
+        const before = block.total + block.vacationImpact.length;
+        if (block.vacationImpact.length && block.total < min && before >= min) {
+          warnings.push({
+            day: day.day,
+            date: day.key,
+            label: block.label,
+            short: block.short,
+            blockId: block.id,
+            required: min,
+            available: block.total,
+            shortage: min - block.total,
+            people: block.vacationImpact,
+          });
+        }
+      });
+    });
+    return warnings;
+  }
+  function displayedCount(block, role) {
+    if (role === 'total') return block.total;
+    return block.counts[role] || 0;
+  }
+
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify({
+      employees: state.employees,
+      vacations: state.vacations,
+      settings: state.settings,
+      schedule: state.schedule,
+      generation: state.generation,
+      lastSig: state.lastSig,
+    }));
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (data && Array.isArray(data.employees) && data.employees.length) {
+          state.employees = data.employees.map((e) => ({ notes: '', ...e }));
+          state.vacations = Array.isArray(data.vacations) ? data.vacations : [];
+          state.settings = { minManpower: 8, strategy: 'balanced', ...(data.settings || {}) };
+          state.schedule = data.schedule || null;
+          state.generation = data.generation || 0;
+          state.lastSig = data.lastSig || '';
+          return;
+        }
+      }
+    } catch (err) { /* keep defaults */ }
+    try {
+      const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
+      if (Array.isArray(legacy) && legacy.length && legacy.every((e) => e && e.id && e.name)) {
+        state.employees = legacy.map((e) => ({ notes: '', ...e }));
+        return;
+      }
+    } catch (err) { /* keep defaults */ }
+    state.employees = defaultEmployees();
+  }
+  function clearSchedule() {
+    state.schedule = null;
+    state.validation = null;
+    state.warnings = [];
+    state.lastSig = '';
+    state.stale = true;
+  }
+
+  function upcomingList() {
+    const today = iso(new Date());
+    return state.vacations
+      .filter((v) => v.endDate >= today)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }
+  function monthVacationDays(year, month) {
+    const start = iso(new Date(year, month, 1));
+    const end = iso(new Date(year, month + 1, 0));
+    let count = 0;
+    state.vacations.forEach((v) => {
+      const from = v.startDate > start ? v.startDate : start;
+      const to = v.endDate < end ? v.endDate : end;
+      if (from <= to) count += inclusiveDays(from, to);
+    });
+    return count;
+  }
+  function onVacationToday() {
+    const today = iso(new Date());
+    return state.employees.filter((e) => vacationOn(e.id, today)).length;
+  }
+  function notifications() {
+    const items = [];
+    state.warnings.forEach((w) => items.push({ kind: 'warn', text: `${w.day} ${w.label}: short ${w.shortage}` }));
+    upcomingList().slice(0, 6).forEach((v) => {
+      const emp = empById(v.employeeId);
+      items.push({ kind: 'vac', text: `${emp ? emp.name : v.employeeId} · ${v.type} · ${fmtShort(v.startDate)}` });
+    });
+    return items;
+  }
+  function todayStats() {
+    const today = iso(new Date());
+    const vac = onVacationToday();
+    if (!allRows().some((r) => r.date === today)) {
+      return { work: null, off: null, vac, total: null, outside: !!state.schedule };
+    }
+    let work = 0;
+    let off = 0;
+    state.employees.forEach((emp) => {
+      const row = rowOnDate(emp.id, today);
+      if (!row) return;
+      if (row.status === 'work') work += 1;
+      else if (row.status === 'off') off += 1;
+    });
+    return { work, off, vac, total: work, outside: false };
+  }
+  function chartSeries() {
+    const coverage = buildCoverage();
+    const role = state.chartRole;
+    const series = [
+      { name: 'Morning', color: '#0f6e56', values: [] },
+      { name: 'Afternoon', color: '#3d4f7c', values: [] },
+      { name: 'Evening', color: '#8aa0b8', values: [] },
+    ];
+    DAYS.forEach((day) => {
+      const col = coverage.find((d) => d.day === day);
+      if (!col || col.closed) {
+        series.forEach((s) => s.values.push(0));
+        return;
+      }
+      series[0].values.push(displayedCount(col.blocks[0], role));
+      series[1].values.push(displayedCount(col.blocks[1], role));
+      series[2].values.push(displayedCount(col.blocks[2], role));
+    });
+    return series;
+  }
+  function heatColor(value, max) {
+    if (!value) return '#eef2f4';
+    const t = Math.max(0, Math.min(1, value / (max || 1)));
+    const r = Math.round(232 - t * 214);
+    const g = Math.round(242 - t * 132);
+    const b = Math.round(236 - t * 150);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  function offLabel(row) {
+    if (row.offReason === 'friday') return 'Friday Off';
+    if (row.offReason === 'midweek') return 'Rotation Off';
+    if (row.offReason === 'fixed') return 'Fixed Off';
+    if (row.offReason === 'flexible') return 'Flexible Off';
+    return 'Weekly Off';
+  }
+  function ruleSummary(emp) {
+    const hours = normalizeShifts(emp).map((s) => s.label).join(' / ') || 'No shift';
+    let offs = 'Friday OFF';
+    let mode = 'Friday only';
+    if (emp.offMode === 'fixed') {
+      offs = DAYS.filter((d) => (emp.fixedOffDays || []).includes(d) || d === 'Friday').join(' + ') + ' OFF';
+      mode = 'Fixed off days';
+    } else if (emp.offMode === 'advisor-pool') {
+      offs = 'Friday OFF · Thursday or Saturday OFF';
+      mode = 'Advisor pool';
+    } else if (emp.offMode === 'rotation') {
+      offs = 'Friday OFF · Week A / Week B Thursday or Saturday';
+      mode = 'Sales advisor rotation';
+    } else if (emp.offMode === 'midweek') {
+      offs = 'Friday OFF · Sunday to Wednesday rotation';
+      mode = 'Haifa, Omar, Shuruq';
+    } else if (emp.offMode === 'flexible') {
+      offs = 'Friday OFF · one extra weekday OFF';
+      mode = 'Flexible';
+    }
+    return { hours, offs, mode };
+  }
+  function statusOf(emp) {
+    const today = iso(new Date());
+    const leave = vacationOn(emp.id, today);
+    if (leave && absenceOf(leave) === 'timeoff') return { cls: 'off', text: 'Time off' };
+    if (leave) return { cls: 'vac', text: 'On vacation' };
+    const row = rowOnDate(emp.id, today);
+    if (row && row.status === 'off') return { cls: 'off', text: 'Off today' };
+    return { cls: '', text: 'Active' };
+  }
+  function matchesFilters(emp) {
+    const f = state.filters;
+    const q = f.q.trim().toLowerCase();
+    if (q && !`${emp.name} ${emp.id} ${emp.position} ${emp.department}`.toLowerCase().includes(q)) return false;
+    if (f.dept && emp.department !== f.dept) return false;
+    if (f.pos && emp.position !== f.pos) return false;
+    const status = statusOf(emp).text;
+    if (f.status === 'active' && status !== 'Active') return false;
+    if (f.status === 'off' && status !== 'Off today') return false;
+    if (f.status === 'vacation' && status !== 'On vacation') return false;
+    const mine = vacationsFor(emp.id);
+    const today = iso(new Date());
+    const hasUpcoming = mine.some((v) => v.startDate > today);
+    const onVac = mine.some((v) => v.startDate <= today && v.endDate >= today);
+    if (f.vacation === 'none' && mine.length) return false;
+    if (f.vacation === 'upcoming' && !hasUpcoming) return false;
+    if (f.vacation === 'active' && !onVac) return false;
+    if (f.offday === 'friday' && emp.offMode !== 'friday-only') return false;
+    if (f.offday === 'flexible' && emp.offMode !== 'flexible') return false;
+    if (f.offday === 'thursday' || f.offday === 'saturday') {
+      const day = f.offday === 'thursday' ? 'Thursday' : 'Saturday';
+      const fixed = emp.offMode === 'fixed' && (emp.fixedOffDays || []).includes(day);
+      const row = rowFor(emp.id, day);
+      if (!fixed && !(row && row.offReason === 'generated')) return false;
+    }
+    return true;
+  }
+  function vacationLine(emp) {
+    const mine = vacationsFor(emp.id);
+    if (!mine.length) return 'None';
+    const today = iso(new Date());
+    const count = mine.length > 1 ? ` · ${mine.length} periods` : '';
+    const active = mine.find((v) => v.startDate <= today && v.endDate >= today);
+    if (active) return `${active.type}${count}`;
+    const next = mine.find((v) => v.startDate > today);
+    if (next) return `Upcoming ${fmtShort(next.startDate)}${count}`;
+    return `${mine.length} period${mine.length === 1 ? '' : 's'}`;
+  }
+
+  function ring(pct) {
+    const r = 36;
+    const c = 2 * Math.PI * r;
+    const dash = (Math.max(0, Math.min(100, pct)) / 100) * c;
+    return `<svg class="ring" viewBox="0 0 88 88" aria-hidden="true"><circle class="ring-bg" cx="44" cy="44" r="${r}"></circle><circle class="ring-fg" cx="44" cy="44" r="${r}" stroke-dasharray="${dash} ${c - dash}"></circle><text x="44" y="49" text-anchor="middle">${pct}%</text></svg>`;
+  }
+  function emptyBlock(title, text, button) {
+    return `<div class="card empty"><svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="#98a2b3" stroke-width="1.6"><rect x="8" y="12" width="48" height="42" rx="8"></rect><path d="M8 24h48M20 8v8M44 8v8"></path></svg><h3>${title}</h3><p>${text}</p>${button || ''}</div>`;
+  }
+  function pageHead(title, sub, actions) {
+    return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p class="sub" id="page-sub">${sub}</p>` : ''}</div><div class="actions">${actions || ''}</div></div>`;
+  }
+  function exportMenu() {
+    return `<details class="menu"><summary class="btn">Export</summary><div class="menu-pop"><button type="button" data-act="excel">Excel workbook</button><button type="button" data-act="print">Print / PDF</button><button type="button" data-act="json">JSON backup</button></div></details>`;
+  }
+  function warnHtml() {
+    if (!state.warnings.length) return '';
+    return state.warnings.slice(0, 4).map((w) => `<article class="warn"><b>MANPOWER WARNING</b><p>${esc(w.day)} · ${esc(w.label)}</p><p>Required ${w.required} · Available ${w.available} · Shortage ${w.shortage}</p><p>Reason: ${w.people.length} employee${w.people.length === 1 ? '' : 's'} on vacation would have covered this block.</p><button class="btn small" type="button" data-act="affected" data-day="${esc(w.day)}" data-block="${esc(w.blockId)}">View affected employees</button></article>`).join('');
+  }
+  function healthCard() {
+    if (!state.schedule || !state.validation) {
+      return `<article class="card health"><div><b>SCHEDULE HEALTH</b><p class="muted">Generate a month to validate it.</p></div></article>`;
+    }
+    const health = state.validation.health;
+    const n = state.validation.issues.length;
+    const label = n ? `${n} SCHEDULE ISSUE${n === 1 ? '' : 'S'} FOUND` : 'SCHEDULE VALID';
+    return `<article class="card health">${ring(health)}<div><b>SCHEDULE HEALTH</b><p>${label}</p>${n ? '<button class="btn small" type="button" data-act="issues">View issues</button>' : '<p class="muted">Friday, rotation, shifts, and leave all match.</p>'}</div></article>`;
+  }
+
+  function dashboardView() {
+    const list = state.employees;
+    const count = (key) => list.filter((e) => roleKey(e.position) === key).length;
+    const kpis = [
+      ['TOTAL EMPLOYEES', list.length, 'On the roster'],
+      ['SALES ADVISORS', count('advisor'), 'Sales Advisor'],
+      ['PROMOTERS', count('promoter'), 'Promoters'],
+      ['TEST DRIVE', count('testdrive'), 'Test Drive'],
+      ['COORDINATOR', count('coordinator'), 'Sales Coordinator'],
+    ];
+    const today = todayStats();
+    const num = (n) => (n == null ? '—' : `<span data-count="${n}">0</span>`);
+    const stats = [
+      ['WORKING TODAY', num(today.work)],
+      ['ON VACATION', num(today.vac)],
+      ['OFF TODAY', num(today.off)],
+      ['TOTAL MANPOWER', num(today.total)],
+    ];
+    const chart = state.schedule
+      ? `<div class="chart-wrap"><canvas id="man-chart"></canvas><div class="tip" id="chart-tip"></div></div><div class="legend"><span><i class="dot" style="background:#0f6e56"></i>Morning</span><span><i class="dot" style="background:#3d4f7c"></i>Afternoon</span><span><i class="dot" style="background:#8aa0b8"></i>Evening</span></div>`
+      : emptyBlock('NO SCHEDULE GENERATED', 'Generate a week to see manpower by day and block.', '<button class="btn-primary" type="button" data-act="open-generate">Generate schedule</button>');
+    const roles = [['total', 'Total Manpower'], ['advisor', 'Sales Advisors'], ['promoter', 'Promoters'], ['testdrive', 'Test Drive'], ['coordinator', 'Coordinator']];
+    return `<div class="wrap">
+      <p class="kicker">Smart Employee Scheduling &amp; Manpower Planning</p>
+      ${pageHead('Dashboard', fmtLong(new Date()))}
+      <div class="grid-5">${kpis.map(([lbl, val, hint]) => `<article class="card kpi"><div class="lbl">${lbl}</div><div class="val" data-count="${val}">0</div><div class="hint">${hint}</div></article>`).join('')}</div>
+      <h2 class="section-title">This week</h2>
+      <div class="band">${stats.map(([lbl, val]) => `<article class="card stat"><div class="lbl">${lbl}</div><div class="val">${val}</div></article>`).join('')}</div>
+      ${today.outside ? '<p class="muted">Today sits outside the generated month. Open Schedule to review that month.</p>' : ''}
+      <h2 class="section-title">Manpower overview</h2>
+      <article class="card chart-card">
+        <div class="seg">${roles.map(([id, label]) => `<button type="button" class="${state.chartRole === id ? 'on' : ''}" data-act="chart" data-role="${id}">${label}</button>`).join('')}</div>
+        ${chart}
+      </article>
+      ${warnHtml()}
+      <div class="grid-2" style="margin-top:14px">${healthCard()}<article class="card"><b>NEXT VACATION</b>${nextVacationHtml()}</article></div>
+    </div>`;
+  }
+  function nextVacationHtml() {
+    const today = iso(new Date());
+    const next = state.vacations.filter((v) => v.startDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+      || upcomingList()[0];
+    if (!next) return '<p class="muted">No vacation is scheduled.</p>';
+    const emp = empById(next.employeeId);
+    return `<p style="font-size:22px;margin:10px 0 0">${esc(emp ? emp.name : next.employeeId)}</p><p class="muted">${esc(next.type)} · ${fmtShort(next.startDate)} – ${fmtShort(next.endDate)}</p>`;
+  }
+
+  function employeeCards() {
+    const people = state.employees.filter(matchesFilters);
+    if (!people.length) return '<div class="card empty"><h3>NO MATCHING EMPLOYEES</h3><p>Try another search or filter.</p></div>';
+    return people.map((emp) => {
+      const shifts = normalizeShifts(emp);
+      const status = statusOf(emp);
+      const rule = ruleSummary(emp);
+      return `<article class="card emp-card">
+        <div class="emp-top"><span class="avatar">${esc(initials(emp.name))}</span><div><b>${esc(emp.name)}</b><small>ID ${esc(emp.id)} · ${esc(emp.department)}</small></div></div>
+        <div class="meta">${esc(emp.position)}</div>
+        <div><span class="pill ${status.cls}">● ${esc(status.text)}</span></div>
+        <div class="meta"><b>${shifts.length > 1 ? 'Split Shift' : 'Shift'}</b><br>${shifts.map((s) => esc(s.label)).join('<br>')}</div>
+        ${weekTimingText(emp) ? `<div class="meta"><b>Different weeks</b><br>${esc(weekTimingText(emp)).replace(/\n/g, '<br>')}</div>` : ''}
+        ${dayTimingText(emp) ? `<div class="meta"><b>One-day times</b><br>${esc(dayTimingText(emp)).replace(/\n/g, '<br>')}</div>` : ''}
+        <div class="meta">Off day<br>${esc(rule.offs)}</div>
+        <div class="meta">Vacation: ${esc(vacationLine(emp))}</div>
+        <div class="actions"><button class="btn small" type="button" data-act="profile" data-id="${esc(emp.id)}">Manage</button><button class="btn-primary small" type="button" data-act="vac-add" data-id="${esc(emp.id)}">Vacation dates</button></div>
+      </article>`;
+    }).join('');
+  }
+  function employeesView() {
+    const depts = [...new Set(state.employees.map((e) => e.department))];
+    const poss = [...new Set(state.employees.map((e) => e.position))];
+    const opt = (values, current) => values.map((v) => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    const shown = state.employees.filter(matchesFilters).length;
+    return `<div class="wrap">
+      ${pageHead('Employees', `${shown} of ${state.employees.length} people`, '<button class="btn-primary" type="button" data-act="add-employee">+ Add employee</button>')}
+      <div class="filters">
+        <input id="emp-search" type="search" placeholder="Search employee..." value="${esc(state.filters.q)}" />
+        <select id="f-dept"><option value="">Department</option>${opt(depts, state.filters.dept)}</select>
+        <select id="f-pos"><option value="">Position</option>${opt(poss, state.filters.pos)}</select>
+        <select id="f-status"><option value="">Status</option><option value="active" ${state.filters.status === 'active' ? 'selected' : ''}>Active</option><option value="off" ${state.filters.status === 'off' ? 'selected' : ''}>Off today</option><option value="vacation" ${state.filters.status === 'vacation' ? 'selected' : ''}>On vacation</option></select>
+        <select id="f-vac"><option value="">Vacation</option><option value="none" ${state.filters.vacation === 'none' ? 'selected' : ''}>None</option><option value="upcoming" ${state.filters.vacation === 'upcoming' ? 'selected' : ''}>Upcoming</option><option value="active" ${state.filters.vacation === 'active' ? 'selected' : ''}>On vacation</option></select>
+        <select id="f-off"><option value="">Off day</option><option value="friday" ${state.filters.offday === 'friday' ? 'selected' : ''}>Friday only</option><option value="thursday" ${state.filters.offday === 'thursday' ? 'selected' : ''}>Thursday</option><option value="saturday" ${state.filters.offday === 'saturday' ? 'selected' : ''}>Saturday</option><option value="flexible" ${state.filters.offday === 'flexible' ? 'selected' : ''}>Flexible</option></select>
+      </div>
+      <div class="emp-grid" id="emp-grid">${employeeCards()}</div>
+    </div>`;
+  }
+
+  function cellCard(row) {
+    if (!row) return '<div class="cell-card off"><b>OFF</b><span>—</span></div>';
+    if (row.status === 'vacation') return `<div class="cell-card vacation"><b>VACATION</b><span>${esc(row.vacation ? row.vacation.type : 'Vacation')}</span></div>`;
+    if (row.status === 'off') return `<div class="cell-card off"><b>OFF</b><span>${esc(offLabel(row))}</span></div>`;
+    if (row.kind === 'split') return `<div class="cell-card work"><b>SPLIT SHIFT</b>${row.shifts.map((s) => `<span>${esc(s.label)}</span>`).join('')}</div>`;
+    return `<div class="cell-card work"><b>WORK</b>${row.shifts.map((s) => `<span>${esc(s.label)}</span>`).join('')}</div>`;
+  }
+  function cellPlain(row) {
+    if (!row) return '';
+    if (row.status === 'timeoff') return 'TIME OFF';
+    if (row.status === 'vacation') return 'VACATION';
+    if (row.status === 'off') return 'OFF';
+    return (row.shifts || []).map((s) => prettySpan(s)).join('\n');
+  }
+  function cellPrint(row) {
+    if (!row) return '—';
+    if (row.status === 'timeoff') return 'TIME OFF';
+    if (row.status === 'vacation') return 'VACATION';
+    if (row.status === 'off') return 'OFF';
+    return compactShifts(row.shifts || []) || '—';
+  }
+  function cellHtml(row) {
+    const text = cellPlain(row);
+    if (!text) return '<span class="cell-screen">—</span><span class="cell-print">—</span>';
+    return `<span class="cell-screen">${esc(text).replace(/\n/g, '<br>')}</span><span class="cell-print">${esc(cellPrint(row))}</span>`;
+  }
+  function cellClass(row) {
+    if (!row) return 'st-empty';
+    if (row.status === 'timeoff') return 'st-leave';
+    if (row.status === 'vacation') return 'st-vac';
+    if (row.status === 'off') return 'st-off';
+    return 'st-work';
+  }
+  function scheduleControls() {
+    const when = scheduleMonth();
+    const year = state.pickYear || (when ? when.year : new Date().getFullYear());
+    const month = state.pickMonth != null ? state.pickMonth : (when ? when.month : new Date().getMonth());
+    const start = state.settings.rotationStart || iso(new Date(year, month, 1));
+    const years = [];
+    for (let y = 2026; y <= 2029; y += 1) years.push(y);
+    if (!years.includes(year)) years.unshift(year);
+    return `<div class="sched-controls">
+      <label>Month<select id="sched-month">${MONTHS.map((name, i) => `<option value="${i}" ${i === month ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+      <label>Year<select id="sched-year">${years.map((y) => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+      <label>Schedule start<input id="sched-start" type="date" value="${esc(start)}" /></label>
+      <button class="btn-primary" type="button" data-act="do-generate">Generate schedule</button>
+      <button class="btn" type="button" data-act="regen">Regenerate</button>
+      <button class="btn" type="button" data-act="validate">Validate</button>
+      ${exportMenu()}
+    </div>`;
+  }
+  function monthBoard() {
+    const when = scheduleMonth();
+    if (!when) return emptyBlock('NO SCHEDULE GENERATED', 'Choose a month and year. The rotation fills every date from the schedule start.', '<button class="btn-primary" type="button" data-act="open-generate">Generate schedule</button>');
+    const dates = monthDates(when.year, when.month);
+    const people = scheduleColumns();
+    const head = people.map((person) => `<th>${esc(person.title)}<br><span>${esc(person.sub)}</span></th>`).join('');
+    const body = dates.map((d) => {
+      const cells = people.map((person) => {
+        const row = rowOnDate(person.id, d.key);
+        return `<td class="${cellClass(row)}">${cellHtml(row)}</td>`;
+      }).join('');
+      const fri = d.name === 'Friday' ? ' fri' : '';
+      return `<tr class="${fri}"><td class="who"><b>${d.key}</b><small>${d.day} ${MONTHS_SHORT[when.month]}</small></td><td>${esc(d.name)}<br><span>${rotationName(rotationIndexFor(d.key))}</span></td>${cells}</tr>`;
+    }).join('');
+    return `<div class="month-sheet"><table><thead><tr><th class="who">التاريخ</th><th>اليوم</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  function scheduleView() {
+    const when = scheduleMonth();
+    const period = when ? `${fmtLong(iso(new Date(when.year, when.month, 1)))} – ${fmtLong(iso(new Date(when.year, when.month + 1, 0)))}` : 'No month generated';
+    const anchor = rotationStartKey();
+    const meta = state.schedule ? `Rotation from ${fmtLong(anchor)}. Week A, then Week B, repeating. ${scheduleWeeks().length} weeks in view.` : (state.stale ? 'Generate the month again.' : '');
+    return `<div class="wrap wide">
+      ${pageHead('Schedule', period)}
+      ${scheduleControls()}
+      <p class="muted screen-only">${esc(meta)} Every employee is on the month sheet. Work hours and off days come from each employee card. Vacation and time off cover that day only.</p>
+      <div class="legend" style="margin:10px 0 14px"><span><i class="dot" style="background:#0f6e56"></i>Work</span><span><i class="dot" style="background:#98a2b3"></i>Off</span><span><i class="dot" style="background:#3d4c9e"></i>Vacation</span><span><i class="dot" style="background:#b54708"></i>Time off</span></div>
+      <div class="screen-only">${healthCard()}</div>
+      <div class="sheet-stage">${monthBoard()}</div>
+    </div>`;
+  }
+
+  function advisorManpower() {
+    const when = scheduleMonth();
+    if (!when) return [];
+    return monthDates(when.year, when.month).map((date) => {
+      const names = BLOCKS.map(() => []);
+      if (date.name !== 'Friday') {
+        ADVISORS.forEach((advisor) => {
+          const row = rowOnDate(advisor.id, date.key);
+          if (!row || row.status !== 'work') return;
+          BLOCKS.forEach((block, index) => {
+            const minutes = (row.shifts || []).reduce((sum, shift) => {
+              const start = Math.max(shift.start, block.start);
+              const end = Math.min(shift.end, block.end);
+              return sum + Math.max(0, end - start);
+            }, 0);
+            if (minutes >= 60) names[index].push(advisor.short);
+          });
+        });
+      }
+      const unique = new Set(names.flat());
+      return { ...date, names, counts: names.map((list) => list.length), total: date.name === 'Friday' ? 0 : unique.size };
+    });
+  }
+  function manpowerView() {
+    const rows = advisorManpower();
+    if (!rows.length) {
+      return `<div class="wrap">${pageHead('Manpower', 'Sales advisor manpower')}${emptyBlock('NO SCHEDULE GENERATED', 'Generate a month to count morning, afternoon, and evening coverage.', '<button class="btn-primary" type="button" data-act="open-generate">Generate schedule</button>')}</div>`;
+    }
+    const when = scheduleMonth();
+    const body = rows.map((row) => `<tr class="${row.name === 'Friday' ? 'fri' : ''}"><td>${row.key}</td><td>${esc(row.name)}</td>${row.counts.map((n, i) => `<td><b>${n}</b><br><span class="muted">${esc(row.names[i].join(', ') || '—')}</span></td>`).join('')}<td><b>${row.total}</b></td></tr>`).join('');
+    return `<div class="wrap wide">
+      ${pageHead('Manpower', `${MONTHS[when.month]} ${when.year}`, exportMenu())}
+      <h2 class="section-title">Sales advisor manpower</h2>
+      <article class="card" style="overflow:auto"><table class="list"><thead><tr><th>Date</th><th>Day</th><th>9–12<br>Morning</th><th>12–5<br>Afternoon</th><th>5–9<br>Evening</th><th>Total</th></tr></thead><tbody>${body}</tbody></table><p class="muted">Friday is 0. Vacation and time off are left out. The rotation itself does not change.</p></article>
+    </div>`;
+  }
+
+  function calendarCells() {
+    const { y, m } = state.cal;
+    const first = new Date(y, m, 1);
+    const start = addDays(first, -((first.getDay() + 1) % 7));
+    let html = '';
+    for (let i = 0; i < 42; i += 1) {
+      const date = addDays(start, i);
+      const key = iso(date);
+      const outside = date.getMonth() !== m;
+      const today = key === iso(new Date());
+      const items = state.vacations.filter((v) => v.startDate <= key && v.endDate >= key);
+      const chips = items.slice(0, 2).map((v) => {
+        const emp = empById(v.employeeId);
+        return `<button class="chip ${typeClass(v.type)}" type="button" data-act="vac-open" data-id="${esc(v.id)}">${esc(emp ? emp.name.split(' ')[0] : 'Leave')}<br>${esc(v.type)}</button>`;
+      }).join('');
+      const more = items.length > 2 ? `<span class="muted">+${items.length - 2}</span>` : '';
+      html += `<div class="cal-day ${outside ? 'out' : ''} ${today ? 'today' : ''}" data-act="cal-day" data-date="${key}"><span class="n">${date.getDate()}</span>${chips}${more}</div>`;
+    }
+    return html;
+  }
+  function vacationsView() {
+    const today = iso(new Date());
+    const upcoming = state.vacations.filter((v) => v.startDate > today);
+    const next = state.vacations.filter((v) => v.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+    const nextEmp = next ? empById(next.employeeId) : null;
+    const kpis = [
+      ['EMPLOYEES ON VACATION', onVacationToday()],
+      ['UPCOMING VACATIONS', upcoming.length],
+      ['VACATION DAYS THIS MONTH', monthVacationDays(state.cal.y, state.cal.m)],
+      ['NEXT VACATION', next ? esc(nextEmp ? nextEmp.name : next.employeeId) : '—'],
+    ];
+    const list = upcomingList();
+    const table = list.length
+      ? `<table class="list"><thead><tr><th>Employee</th><th>Type</th><th>Start</th><th>End</th><th>Days</th><th>Status</th></tr></thead><tbody>${list.map((v) => {
+        const emp = empById(v.employeeId);
+        return `<tr><td><button class="btn-ghost small" type="button" data-act="vac-open" data-id="${esc(v.id)}">${esc(emp ? emp.name : v.employeeId)}</button></td><td>${esc(v.type)}</td><td>${fmtShort(v.startDate)}</td><td>${fmtShort(v.endDate)}</td><td>${inclusiveDays(v.startDate, v.endDate)}</td><td>${vacStatus(v)}</td></tr>`;
+      }).join('')}</tbody></table>`
+      : '';
+    const body = state.vacations.length
+      ? `<article class="card"><div class="cal-head"><button class="btn small" type="button" data-act="cal-prev">Previous</button><b>${MONTHS[state.cal.m].toUpperCase()} ${state.cal.y}</b><button class="btn small" type="button" data-act="cal-next">Next</button></div><div class="cal-grid">${DAYS.map((d) => `<div class="cal-dow">${d.slice(0, 3).toUpperCase()}</div>`).join('')}${calendarCells()}</div></article><h2 class="section-title">Upcoming vacations</h2><article class="card">${table || '<p class="muted">Nothing upcoming.</p>'}</article>`
+      : emptyBlock('NO VACATIONS SCHEDULED', 'Submit one or more from–until periods for an employee. The next generated month will keep them off those dates.', '<button class="btn-primary" type="button" data-act="vac-add">+ Vacation dates</button>');
+    return `<div class="wrap">
+      ${pageHead('Vacations', 'Leave calendar', '<button class="btn-primary" type="button" data-act="vac-add">+ Vacation dates</button>')}
+      <div class="grid-4">${kpis.map(([lbl, val], i) => `<article class="card kpi"><div class="lbl">${lbl}</div><div class="${i === 3 ? 'meta' : 'val'}" ${i < 3 ? `data-count="${val}"` : ''} style="${i === 3 ? 'font-size:18px;margin-top:10px' : ''}">${i === 3 ? val : '0'}</div>${i === 3 && next ? `<div class="hint">${fmtShort(next.startDate)}</div>` : ''}</article>`).join('')}</div>
+      <div style="margin-top:14px">${body}</div>
+    </div>`;
+  }
+
+  function rotationList(ids) {
+    return ids.map((id) => {
+      const known = ADVISORS.find((a) => a.id === id);
+      const emp = empById(id);
+      return `<div class="check"><span>${esc(emp ? emp.name : id)}</span><b>${esc(known ? known.ar : '')}</b></div>`;
+    }).join('');
+  }
+  function midweekSample() {
+    const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const lines = [];
+    let date = parseISO(rotationStartKey());
+    let guard = 0;
+    while (lines.length < 8 && guard < 40) {
+      if (MIDWEEK.includes(names[date.getDay()])) {
+        const id = promoterOffId(iso(date));
+        const emp = empById(id);
+        lines.push(`<div class="check"><span>${fmtLong(iso(date))} · ${names[date.getDay()]}</span><b>${esc(emp ? emp.name : id)} OFF</b></div>`);
+      }
+      date = addDays(date, 1);
+      guard += 1;
+    }
+    return lines.join('');
+  }
+  function rulesView() {
+    const anchor = fmtLong(rotationStartKey());
+    return `<div class="wrap">
+      ${pageHead('Rotation', `Week A starts ${anchor}, then Week B, Week A, Week B.`)}
+      <div class="grid-2">
+        <article class="card"><h2 style="margin-top:0">Week A</h2><p class="muted">Thursday OFF</p>${rotationList(THU_A)}<p class="muted" style="margin-top:12px">Saturday OFF</p>${rotationList(SAT_A)}<p>Friday is OFF for every sales advisor.</p></article>
+        <article class="card"><h2 style="margin-top:0">Week B</h2><p class="muted">Thursday OFF</p>${rotationList(SAT_A)}<p class="muted" style="margin-top:12px">Saturday OFF</p>${rotationList(THU_A)}<p>Friday is OFF for every sales advisor.</p></article>
+      </div>
+      <article class="card" style="margin-top:14px"><b>WEEK A → WEEK B → WEEK A → WEEK B</b><p class="muted">Ali works 8:50am – 12:45pm and 5:00pm – 9:00pm. Ahmed Yousef works 9:00am – 6:00pm. The other advisors work 12:00pm – 9:00pm. Vacation and time off replace that day’s cell only. The next week stays on the rotation.</p></article>
+      <article class="card" style="margin-top:14px"><h2 style="margin-top:0">Haifa, Omar, and Shuruq</h2><p class="muted">One of them is OFF each Sunday, Monday, Tuesday, and Wednesday, in that order: Haifa, then Omar, then Shuruq, then Haifa again. Thursday and Saturday they all work. Friday is OFF. Leave replaces that day only.</p>${midweekSample()}</article>
+    </div>`;
+  }
+
+  const views = { dashboard: dashboardView, employees: employeesView, schedule: scheduleView, manpower: manpowerView, vacations: vacationsView, rules: rulesView };
+
+  function renderChrome() {
+    document.querySelectorAll('[data-go]').forEach((btn) => btn.classList.toggle('on', btn.dataset.go === state.view));
+    $('#today-label').textContent = fmtLong(new Date());
+    const n = notifications().length;
+    const badge = $('#note-badge');
+    badge.hidden = !n;
+    badge.textContent = n > 9 ? '9+' : String(n);
+  }
+  function animateNumbers() {
+    document.querySelectorAll('[data-count]').forEach((el) => {
+      const target = Number(el.dataset.count);
+      if (!Number.isFinite(target)) return;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / 480);
+        el.textContent = String(Math.round(target * (1 - (1 - p) ** 3)));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  function render() {
+    const main = $('#main');
+    renderChrome();
+    if (state.soft && state.view === 'employees' && main.dataset.view === 'employees' && $('#emp-grid')) {
+      $('#emp-grid').innerHTML = employeeCards();
+      const shown = state.employees.filter(matchesFilters).length;
+      const meta = $('#page-sub');
+      if (meta) meta.textContent = `${shown} of ${state.employees.length} people`;
+      state.soft = false;
+      return;
+    }
+    state.soft = false;
+    main.dataset.view = state.view;
+    main.innerHTML = views[state.view]();
+    if (state.view === 'dashboard') requestAnimationFrame(drawChart);
+    requestAnimationFrame(animateNumbers);
+  }
+  function go(view) {
+    if (!VIEWS.includes(view)) return;
+    state.view = view;
+    history.replaceState(null, '', `#${view}`);
+    window.scrollTo(0, 0);
+    render();
+  }
+  function toast(text) {
+    const el = $('#toast');
+    el.hidden = false;
+    el.textContent = text;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.hidden = true; }, 2400);
+  }
+  function closeOverlay() { $('#overlay').innerHTML = ''; }
+  function openOverlay(html, drawer) {
+    $('#overlay').innerHTML = `<div class="scrim ${drawer ? 'drawer-scrim' : ''}"><div class="${drawer ? 'drawer' : 'dialog'}" role="dialog">${html}</div></div>`;
+  }
+
+  function drawChart() {
+    const canvas = $('#man-chart');
+    if (!canvas || !state.schedule) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth || 640;
+    const h = canvas.clientHeight || 280;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const series = chartSeries();
+    const max = Math.max(1, ...series.flatMap((s) => s.values));
+    const pad = { l: 32, r: 8, t: 12, b: 28 };
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '12px Segoe UI, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.strokeStyle = '#e7ebf0';
+    ctx.fillStyle = '#98a2b3';
+    for (let i = 0; i <= 4; i += 1) {
+      const y = pad.t + (h - pad.t - pad.b) * (1 - i / 4);
+      ctx.beginPath();
+      ctx.moveTo(pad.l, y);
+      ctx.lineTo(w - pad.r, y);
+      ctx.stroke();
+      ctx.fillText(String(Math.round(max * i / 4)), 0, y + 4);
+    }
+    const group = (w - pad.l - pad.r) / 7;
+    const barW = Math.min(16, (group - 20) / 3);
+      DAYS.forEach((label, i) => {
+      series.forEach((item, s) => {
+        const bh = Math.max(0, (item.values[i] / max) * (h - pad.t - pad.b));
+        const x = pad.l + i * group + (group - (barW * 3 + 8)) / 2 + s * (barW + 4);
+        const y = pad.t + (h - pad.t - pad.b) - bh;
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        const radius = Math.min(4, bh / 2, barW / 2);
+        if (bh > 0 && ctx.roundRect) ctx.roundRect(x, y, barW, bh, radius);
+        else ctx.rect(x, y, barW, bh);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#667085';
+      ctx.textAlign = 'center';
+      ctx.fillText(label.slice(0, 3), pad.l + i * group + group / 2, h - 8);
+    });
+    canvas._layout = { pad, group, series, w, h };
+  }
+
+  function openGenerate() {
+    const when = scheduleMonth();
+    const now = new Date();
+    const year = state.pickYear || (when ? when.year : now.getFullYear());
+    const month = state.pickMonth != null ? state.pickMonth : (when ? when.month : now.getMonth());
+    const start = state.settings.rotationStart || iso(new Date(year, month, 1));
+    openOverlay(`<h2 style="margin-top:0">Generate schedule</h2><p class="muted">Each person uses the shift and off pattern saved on their employee card. Vacation does not move those days.</p>
+      <div class="field"><label>Month</label><input id="g-month" type="month" value="${year}-${pad(month + 1)}" /></div>
+      <div class="field"><label>Schedule start date</label><input id="g-start" type="date" value="${esc(start)}" /></div>
+      <p class="muted" id="g-week">Week A is the Thursday week of this date. Then Week B, Week A, Week B.</p>
+      <div class="actions"><button class="btn-ghost" type="button" data-act="close">Cancel</button><button class="btn-primary" type="button" data-act="do-generate">Generate schedule</button></div>`);
+  }
+  function playGenerate(year, month) {
+    if (state.busy) return;
+    state.busy = true;
+    const steps = ['READING THE ROTATION...', 'CHECKING VACATIONS...', 'APPLYING WEEK A AND WEEK B...', 'COUNTING MANPOWER...', 'VALIDATING SCHEDULE...'];
+    let index = 0;
+    const paint = (done) => {
+      openOverlay(`<h2 style="margin-top:0">${done ? 'SCHEDULE GENERATED' : 'Generating'}</h2>${steps.map((text, i) => `<div class="step ${done || i < index ? 'done' : ''} ${!done && i === index ? 'on' : ''}">${done || i < index ? '✓' : '○'} ${text}</div>`).join('')}${done ? '<p>✓ The month is ready.</p>' : ''}`);
+    };
+    const finish = (ok) => {
+      state.busy = false;
+      if (!ok) {
+        closeOverlay();
+        toast('The schedule could not be generated.');
+        return;
+      }
+      paint(true);
+      setTimeout(() => { closeOverlay(); state.view = 'schedule'; render(); toast('Schedule generated'); }, 700);
+    };
+    paint(false);
+    const tick = () => {
+      index += 1;
+      if (index < steps.length) {
+        paint(false);
+        setTimeout(tick, 420);
+        return;
+      }
+      try {
+        runGenerate(year, month);
+        finish(true);
+      } catch (err) {
+        finish(false);
+      }
+    };
+    setTimeout(tick, 420);
+  }
+  function runGenerate(year, month) {
+    syncAdvisorRoster();
+    if (!state.settings.rotationStart) state.settings.rotationStart = iso(new Date(year, month, 1));
+    const built = weeksTouchingMonth(year, month).map((week) => {
+      const result = generateSchedule(state.employees, 1, week, state.vacations);
+      result.sig = signature(result.rows);
+      return result;
+    });
+    state.sameArrangement = false;
+    state.lastSig = built.map((w) => w.sig).join('||');
+    state.schedule = {
+      year,
+      month,
+      strategy: 'rotation',
+      rotationStart: state.settings.rotationStart,
+      start: iso(new Date(year, month, 1)),
+      end: iso(new Date(year, month + 1, 0)),
+      weeks: built,
+    };
+    state.generation += 1;
+    state.stale = false;
+    applyVacations();
+    save();
+  }
+
+  function copyWeekDraft(emp) {
+    const source = (emp && emp.weekShifts) || {};
+    return Object.keys(source).sort().map((week) => ({
+      week,
+      shifts: source[week].map((shift) => ({ start: shift.start, end: shift.end })),
+    }));
+  }
+  function copyDayDraft(emp) {
+    const source = (emp && emp.dayShifts) || {};
+    return Object.keys(source).sort().map((day) => ({
+      day,
+      shifts: source[day].map((shift) => ({ start: shift.start, end: shift.end })),
+    }));
+  }
+  function paintWeekShiftList() {
+    const host = $('#week-shift-list');
+    if (!host) return;
+    const rows = (state.weekDraft || []).slice().sort((a, b) => a.week.localeCompare(b.week));
+    host.innerHTML = rows.length
+      ? rows.map((row) => {
+        const label = normalizeShifts({ shifts: row.shifts }).map((s) => s.label).join(' / ');
+        return `<div class="week-time"><span><b>${esc(weekRangeLabel(row.week))}</b><small>${esc(label)}</small></span><button class="btn-ghost small" type="button" data-act="week-remove" data-week="${esc(row.week)}">Remove</button></div>`;
+      }).join('')
+      : '<p class="muted">No special week yet. The default time is used.</p>';
+  }
+  function paintDayShiftList() {
+    const host = $('#day-shift-list');
+    if (!host) return;
+    const rows = (state.dayDraft || []).slice().sort((a, b) => a.day.localeCompare(b.day));
+    host.innerHTML = rows.length
+      ? rows.map((row) => {
+        const label = normalizeShifts({ shifts: row.shifts }).map((s) => s.label).join(' / ');
+        return `<div class="week-time"><span><b>${esc(fmtLong(row.day))}</b><small>${esc(label)}</small></span><button class="btn-ghost small" type="button" data-act="day-remove" data-day="${esc(row.day)}">Remove</button></div>`;
+      }).join('')
+      : '<p class="muted">No one-day times yet. Pick a date below to override just that day.</p>';
+  }
+  function fillWeekTimeFields(weekKey) {
+    const found = (state.weekDraft || []).find((row) => row.week === weekKey);
+    const fallback = [{ start: $('#e-s1') ? $('#e-s1').value : '12:00', end: $('#e-e1') ? $('#e-e1').value : '21:00' }];
+    const shifts = found ? found.shifts : fallback;
+    if ($('#w-s1')) $('#w-s1').value = shifts[0] ? shifts[0].start : '12:00';
+    if ($('#w-e1')) $('#w-e1').value = shifts[0] ? shifts[0].end : '21:00';
+    if ($('#w-split')) $('#w-split').checked = shifts.length > 1;
+    if ($('#w-s2')) $('#w-s2').value = shifts[1] ? shifts[1].start : '17:00';
+    if ($('#w-e2')) $('#w-e2').value = shifts[1] ? shifts[1].end : '21:00';
+    if ($('#week-split-times')) $('#week-split-times').hidden = shifts.length < 2;
+  }
+  function fillDayTimeFields(dayKey) {
+    const found = (state.dayDraft || []).find((row) => row.day === dayKey);
+    const weekFound = dayKey ? (state.weekDraft || []).find((row) => row.week === weekStartKey(dayKey)) : null;
+    const fallback = weekFound
+      ? weekFound.shifts
+      : [{ start: $('#e-s1') ? $('#e-s1').value : '12:00', end: $('#e-e1') ? $('#e-e1').value : '21:00' }];
+    const shifts = found ? found.shifts : fallback;
+    if ($('#d-s1')) $('#d-s1').value = shifts[0] ? shifts[0].start : '12:00';
+    if ($('#d-e1')) $('#d-e1').value = shifts[0] ? shifts[0].end : '21:00';
+    if ($('#d-split')) $('#d-split').checked = shifts.length > 1;
+    if ($('#d-s2')) $('#d-s2').value = shifts[1] ? shifts[1].start : '17:00';
+    if ($('#d-e2')) $('#d-e2').value = shifts[1] ? shifts[1].end : '21:00';
+    if ($('#day-split-times')) $('#day-split-times').hidden = shifts.length < 2;
+  }
+  function readWeekTimeFields() {
+    const shifts = [{ start: $('#w-s1').value, end: $('#w-e1').value }];
+    if ($('#w-split').checked) shifts.push({ start: $('#w-s2').value, end: $('#w-e2').value });
+    return shifts;
+  }
+  function readDayTimeFields() {
+    const shifts = [{ start: $('#d-s1').value, end: $('#d-e1').value }];
+    if ($('#d-split').checked) shifts.push({ start: $('#d-s2').value, end: $('#d-e2').value });
+    return shifts;
+  }
+  function employeeForm(emp) {
+    state.editingId = emp ? emp.id : '';
+    state.weekDraft = copyWeekDraft(emp);
+    state.dayDraft = copyDayDraft(emp);
+    const shifts = emp ? emp.shifts : [{ start: '12:00', end: '21:00' }];
+    const todayKey = iso(new Date());
+    const thisWeek = weekStartKey(todayKey);
+    const savedThis = (emp && emp.weekShifts && emp.weekShifts[thisWeek]) || null;
+    const weekShifts = savedThis || shifts;
+    const savedDay = (emp && emp.dayShifts && emp.dayShifts[todayKey]) || null;
+    const dayShifts = savedDay || weekShifts;
+    const mode = emp ? emp.offMode : 'advisor-pool';
+    const depts = [...new Set(defaultEmployees().concat(state.employees).map((e) => e.department))];
+    const poss = [...new Set(defaultEmployees().concat(state.employees).map((e) => e.position))];
+    const days = DAYS.map((day) => {
+      const checked = day === 'Friday' || (emp && (emp.fixedOffDays || []).includes(day));
+      return `<label><input type="checkbox" value="${day}" ${checked ? 'checked' : ''} ${day === 'Friday' ? 'disabled' : ''} /> ${day}</label>`;
+    }).join('');
+    openOverlay(`<h2 style="margin-top:0">${emp ? 'Edit employee' : 'Add employee'}</h2>
+      <div class="field"><label>Name</label><input id="e-name" value="${esc(emp ? emp.name : '')}" /></div>
+      <div class="field"><label>Employee ID</label><input id="e-id" value="${esc(emp ? emp.id : '')}" /></div>
+      <div class="field"><label>Department</label><input id="e-dept" list="dept-list" value="${esc(emp ? emp.department : '')}" /><datalist id="dept-list">${depts.map((d) => `<option value="${esc(d)}"></option>`).join('')}</datalist></div>
+      <div class="field"><label>Position</label><input id="e-pos" list="pos-list" value="${esc(emp ? emp.position : '')}" /><datalist id="pos-list">${poss.map((d) => `<option value="${esc(d)}"></option>`).join('')}</datalist></div>
+      <div class="field row"><div class="field"><label>Default shift start</label><input id="e-s1" type="time" value="${shifts[0] ? shifts[0].start : '12:00'}" /></div><div class="field"><label>End</label><input id="e-e1" type="time" value="${shifts[0] ? shifts[0].end : '21:00'}" /></div></div>
+      <label><input id="e-split" type="checkbox" ${shifts.length > 1 ? 'checked' : ''} /> Split shift</label>
+      <div class="field row" id="split-times" ${shifts.length > 1 ? '' : 'hidden'}><div class="field"><label>Second start</label><input id="e-s2" type="time" value="${shifts[1] ? shifts[1].start : '17:00'}" /></div><div class="field"><label>End</label><input id="e-e2" type="time" value="${shifts[1] ? shifts[1].end : '21:00'}" /></div></div>
+      <h3 style="margin:16px 0 4px">Timing by week</h3>
+      <p class="muted">Leave a week empty to use the default time. Set this week to one time and next week to another.</p>
+      <div class="field"><label>Week starting Saturday</label><input id="e-week" type="date" value="${thisWeek}" /></div>
+      <div class="actions"><button class="btn small" type="button" data-act="week-this">This week</button><button class="btn small" type="button" data-act="week-next">Next week</button></div>
+      <div class="field row"><div class="field"><label>Week start</label><input id="w-s1" type="time" value="${weekShifts[0] ? weekShifts[0].start : '12:00'}" /></div><div class="field"><label>End</label><input id="w-e1" type="time" value="${weekShifts[0] ? weekShifts[0].end : '21:00'}" /></div></div>
+      <label><input id="w-split" type="checkbox" ${weekShifts.length > 1 ? 'checked' : ''} /> Split shift this week</label>
+      <div class="field row" id="week-split-times" ${weekShifts.length > 1 ? '' : 'hidden'}><div class="field"><label>Second start</label><input id="w-s2" type="time" value="${weekShifts[1] ? weekShifts[1].start : '17:00'}" /></div><div class="field"><label>End</label><input id="w-e2" type="time" value="${weekShifts[1] ? weekShifts[1].end : '21:00'}" /></div></div>
+      <button class="btn small" type="button" data-act="week-add">Set selected week</button>
+      <div id="week-shift-list"></div>
+      <h3 style="margin:16px 0 4px">Timing for one day</h3>
+      <p class="muted">Pick a single date to set a different time for that day only. It overrides the week and default times.</p>
+      <div class="field"><label>Day</label><input id="e-day" type="date" value="${todayKey}" /></div>
+      <div class="actions"><button class="btn small" type="button" data-act="day-today">Today</button><button class="btn small" type="button" data-act="day-tomorrow">Tomorrow</button></div>
+      <div class="field row"><div class="field"><label>Day start</label><input id="d-s1" type="time" value="${dayShifts[0] ? dayShifts[0].start : '12:00'}" /></div><div class="field"><label>End</label><input id="d-e1" type="time" value="${dayShifts[0] ? dayShifts[0].end : '21:00'}" /></div></div>
+      <label><input id="d-split" type="checkbox" ${dayShifts.length > 1 ? 'checked' : ''} /> Split shift this day</label>
+      <div class="field row" id="day-split-times" ${dayShifts.length > 1 ? '' : 'hidden'}><div class="field"><label>Second start</label><input id="d-s2" type="time" value="${dayShifts[1] ? dayShifts[1].start : '17:00'}" /></div><div class="field"><label>End</label><input id="d-e2" type="time" value="${dayShifts[1] ? dayShifts[1].end : '21:00'}" /></div></div>
+      <button class="btn small" type="button" data-act="day-add">Set selected day</button>
+      <div id="day-shift-list"></div>
+      <div class="field"><label>Additional rules</label><select id="e-mode">
+        <option value="friday-only" ${mode === 'friday-only' ? 'selected' : ''}>Friday only</option>
+        <option value="fixed" ${mode === 'fixed' ? 'selected' : ''}>Fixed off days</option>
+        <option value="rotation" ${mode === 'rotation' ? 'selected' : ''}>Sales advisor rotation</option>
+        <option value="advisor-pool" ${mode === 'advisor-pool' ? 'selected' : ''}>Advisor pool (Thursday / Saturday)</option>
+        <option value="midweek" ${mode === 'midweek' ? 'selected' : ''}>Sunday–Wednesday rotation</option>
+        <option value="flexible" ${mode === 'flexible' ? 'selected' : ''}>Flexible extra off day</option>
+      </select></div>
+      <div class="field" id="fixed-wrap" ${mode === 'fixed' ? '' : 'hidden'}><label>Fixed off day</label><div class="days" id="e-days">${days}</div></div>
+      <div class="field"><label>Notes</label><textarea id="e-notes" rows="2">${esc(emp ? emp.notes || '' : '')}</textarea></div>
+      <p class="muted" id="e-msg"></p>
+      <div class="actions"><button class="btn-ghost" type="button" data-act="close">Cancel</button>${emp ? `<button class="btn-ghost" type="button" data-act="delete-employee" data-id="${esc(emp.id)}">Delete</button>` : ''}<button class="btn-primary" type="button" data-act="save-employee">${emp ? 'Save employee' : 'Add employee'}</button></div>`);
+    paintWeekShiftList();
+    paintDayShiftList();
+  }
+  function readEmployee() {
+    const name = $('#e-name').value.trim();
+    const id = $('#e-id').value.trim();
+    const department = $('#e-dept').value.trim();
+    const position = $('#e-pos').value.trim();
+    const offMode = $('#e-mode').value;
+    const shifts = [{ start: $('#e-s1').value, end: $('#e-e1').value }];
+    if ($('#e-split').checked) shifts.push({ start: $('#e-s2').value, end: $('#e-e2').value });
+    const fixedOffDays = ['Friday'];
+    if (offMode === 'fixed') {
+      $('#e-days').querySelectorAll('input').forEach((box) => { if (box.checked && box.value !== 'Friday') fixedOffDays.push(box.value); });
+    }
+    if (!name || !id || !department || !position) return { error: 'Name, ID, department, and position are required.' };
+    if (state.employees.some((e) => e.id === id && e.id !== state.editingId)) return { error: 'That employee ID is already used.' };
+    const defaultError = shiftRowError(shifts);
+    if (defaultError) return { error: defaultError };
+    const weekShifts = {};
+    for (let i = 0; i < (state.weekDraft || []).length; i += 1) {
+      const row = state.weekDraft[i];
+      const weekError = shiftRowError(row.shifts);
+      if (weekError) return { error: `${weekRangeLabel(row.week)}: ${weekError}` };
+      weekShifts[row.week] = row.shifts.map((shift) => ({ start: shift.start, end: shift.end }));
+    }
+    const dayShifts = {};
+    for (let i = 0; i < (state.dayDraft || []).length; i += 1) {
+      const row = state.dayDraft[i];
+      const dayError = shiftRowError(row.shifts);
+      if (dayError) return { error: `${fmtLong(row.day)}: ${dayError}` };
+      dayShifts[row.day] = row.shifts.map((shift) => ({ start: shift.start, end: shift.end }));
+    }
+    const emp = { id, name, department, position, offMode, shifts, fixedOffDays, weekShifts, dayShifts, notes: $('#e-notes').value.trim() };
+    return emp;
+  }
+
+  function newVacId() {
+    return `vac-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  }
+  function rangesForEmployee(empId) {
+    const list = empId ? vacationsFor(empId).map((v) => ({ ...v })) : [];
+    const seed = state.vacSeed;
+    if (seed && seed.startDate && !list.some((v) => v.startDate <= seed.startDate && v.endDate >= (seed.endDate || seed.startDate))) {
+      list.push({ id: '', type: seed.type || VACATION_TYPES[0], startDate: seed.startDate, endDate: seed.endDate || seed.startDate, notes: '' });
+    }
+    if (!list.length) list.push({ id: '', type: VACATION_TYPES[0], startDate: '', endDate: '', notes: '' });
+    return list;
+  }
+  function rangeMarkup(range) {
+    const type = VACATION_TYPES.map((t) => `<option ${range.type === t ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    return `<div class="vac-range" data-id="${esc(range.id || '')}">
+      <div class="field"><label>From</label><input class="v-from" type="date" value="${esc(range.startDate || '')}" /></div>
+      <div class="field"><label>Until</label><input class="v-until" type="date" value="${esc(range.endDate || '')}" /></div>
+      <button class="btn-ghost small" type="button" data-act="vac-remove-range">Remove</button>
+      <div class="field vac-type"><label>Type</label><select class="v-type">${type}</select></div>
+      <div class="field vac-type"><label>Shown as</label><select class="v-absence"><option value="vacation" ${range.absence === 'timeoff' ? '' : 'selected'}>Vacation</option><option value="timeoff" ${range.absence === 'timeoff' ? 'selected' : ''}>Time off</option></select></div>
+      <input class="v-notes" type="hidden" value="${esc(range.notes || '')}" />
+    </div>`;
+  }
+  function paintVacationRanges(empId) {
+    const host = $('#vac-ranges');
+    if (!host) return;
+    host.innerHTML = rangesForEmployee(empId).map(rangeMarkup).join('');
+    updateVacationDays();
+  }
+  function updateVacationDays() {
+    const node = $('#v-days');
+    if (!node) return;
+    let days = 0;
+    let count = 0;
+    document.querySelectorAll('.vac-range').forEach((row) => {
+      const start = row.querySelector('.v-from').value;
+      const end = row.querySelector('.v-until').value;
+      if (start && end && end >= start) {
+        days += inclusiveDays(start, end);
+        count += 1;
+      }
+    });
+    node.textContent = count ? `${count} period${count === 1 ? '' : 's'} · ${days} day${days === 1 ? '' : 's'}` : 'No dates yet';
+  }
+  function vacationForm(empId, seed) {
+    state.vacSeed = seed && seed.startDate ? { startDate: seed.startDate, endDate: seed.endDate || seed.startDate, type: seed.type || VACATION_TYPES[0] } : null;
+    const locked = empId && !seed;
+    const emp = empId ? empById(empId) : (state.employees[0] || null);
+    const options = state.employees.map((e) => `<option value="${esc(e.id)}" ${emp && e.id === emp.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
+    const picker = locked
+      ? `<input type="hidden" id="v-emp" value="${esc(emp.id)}" /><b>${esc(emp.name)}</b><div class="muted">ID ${esc(emp.id)}</div>`
+      : `<select id="v-emp">${options}</select>`;
+    openOverlay(`<h2 style="margin-top:0">Vacation dates</h2>
+      <p class="muted">Add every from–until period for this employee, then submit. You can add as many as they need.</p>
+      <div class="field"><label>Employee</label>${picker}</div>
+      <div id="vac-ranges"></div>
+      <button class="btn small" type="button" data-act="vac-add-range">+ Add another period</button>
+      <p style="margin-top:12px">Total: <b id="v-days">No dates yet</b></p>
+      <p class="muted" id="v-msg"></p>
+      <div class="actions"><button class="btn-ghost" type="button" data-act="close">Cancel</button><button class="btn-primary" type="button" data-act="save-vac">Submit dates</button></div>`);
+    paintVacationRanges(emp ? emp.id : '');
+  }
+  function saveVacationFromForm() {
+    const employeeId = $('#v-emp').value;
+    const emp = empById(employeeId);
+    if (!emp) { $('#v-msg').textContent = 'Choose an employee.'; return; }
+    const records = [];
+    const rows = [...document.querySelectorAll('.vac-range')];
+    for (let i = 0; i < rows.length; i += 1) {
+      const startDate = rows[i].querySelector('.v-from').value;
+      const endDate = rows[i].querySelector('.v-until').value;
+      if (!startDate && !endDate) continue;
+      if (!startDate || !endDate) { $('#v-msg').textContent = `Period ${i + 1} needs both a from date and an until date.`; return; }
+      if (endDate < startDate) { $('#v-msg').textContent = `Period ${i + 1}: until has to be on or after from.`; return; }
+      records.push({
+        id: rows[i].dataset.id || newVacId(),
+        employeeId,
+        type: rows[i].querySelector('.v-type').value,
+        absence: rows[i].querySelector('.v-absence').value === 'timeoff' ? 'timeoff' : 'vacation',
+        startDate,
+        endDate,
+        notes: rows[i].querySelector('.v-notes').value.trim(),
+      });
+    }
+    records.sort((a, b) => a.startDate.localeCompare(b.startDate));
+    for (let i = 1; i < records.length; i += 1) {
+      if (records[i].startDate <= records[i - 1].endDate) {
+        $('#v-msg').textContent = 'Two periods overlap. Adjust the dates so they do not cover the same days.';
+        return;
+      }
+    }
+    const previous = vacationsFor(employeeId);
+    if (!records.length && previous.length && !confirm(`Remove every vacation period for ${emp.name}?`)) return;
+    if (!records.length && !previous.length) { $('#v-msg').textContent = 'Add at least one from and until.'; return; }
+    state.vacations = state.vacations.filter((v) => v.employeeId !== employeeId).concat(records);
+    state.vacSeed = null;
+    applyVacations();
+    save();
+    closeOverlay();
+    render();
+    const label = records.length === 1 ? '1 period' : `${records.length} periods`;
+    toast(records.length
+      ? (state.schedule ? `${label} saved. Those dates are now vacation on the schedule.` : `${label} saved. They apply when you generate.`)
+      : 'Vacation dates cleared.');
+  }
+
+  function profileModal(id) {
+    const emp = empById(id);
+    if (!emp) return;
+    const rule = ruleSummary(emp);
+    const shifts = normalizeShifts(emp);
+    const history = vacationsFor(id);
+    const upcoming = history.filter((v) => v.endDate >= iso(new Date())).length;
+    const week = DAYS.map((day) => {
+      const row = rowFor(id, day);
+      const label = !row ? '—' : row.status === 'work' ? 'WORK' : row.status === 'vacation' ? 'VACATION' : 'OFF';
+      return `<div class="check"><span>${day}</span><b>${label}</b></div>`;
+    }).join('');
+    const past = history.map((v) => `<div class="check"><span>${esc(v.type)}<br><small class="muted">${fmtShort(v.startDate)} → ${fmtShort(v.endDate)}</small></span><span>${vacStatus(v)}</span></div>`).join('') || '<p class="muted">No vacation history.</p>';
+    openOverlay(`<div class="emp-top"><span class="avatar">${esc(initials(emp.name))}</span><div><h2 style="margin:0">${esc(emp.name)}</h2><div class="muted">${esc(emp.id)} · ${esc(emp.position)}</div></div></div>
+      <div class="check"><span>Department</span><b>${esc(emp.department)}</b></div>
+      <div class="check"><span>Normal shift</span><b>${shifts.map((s) => esc(s.label)).join('<br>')}</b></div>
+      <div class="check"><span>Week timings</span><b>${weekTimingText(emp) ? esc(weekTimingText(emp)).replace(/\n/g, '<br>') : 'Same time every week'}</b></div>
+      <div class="check"><span>One-day times</span><b>${dayTimingText(emp) ? esc(dayTimingText(emp)).replace(/\n/g, '<br>') : 'None'}</b></div>
+      <div class="check"><span>Weekly off</span><b>${esc(rule.offs)}</b></div>
+      <div class="check"><span>Vacation</span><b>${upcoming} upcoming</b></div>
+      <h3>This week</h3>${state.schedule ? week : '<p class="muted">Generate a schedule to see this week.</p>'}
+      <h3 id="vac-history">Vacation history</h3>${past}
+      <div class="actions"><button class="btn" type="button" data-act="edit" data-id="${esc(emp.id)}">Edit employee</button><button class="btn-primary" type="button" data-act="vac-add" data-id="${esc(emp.id)}">Vacation dates</button><button class="btn-ghost" type="button" data-act="scroll-history">View history</button></div>`);
+  }
+  function vacationDetail(id) {
+    const vac = state.vacations.find((v) => v.id === id);
+    if (!vac) return;
+    const emp = empById(vac.employeeId);
+    openOverlay(`<h2 style="margin-top:0">${esc(emp ? emp.name : vac.employeeId)}</h2>
+      <div class="check"><span>Type</span><b>${esc(vac.type)}</b></div>
+      <div class="check"><span>Start</span><b>${fmtLong(vac.startDate)}</b></div>
+      <div class="check"><span>End</span><b>${fmtLong(vac.endDate)}</b></div>
+      <div class="check"><span>Days</span><b>${inclusiveDays(vac.startDate, vac.endDate)}</b></div>
+      <div class="check"><span>Status</span><b>${vacStatus(vac)}</b></div>
+      <p>${esc(vac.notes || 'No notes.')}</p>
+      <div class="actions"><button class="btn-ghost" type="button" data-act="close">Close</button><button class="btn" type="button" data-act="vac-edit" data-id="${esc(vac.id)}">Edit dates</button><button class="btn" type="button" data-act="vac-delete" data-id="${esc(vac.id)}">Delete</button></div>`);
+  }
+  function whoModal(day, blockId) {
+    const coverage = buildCoverage();
+    const col = coverage.find((d) => d.day === day);
+    const block = col && col.blocks.find((b) => b.id === blockId);
+    if (!col || !block) return;
+    if (col.closed) {
+      openOverlay(`<h2 style="margin-top:0">${esc(day)}</h2><p>Friday is closed. Manpower is 0.</p><button class="btn" type="button" data-act="close">Close</button>`);
+      return;
+    }
+    const groups = ROLES.map(([key, label]) => {
+      const names = block.working.filter((p) => p.role === key).map((p) => `<div>${esc(p.name)}</div>`).join('') || '<div class="muted">None</div>';
+      return `<h3 style="margin-bottom:4px">${label}</h3>${names}`;
+    }).join('');
+    const others = block.working.filter((p) => p.role === 'other');
+    openOverlay(`<h2 style="margin-top:0">${esc(day)}</h2><p class="muted">${esc(block.label)} · ${block.total} working</p>${groups}${others.length ? `<h3>Other</h3>${others.map((p) => `<div>${esc(p.name)}</div>`).join('')}` : ''}<div class="actions"><button class="btn" type="button" data-act="close">Close</button></div>`);
+  }
+  function affectedModal(day, blockId) {
+    const warning = state.warnings.find((w) => w.day === day && w.blockId === blockId);
+    if (!warning) return;
+    openOverlay(`<h2 style="margin-top:0">Manpower warning</h2><p>${esc(warning.day)} · ${esc(warning.label)}</p><p>Required ${warning.required}<br>Available ${warning.available}<br>Shortage ${warning.shortage}</p><p>Reason: ${warning.people.length} employee${warning.people.length === 1 ? ' is' : 's are'} on vacation.</p>${warning.people.map((p) => `<div class="check"><span>${esc(p.name)}</span><b>${esc(p.type)}</b></div>`).join('')}<button class="btn" type="button" data-act="close">Close</button>`);
+  }
+  function issuesModal() {
+    if (!state.validation) return;
+    const passed = CHECKS.filter(([code]) => state.validation.checks[code]).map(([, label]) => `<div class="check"><span>✓ ${label}</span></div>`).join('');
+    const failed = state.validation.issues.map((issue) => `<li>${esc(issue.message)}</li>`).join('');
+    const title = state.validation.issues.length ? `${state.validation.issues.length} SCHEDULE ISSUES FOUND` : 'SCHEDULE VALID';
+    openOverlay(`<h2 style="margin-top:0">${title}</h2>${failed ? `<ul>${failed}</ul>` : '<p>Friday, rotation, shifts, and leave all match.</p>'}<h3>Passed</h3>${passed}<button class="btn" type="button" data-act="close">Close</button>`);
+  }
+
+  function exportExcel() {
+    const when = scheduleMonth();
+    if (!when) { toast('Generate a schedule before exporting.'); return; }
+    const dates = monthDates(when.year, when.month);
+    const people = scheduleColumns();
+    const head = ['Date', 'Day', 'Rotation', ...people.map((person) => person.sub ? `${person.title} (${person.sub})` : person.title)];
+    const rows = dates.map((d) => [d.key, d.name, rotationName(rotationIndexFor(d.key)), ...people.map((person) => cellPlain(rowOnDate(person.id, d.key)))]);
+    const man = [['Date', 'Day', '9-12', '12-5', '5-9', 'Total']];
+    advisorManpower().forEach((row) => man.push([row.key, row.name, row.counts[0], row.counts[1], row.counts[2], row.total]));
+    const table = (title, headers, body) => `<h2>${esc(title)}</h2><table><thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>${table(`${MONTHS[when.month]} ${when.year} schedule`, head, rows)}${table('Manpower', man[0], man.slice(1))}</body></html>`;
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'workforce-schedule.xls';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  function exportJson() {
+    const blob = new Blob([JSON.stringify({
+      employees: state.employees,
+      vacations: state.vacations,
+      settings: state.settings,
+      schedule: state.schedule,
+      generation: state.generation,
+      lastSig: state.lastSig,
+    }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'workforce-control-center.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  function onClick(event) {
+    if (event.target.classList && event.target.classList.contains('scrim')) { closeOverlay(); return; }
+    const btn = event.target.closest('[data-go], [data-act]');
+    if (!btn) return;
+    if (btn.dataset.go) { go(btn.dataset.go); return; }
+    const act = btn.dataset.act;
+    if (act === 'close') closeOverlay();
+    if (act === 'open-generate') openGenerate();
+    if (act === 'do-generate') {
+      if (!state.employees.length) { toast('Add an employee first.'); return; }
+      let year;
+      let month;
+      let start = '';
+      if ($('#sched-month') && $('#sched-year')) {
+        month = parseInt($('#sched-month').value, 10);
+        year = parseInt($('#sched-year').value, 10);
+        start = $('#sched-start') ? $('#sched-start').value : '';
+      } else {
+        const parts = String(($('#g-month') || {}).value || '').split('-');
+        year = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+        start = $('#g-start') ? $('#g-start').value : '';
+      }
+      if (!year || month < 0 || month > 11) { toast('Choose a month.'); return; }
+      state.pickYear = year;
+      state.pickMonth = month;
+      state.settings.rotationStart = start || iso(new Date(year, month, 1));
+      playGenerate(year, month);
+    }
+    if (act === 'regen') {
+      if (!state.employees.length) return;
+      const when = scheduleMonth() || { year: state.pickYear || new Date().getFullYear(), month: state.pickMonth != null ? state.pickMonth : new Date().getMonth() };
+      if (!state.settings.rotationStart) state.settings.rotationStart = iso(new Date(when.year, when.month, 1));
+      playGenerate(when.year, when.month);
+    }
+    if (act === 'validate') {
+      if (!state.schedule) { toast('Generate a schedule first.'); return; }
+      applyVacations();
+      save();
+      render();
+      if (state.validation.issues.length) issuesModal();
+      else toast('SCHEDULE VALID');
+    }
+    if (act === 'issues') issuesModal();
+    if (act === 'chart') { state.chartRole = btn.dataset.role; render(); }
+    if (act === 'heat') { state.heatRole = btn.dataset.role; render(); }
+    if (act === 'profile') profileModal(btn.dataset.id);
+    if (act === 'edit') employeeForm(empById(btn.dataset.id));
+    if (act === 'add-employee') employeeForm(null);
+    if (act === 'week-this' || act === 'week-next') {
+      const start = addDays(weekStartSaturday(new Date()), act === 'week-next' ? 7 : 0);
+      if ($('#e-week')) $('#e-week').value = iso(start);
+      fillWeekTimeFields(iso(start));
+    }
+    if (act === 'week-add') {
+      if (!$('#e-week') || !$('#e-week').value) { $('#e-msg').textContent = 'Choose the week.'; return; }
+      const week = weekStartKey($('#e-week').value);
+      const custom = readWeekTimeFields();
+      const weekError = shiftRowError(custom);
+      if (weekError) { $('#e-msg').textContent = weekError; return; }
+      state.weekDraft = (state.weekDraft || []).filter((row) => row.week !== week).concat({ week, shifts: custom });
+      paintWeekShiftList();
+      $('#e-msg').textContent = `${weekRangeLabel(week)} is set. Save the employee to keep it.`;
+    }
+    if (act === 'week-remove') {
+      state.weekDraft = (state.weekDraft || []).filter((row) => row.week !== btn.dataset.week);
+      paintWeekShiftList();
+      if ($('#e-week') && $('#e-week').value && weekStartKey($('#e-week').value) === btn.dataset.week) fillWeekTimeFields(btn.dataset.week);
+    }
+    if (act === 'day-today' || act === 'day-tomorrow') {
+      const day = iso(addDays(new Date(), act === 'day-tomorrow' ? 1 : 0));
+      if ($('#e-day')) $('#e-day').value = day;
+      fillDayTimeFields(day);
+    }
+    if (act === 'day-add') {
+      if (!$('#e-day') || !$('#e-day').value) { $('#e-msg').textContent = 'Choose the day.'; return; }
+      const day = iso(parseISO($('#e-day').value));
+      const custom = readDayTimeFields();
+      const dayError = shiftRowError(custom);
+      if (dayError) { $('#e-msg').textContent = dayError; return; }
+      state.dayDraft = (state.dayDraft || []).filter((row) => row.day !== day).concat({ day, shifts: custom });
+      paintDayShiftList();
+      $('#e-msg').textContent = `${fmtLong(day)} is set. Save the employee to keep it.`;
+    }
+    if (act === 'day-remove') {
+      state.dayDraft = (state.dayDraft || []).filter((row) => row.day !== btn.dataset.day);
+      paintDayShiftList();
+      if ($('#e-day') && $('#e-day').value && iso(parseISO($('#e-day').value)) === btn.dataset.day) fillDayTimeFields(btn.dataset.day);
+    }
+    if (act === 'save-employee') {
+      const emp = readEmployee();
+      if (emp.error) { $('#e-msg').textContent = emp.error; return; }
+      if (state.editingId) {
+        const index = state.employees.findIndex((e) => e.id === state.editingId);
+        if (state.editingId !== emp.id) state.vacations.forEach((v) => { if (v.employeeId === state.editingId) v.employeeId = emp.id; });
+        if (index >= 0) state.employees[index] = emp;
+      } else state.employees.push(emp);
+      clearSchedule();
+      save();
+      closeOverlay();
+      render();
+      toast('Employee saved. Generate the schedule again.');
+    }
+    if (act === 'delete-employee') {
+      const emp = empById(btn.dataset.id);
+      if (!emp || !confirm(`Delete ${emp.name}?`)) return;
+      state.employees = state.employees.filter((e) => e.id !== emp.id);
+      state.vacations = state.vacations.filter((v) => v.employeeId !== emp.id);
+      clearSchedule();
+      save();
+      closeOverlay();
+      render();
+    }
+    if (act === 'vac-add') vacationForm(btn.dataset.id || '', null);
+    if (act === 'vac-add-range') {
+      const host = $('#vac-ranges');
+      if (host) host.insertAdjacentHTML('beforeend', rangeMarkup({ id: '', type: VACATION_TYPES[0], startDate: '', endDate: '', notes: '' }));
+    }
+    if (act === 'vac-remove-range') {
+      const row = btn.closest('.vac-range');
+      if (!row) return;
+      if (document.querySelectorAll('.vac-range').length === 1) {
+        row.dataset.id = '';
+        row.querySelector('.v-from').value = '';
+        row.querySelector('.v-until').value = '';
+        row.querySelector('.v-notes').value = '';
+      } else row.remove();
+      updateVacationDays();
+    }
+    if (act === 'vac-edit') {
+      const vac = state.vacations.find((v) => v.id === btn.dataset.id);
+      if (vac) vacationForm(vac.employeeId, null);
+    }
+    if (act === 'vac-open') { event.stopPropagation(); vacationDetail(btn.dataset.id); }
+    if (act === 'vac-delete') {
+      const vac = state.vacations.find((v) => v.id === btn.dataset.id);
+      if (!vac || !confirm('Delete this vacation?')) return;
+      state.vacations = state.vacations.filter((v) => v.id !== vac.id);
+      applyVacations();
+      save();
+      closeOverlay();
+      render();
+      toast('Vacation deleted');
+    }
+    if (act === 'save-vac') saveVacationFromForm();
+    if (act === 'cal-prev') {
+      state.cal.m -= 1;
+      if (state.cal.m < 0) { state.cal.m = 11; state.cal.y -= 1; }
+      render();
+    }
+    if (act === 'cal-next') {
+      state.cal.m += 1;
+      if (state.cal.m > 11) { state.cal.m = 0; state.cal.y += 1; }
+      render();
+    }
+    if (act === 'cal-day' && !event.target.closest('[data-act="vac-open"]')) vacationForm('', { employeeId: state.employees[0] ? state.employees[0].id : '', startDate: btn.dataset.date, endDate: btn.dataset.date, type: VACATION_TYPES[0], notes: '', id: '' });
+    if (act === 'who') whoModal(btn.dataset.day, btn.dataset.block);
+    if (act === 'affected') affectedModal(btn.dataset.day, btn.dataset.block);
+    if (act === 'scroll-history') { const node = $('#vac-history'); if (node) node.scrollIntoView({ behavior: 'smooth' }); }
+    if (act === 'notes') {
+      const items = notifications();
+      openOverlay(`<h2 style="margin-top:0">Notifications</h2>${items.length ? items.map((item) => `<div class="check"><span>${esc(item.text)}</span></div>`).join('') : '<p class="muted">You are caught up.</p>'}<button class="btn" type="button" data-act="close">Close</button>`, true);
+    }
+    if (act === 'settings') {
+      openOverlay(`<h2 style="margin-top:0">Settings</h2>
+        <div class="field"><label>Minimum manpower before a vacation warning</label><input id="set-min" type="number" min="1" max="40" value="${esc(state.settings.minManpower)}" /></div>
+        <p class="muted">A warning appears when vacation pushes a block under this number.</p>
+        <div class="actions"><button class="btn" type="button" data-act="json">Export data</button><button class="btn" type="button" data-act="import">Import data</button></div>
+        <div class="actions" style="margin-top:10px"><button class="btn-ghost" type="button" data-act="reset">Reset master data</button><button class="btn-primary" type="button" data-act="save-settings">Save</button></div>`, true);
+    }
+    if (act === 'save-settings') {
+      state.settings.minManpower = Math.max(1, Number($('#set-min').value) || 8);
+      applyVacations();
+      save();
+      closeOverlay();
+      render();
+      toast('Settings saved');
+    }
+    if (act === 'excel') exportExcel();
+    if (act === 'print') {
+      if (!state.schedule) { toast('Generate a schedule first.'); return; }
+      if (state.view !== 'schedule') {
+        go('schedule');
+        setTimeout(() => window.print(), 80);
+        return;
+      }
+      window.print();
+    }
+    if (act === 'json') exportJson();
+    if (act === 'import') $('#import-file').click();
+    if (act === 'reset') {
+      if (!confirm('Reset employees to the original roster? Vacations and the generated month on this browser will be cleared.')) return;
+      state.employees = defaultEmployees();
+      state.vacations = [];
+      state.schedule = null;
+      state.validation = null;
+      state.warnings = [];
+      state.generation = 0;
+      state.lastSig = '';
+      state.stale = false;
+      save();
+      closeOverlay();
+      render();
+    }
+  }
+
+  document.body.addEventListener('click', onClick);
+  document.body.addEventListener('input', (event) => {
+    if (event.target.classList && (event.target.classList.contains('v-from') || event.target.classList.contains('v-until'))) updateVacationDays();
+    if (event.target.id === 'g-month') {
+      const parts = String(event.target.value || '').split('-');
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      if ($('#g-week') && year && month >= 0) $('#g-week').textContent = `Every day in ${MONTHS[month]} ${year}.`;
+    }
+    if (event.target.id === 'emp-search') {
+      state.filters.q = event.target.value;
+      state.soft = true;
+      render();
+    }
+  });
+  document.body.addEventListener('change', (event) => {
+    const map = { 'f-dept': 'dept', 'f-pos': 'pos', 'f-status': 'status', 'f-vac': 'vacation', 'f-off': 'offday' };
+    if (map[event.target.id]) {
+      state.filters[map[event.target.id]] = event.target.value;
+      state.soft = true;
+      render();
+    }
+    if (event.target.id === 'v-emp') paintVacationRanges(event.target.value);
+    if (event.target.id === 'sched-month') state.pickMonth = parseInt(event.target.value, 10);
+    if (event.target.id === 'sched-year') state.pickYear = parseInt(event.target.value, 10);
+    if (event.target.id === 'sched-start' || event.target.id === 'g-start') state.settings.rotationStart = event.target.value;
+    if (event.target.classList && (event.target.classList.contains('v-from') || event.target.classList.contains('v-until'))) updateVacationDays();
+    if (event.target.id === 'e-mode') $('#fixed-wrap').hidden = event.target.value !== 'fixed';
+    if (event.target.id === 'e-split') $('#split-times').hidden = !event.target.checked;
+    if (event.target.id === 'w-split' && $('#week-split-times')) $('#week-split-times').hidden = !event.target.checked;
+    if (event.target.id === 'd-split' && $('#day-split-times')) $('#day-split-times').hidden = !event.target.checked;
+    if (event.target.id === 'e-week' && event.target.value) fillWeekTimeFields(weekStartKey(event.target.value));
+    if (event.target.id === 'e-day' && event.target.value) fillDayTimeFields(iso(parseISO(event.target.value)));
+    if (event.target.id === 'e-pos' && !state.editingId) {
+      const pos = event.target.value.toLowerCase();
+      if (pos.includes('coordinator')) { $('#e-mode').value = 'friday-only'; $('#e-s1').value = '12:00'; $('#e-e1').value = '21:00'; $('#e-split').checked = false; }
+      else if (pos.includes('test')) { $('#e-mode').value = 'fixed'; $('#e-s1').value = '09:00'; $('#e-e1').value = '18:00'; $('#e-split').checked = false; }
+      else if (pos.includes('promot')) { $('#e-mode').value = 'flexible'; $('#e-s1').value = '12:00'; $('#e-e1').value = '21:00'; $('#e-split').checked = false; }
+      else if (pos.includes('advisor')) { $('#e-mode').value = 'advisor-pool'; $('#e-s1').value = '12:00'; $('#e-e1').value = '21:00'; $('#e-split').checked = false; }
+      $('#fixed-wrap').hidden = $('#e-mode').value !== 'fixed';
+      $('#split-times').hidden = !$('#e-split').checked;
+    }
+    if (event.target.id === 'import-file' && event.target.files[0]) {
+      const file = event.target.files[0];
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || ''));
+          if (!data || !Array.isArray(data.employees) || !data.employees.length) throw new Error('missing employees');
+          state.employees = data.employees;
+          state.vacations = Array.isArray(data.vacations) ? data.vacations : [];
+          state.settings = { minManpower: 8, strategy: 'balanced', ...(data.settings || {}) };
+          state.schedule = data.schedule || null;
+          state.generation = data.generation || 0;
+          state.lastSig = data.lastSig || '';
+          applyVacations();
+          save();
+          closeOverlay();
+          render();
+          toast('Backup restored');
+        } catch (err) {
+          toast('That file is not a workforce backup.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeOverlay(); });
+  window.addEventListener('resize', () => { if (state.view === 'dashboard') drawChart(); });
+  window.addEventListener('hashchange', () => {
+    const next = location.hash.replace('#', '');
+    if (VIEWS.includes(next) && next !== state.view) go(next);
+  });
+  const chartMove = (event) => {
+    const canvas = $('#man-chart');
+    const tip = $('#chart-tip');
+    if (!canvas || !tip || !canvas._layout) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const { pad, group, series } = canvas._layout;
+    const i = Math.floor((x - pad.l) / group);
+    if (i < 0 || i > 6) { tip.style.opacity = 0; return; }
+    tip.style.opacity = 1;
+    tip.style.left = `${Math.min(rect.width - 140, Math.max(8, x + 12))}px`;
+    tip.style.top = '12px';
+    tip.innerHTML = `<b>${DAYS[i]}</b><br>${series.map((s) => `${esc(s.name)}: ${s.values[i]}`).join('<br>')}`;
+  };
+  document.body.addEventListener('mousemove', (event) => { if (event.target.id === 'man-chart') chartMove(event); });
+  document.body.addEventListener('mouseleave', (event) => { if (event.target.id === 'man-chart') { const tip = $('#chart-tip'); if (tip) tip.style.opacity = 0; } }, true);
+
+  load();
+  if (syncAdvisorRoster()) {
+    clearSchedule();
+    save();
+  }
+  applyVacations();
+  const hash = location.hash.replace('#', '');
+  state.view = VIEWS.includes(hash) ? hash : 'dashboard';
+  render();
+})();
+</script>
+</body>
+</html>

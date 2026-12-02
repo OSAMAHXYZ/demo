@@ -1,0 +1,27 @@
+:root{
+  --ann-e-card:#111622;--ann-e-line:rgba(148,163,184,.13);--ann-e-red:#ff2d42;--ann-e-wa:#25d366;--ann-e-ink:#e8eef8;--ann-e-muted:#93a0b8;--ann-e-sunk:#0b1018;
+}
+:root[data-theme="light"]{
+  --ann-e-card:#fff;--ann-e-line:rgba(15,23,42,.12);--ann-e-ink:#0f172a;--ann-e-muted:#64748b;--ann-e-sunk:#f1f5f9;
+}
+#ann-board.ann-emp{display:flex;flex-direction:column;gap:14px;color:var(--ann-e-ink);min-height:0;overflow:auto;padding-bottom:24px}
+#ann-board.ann-emp .ann-e-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-end;flex-wrap:wrap}
+#ann-board.ann-emp .ann-e-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#ann-board.ann-emp .ann-e-kpi{background:var(--ann-e-card);border:1px solid var(--ann-e-line);border-radius:14px;padding:12px}
+#ann-board.ann-emp .ann-e-kpi em{display:block;font-style:normal;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ann-e-muted)}
+#ann-board.ann-emp .ann-e-kpi b{font-size:22px}
+#ann-board.ann-emp .ann-e-tabs{display:flex;gap:8px;flex-wrap:wrap}
+#ann-board.ann-emp .ann-e-tabs button{border:1px solid var(--ann-e-line);background:var(--ann-e-sunk);color:var(--ann-e-ink);border-radius:999px;padding:8px 12px;font-weight:600}
+#ann-board.ann-emp .ann-e-tabs button.is-on{border-color:rgba(255,45,66,.45);background:rgba(255,45,66,.12)}
+#ann-board.ann-emp .ann-e-group{display:grid;gap:10px}
+#ann-board.ann-emp .ann-e-group h3{margin:8px 0 0;font-size:15px}
+#ann-board.ann-emp .ann-e-card{background:var(--ann-e-card);border:1px solid var(--ann-e-line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+#ann-board.ann-emp .ann-e-pill{display:inline-flex;padding:3px 8px;border-radius:999px;background:var(--ann-e-sunk);font-size:12px;font-weight:700}
+#ann-board.ann-emp .ann-e-bubble{background:#075e54;color:#e7ffdb;border-radius:12px 12px 4px 12px;padding:10px 12px;white-space:pre-wrap;font-size:13.5px}
+#ann-board.ann-emp .ann-e-actions{display:flex;flex-wrap:wrap;gap:8px}
+#ann-board.ann-emp .ann-e-actions button,#ann-board.ann-emp .ann-e-top button{border:1px solid var(--ann-e-line);background:var(--ann-e-sunk);color:var(--ann-e-ink);border-radius:10px;padding:8px 12px;font-weight:600}
+#ann-board.ann-emp .ann-e-actions .wa{background:var(--ann-e-wa);border-color:var(--ann-e-wa);color:#053}
+#ann-board.ann-emp .ann-e-tpl{display:grid;grid-template-columns:minmax(220px,.9fr) minmax(0,1.4fr);gap:12px}
+#ann-board.ann-emp .ann-e-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.rail .ann-rail-badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--ann-e-red);color:#fff;font:700 10px/1 ui-monospace,monospace}
+@media (max-width:800px){#ann-board.ann-emp .ann-e-tpl{grid-template-columns:1fr}#ann-board.ann-emp .ann-e-kpis{grid-template-columns:1fr}}
