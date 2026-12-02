@@ -24,7 +24,11 @@
     previewCache: {},
     loading: true,
     pendingRule: null,
-    bound: false
+    bound: false,
+    trackingBusy: false,
+    trackingStamp: '',
+    justSent: new Set(),
+    live: null
   };
 
   function pass() {
@@ -310,6 +314,99 @@
     const pending = Math.max(0, total - sent);
     const pct = total ? Math.round((sent / total) * 100) : 0;
     return { empty: !live.length, liveCount: live.length, total, sent, opened, pending, noPhone, pct, loading: state.loading };
+  }
+  function trackingStamp(tr) {
+    return JSON.stringify(((tr && tr.announcements) || []).map((a) => [
+      a.id, a.sent, a.opened, a.total,
+      (a.employees || []).map((e) => [e.name, e.sent, e.opened, (e.orders || []).map((o) => o.status + ':' + (o.sentAt || o.openedAt || ''))])
+    ]));
+  }
+  function markNewlySent(prev, next) {
+    const old = new Set();
+    ((prev && prev.announcements) || []).forEach((a) => {
+      (a.employees || []).forEach((e) => {
+        (e.orders || []).forEach((o) => {
+          if (o.status === 'sent') old.add(a.id + '::' + (o.orderNumber || o.key || ''));
+        });
+      });
+    });
+    const fresh = new Set();
+    ((next && next.announcements) || []).forEach((a) => {
+      (a.employees || []).forEach((e) => {
+        (e.orders || []).forEach((o) => {
+          const k = a.id + '::' + (o.orderNumber || o.key || '');
+          if (o.status === 'sent' && !old.has(k)) fresh.add(k);
+        });
+      });
+    });
+    state.justSent = fresh;
+  }
+  function patchLiveTracking() {
+    if (!state.host) return;
+    const strip = document.getElementById('ann-kpi-strip');
+    if (strip) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = renderKpis();
+      if (wrap.firstElementChild) strip.replaceWith(wrap.firstElementChild);
+    }
+    if (state.tab === 'tracking') {
+      const panel = state.host.querySelector('.ann-panel');
+      if (panel) panel.innerHTML = renderTracking();
+    } else {
+      const list = document.getElementById('ann-msg-list');
+      if (list) list.innerHTML = renderList();
+    }
+  }
+  async function refreshTracking() {
+    if (!state.host || !state.data || state.needsPassword || state.trackingBusy) return;
+    state.trackingBusy = true;
+    try {
+      const next = await api('/tracking?_=' + Date.now());
+      const stamp = trackingStamp(next);
+      if (stamp === state.trackingStamp) return;
+      markNewlySent(state.tracking, next);
+      state.tracking = next;
+      state.trackingStamp = stamp;
+      patchLiveTracking();
+    } catch (_) { /* keep last snapshot */ }
+    finally { state.trackingBusy = false; }
+  }
+  function startLiveSync() {
+    if (state.live) return;
+    const live = { ws: null, poll: null, retry: null, stopped: false };
+    state.live = live;
+    const connect = () => {
+      if (live.stopped) return;
+      if (live.ws && (live.ws.readyState === 0 || live.ws.readyState === 1)) return;
+      try {
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        live.ws = new WebSocket(protocol + '//' + location.host);
+      } catch (_) {
+        live.retry = setTimeout(connect, 2000);
+        return;
+      }
+      live.ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg && (msg.type === 'announcement_updated' || msg.type === 'reserved_orders_updated')) {
+            refreshTracking();
+          }
+        } catch (_) { /* ignore */ }
+      };
+      live.ws.onclose = () => {
+        live.ws = null;
+        if (!live.stopped) live.retry = setTimeout(connect, 1500);
+      };
+      live.ws.onerror = () => { try { live.ws.close(); } catch (_) { /* ignore */ } };
+    };
+    connect();
+    live.poll = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      refreshTracking();
+    }, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshTracking();
+    });
   }
   function kpiCell(label, value, sub) {
     return `<article><em>${esc(label)}</em><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</article>`;
@@ -648,19 +745,24 @@
       const blob = Core.fold([e.name].concat((e.orders || []).map((o) => o.orderNumber)).join(' '));
       return blob.includes(q);
     }).map((e) => {
+      const freshHere = (e.orders || []).some((o) => state.justSent.has(r.id + '::' + (o.orderNumber || o.key || '')));
+      if (freshHere) state.errOpen.add(r.id + '::' + e.name);
       const open = state.errOpen.has(r.id + '::' + e.name);
       const pending = Math.max(0, (e.total || 0) - (e.sent || 0));
       const pct = e.total ? Math.round((e.sent / e.total) * 100) : 0;
       return `<details class="ann-emp" data-ann-emp="${esc(r.id)}::${esc(e.name)}" ${open ? 'open' : ''}>
         <summary><span>${esc(e.name)}</span><span class="ann-muted">${e.total} orders · ${e.sent} sent · ${e.opened || 0} opened · ${pending} not sent</span><span class="ann-progress" style="width:90px"><i style="width:${pct}%"></i></span></summary>
         <table class="ann-table"><thead><tr><th>Order</th><th>Car</th><th>Customer</th><th>Phone</th><th>Status</th><th></th></tr></thead>
-        <tbody>${(e.orders || []).map((o) => `<tr>
+        <tbody>${(e.orders || []).map((o) => {
+          const fresh = state.justSent.has(r.id + '::' + (o.orderNumber || o.key || ''));
+          return `<tr class="${fresh ? 'is-fresh' : ''}">
           <td>${esc(o.orderNumber || '—')}</td><td>${esc(o.car || '—')}</td><td>${esc(o.customer || '—')}</td>
           <td>${esc(o.phoneMasked || '—')}</td><td>${statusPill(o)}</td>
           <td>${o.status === 'sent'
             ? `<button type="button" class="bon-own" data-ann="view-text" data-text="${esc(o.text || '')}">View text</button>`
             : `<button type="button" class="bon-own" data-ann="remind-one" data-emp="${esc(e.name)}" data-order="${esc(o.orderNumber || '')}">Remind</button>`}</td>
-        </tr>`).join('')}</tbody></table>
+        </tr>`;
+        }).join('')}</tbody></table>
       </details>`;
     })).join('')}`;
   }
@@ -850,7 +952,10 @@
       await loadRoRules();
       state.data = await api('/');
       state.needsPassword = false;
-      try { state.tracking = await api('/tracking'); } catch (_) { state.tracking = null; }
+      try {
+        state.tracking = await api('/tracking');
+        state.trackingStamp = trackingStamp(state.tracking);
+      } catch (_) { state.tracking = null; state.trackingStamp = ''; }
     } catch (err) {
       toast(err.message || String(err));
     }
@@ -904,7 +1009,10 @@
         list.push(c.announcement);
         state.data.announcements = list;
       }
-      try { state.tracking = await api('/tracking'); } catch (_) { /* keep */ }
+      try {
+        state.tracking = await api('/tracking?_=' + Date.now());
+        state.trackingStamp = trackingStamp(state.tracking);
+      } catch (_) { /* keep */ }
       const n = (c.preview && c.preview.employeeCount) || 0;
       toast(kind === 'publish' ? `Published · ${n} employees` : kind === 'pause' ? 'Paused' : kind === 'resume' ? 'Live again' : 'Draft saved');
       c.saving = false;
@@ -1129,6 +1237,7 @@
         e.returnValue = '';
       });
     }
+    startLiveSync();
     reload();
   }
 

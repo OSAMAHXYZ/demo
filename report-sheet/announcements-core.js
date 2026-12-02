@@ -196,23 +196,32 @@
     return addDays(base, days);
   }
 
+  const HEADER_INCLUDE_SKIP = /bank|ship|model|product|salesman|employee|file|user|بنك/;
+
   function findHeader(headers, aliases) {
     const list = headers || [];
     const wanted = (aliases || []).map(fold).filter(Boolean);
     const exact = list.find((h) => wanted.includes(fold(h)));
     if (exact) return exact;
-    return list.find((h) => wanted.some((w) => w && fold(h).includes(w))) || '';
+    return list.find((h) => {
+      const fh = fold(h);
+      if (!fh || HEADER_INCLUDE_SKIP.test(fh)) return false;
+      return wanted.some((w) => w && w.length >= 5 && fh.includes(w));
+    }) || '';
   }
 
   function fieldsOf(headers) {
     const h = headers || [];
     return {
       salesman: findHeader(h, ['Salesman Name', 'Salesman', 'Employee Name', 'Employee', 'Sales Consultant', 'اسم البائع']) || '',
-      customer: findHeader(h, ['Customer Name', 'Customer', 'Ship to Party Name', 'Sold to Party Name', 'Name', 'اسم العميل']) || '',
-      phone: findHeader(h, ['Mobile Number', 'Mobile', 'Phone Number', 'Phone', 'Telephone', 'Contact', 'WhatsApp', 'رقم الجوال', 'الجوال']) || '',
+      customer: findHeader(h, ['Customer Name', 'Sold To Party Name', 'Sold to Party Name', 'اسم العميل']) || '',
+      bank: findHeader(h, ['Bank Name', 'Bank', 'Financing Bank', 'اسم البنك', 'البنك']) || '',
+      payment: findHeader(h, ['Payment Type', 'Payment Method', 'Payment', 'Financing Type', 'طريقة الدفع']) || '',
+      phone: findHeader(h, ['Ship To Party Mobile1', 'Mobile Number', 'Mobile', 'Phone Number', 'Phone', 'Telephone', 'WhatsApp', 'رقم الجوال', 'الجوال']) || '',
       order: findHeader(h, ['Back Order Number', 'BO Number', 'Order Number', 'Order No', 'Order NO.']) || (h[5] || ''),
-      product: findHeader(h, ['Product', 'Car', 'Vehicle', 'Model']) || (h[1] || ''),
-      vin: findHeader(h, ['VIN', 'Chassis']) || ''
+      product: findHeader(h, ['Product', 'Car', 'Vehicle']) || (h[1] || ''),
+      vin: findHeader(h, ['VIN', 'Chassis']) || '',
+      orderDate: findHeader(h, ['Order Date', 'BO Date', 'Created On', 'تاريخ الطلب']) || ''
     };
   }
 
@@ -287,8 +296,12 @@
       const cm = tok.match(/^col:(.+)$/i);
       if (cm) {
         const header = cm[1].trim();
-        if (Object.prototype.hasOwnProperty.call(extra, header)) return cell(extra[header]);
-        return cell(rowValue(row, header));
+        const raw = Object.prototype.hasOwnProperty.call(extra, header) ? extra[header] : rowValue(row, header);
+        const dateCols = ctx.dateHeaders || [];
+        const looksDate = dateCols.some((h) => fold(h) === fold(header)) || /date|تاريخ/i.test(header);
+        const parsed = parseDate(raw);
+        if (parsed && (looksDate || parsed)) return formatDate(parsed, fmt);
+        return cell(raw);
       }
       return full;
     });
@@ -416,6 +429,8 @@
           ? new Date(entry.at || entry.sentAt)
           : at;
         const phone = normalizePhone(rowValue(row, fields.phone));
+        const fmt = ann.dateFormat || 'dd.mm.yyyy';
+        const dHeaders = dateHeaders(table);
         const message = sentLocked && locked
           ? locked
           : render(ann.message, {
@@ -424,8 +439,11 @@
             employeeName: cell(salesman),
             sentAt: renderAt,
             dates: ann.dates || {},
-            dateFormat: ann.dateFormat || 'dd/mm/yyyy'
+            dateFormat: fmt,
+            dateHeaders: dHeaders
           });
+        const orderDateRaw = rowValue(row, fields.orderDate);
+        const orderDateParsed = parseDate(orderDateRaw);
         out.push({
           annId: ann.id,
           title: ann.title || '',
@@ -433,9 +451,13 @@
           orderNumber: cell(rowValue(row, fields.order)),
           car: cell(rowValue(row, fields.product)),
           customer: cell(rowValue(row, fields.customer)),
+          bank: cell(rowValue(row, fields.bank)),
+          payment: cell(rowValue(row, fields.payment)),
+          orderDate: orderDateParsed ? formatDate(orderDateParsed, 'dd.mm.yyyy') : cell(orderDateRaw),
           vin: cell(rowValue(row, fields.vin)),
           phone,
           phoneMasked: maskPhone(phone),
+          phoneColumn: fields.phone || '',
           hasPhone: !!phone,
           message,
           status,

@@ -48,6 +48,8 @@
     let annTasks = [];
     let mcKey = '';
     let mcQuery = '';
+    let mcTab = 'all';
+    let mcLoading = false;
     let mcNotice = '';
     const mcDrafts = {};
     let searchTimer = null;
@@ -2201,7 +2203,31 @@
         const current = document.querySelector('#mc-work [data-admin-msg]');
         if (current) mcDrafts[current.dataset.draftKey] = current.value;
         mcQuery = mcSearch.value;
-        paintMessageCenter();
+        paintMessageCenter({ keepScroll: true });
+    });
+    document.addEventListener('keydown', (event) => {
+        const center = $('mc-center');
+        if (!center || center.classList.contains('hidden') || $('app').classList.contains('hidden')) return;
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return;
+        const tag = event.target && event.target.tagName;
+        if (tag === 'TEXTAREA' || (tag === 'INPUT' && event.target.id !== 'mc-search')) return;
+        const rows = visibleTaskRows();
+        if (!rows.length) return;
+        const idx = Math.max(0, rows.findIndex((row) => row.key === mcKey));
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            paintMessageWork(rows[idx] || rows[0]);
+            return;
+        }
+        event.preventDefault();
+        const next = event.key === 'ArrowDown'
+            ? rows[Math.min(rows.length - 1, idx + 1)]
+            : rows[Math.max(0, idx - 1)];
+        if (!next) return;
+        mcKey = next.key;
+        paintMessageCenter({ keepScroll: true });
+        const card = document.querySelector(`#mc-orders [data-mc="${CSS.escape(mcKey)}"]`);
+        if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
     });
     $('filter-clear').addEventListener('click', () => { clearFilters(); render(); });
     $('filter-refresh').addEventListener('click', () => { loadLive.last = ''; loadLive({ first: true }); });
@@ -2551,7 +2577,13 @@
                     orderNumber: key,
                     car: '',
                     customer: '',
+                    bank: '',
+                    payment: '',
+                    orderDate: '',
                     vin: '',
+                    phoneMasked: '',
+                    phoneColumn: '',
+                    hasPhone: false,
                     errors: [],
                     messages: [],
                     legacy: [],
@@ -2566,6 +2598,9 @@
                 if (!b) return;
                 b.car = b.car || order.product || item.product || '';
                 b.customer = b.customer || order.customerName || order.customer || '';
+                b.bank = b.bank || order.bankName || order.bank || '';
+                b.orderDate = b.orderDate || order.orderDate || order.deadline || '';
+                if (order.phone) b.hasPhone = true;
                 const reserved = dataOrders().find((row) => String(row.orderNumber) === String(order.boNumber));
                 if (reserved && reserved.vin) b.vin = reserved.vin;
                 if (isLegacyMessage(item)) b.legacy.push({ item, order });
@@ -2576,8 +2611,14 @@
             const b = bucket(task.orderNumber, task.key);
             if (!b) return;
             b.car = b.car || task.car || '';
-            b.customer = b.customer || task.customer || '';
+            if (task.customer) b.customer = task.customer;
+            b.bank = task.bank || b.bank;
+            b.payment = task.payment || b.payment;
+            b.orderDate = task.orderDate || b.orderDate;
             b.vin = b.vin || task.vin || '';
+            b.phoneMasked = task.phoneMasked || b.phoneMasked;
+            b.phoneColumn = task.phoneColumn || b.phoneColumn;
+            if (task.hasPhone) b.hasPhone = true;
             b.messages.push(task);
         });
         Array.from(byOrder.values()).forEach((row) => {
@@ -2620,65 +2661,179 @@
         const days = (date.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000;
         return days <= 3;
     }
-    function taskPills(row) {
-        const pills = [];
+    function errorOpen(row) {
+        return (row.errors || []).some((e) => ((e.order && e.order.status) || 'new') !== 'completed');
+    }
+    function msgOpen(row) {
+        return (row.messages || []).some((t) => (t.status || 'new') !== 'sent');
+    }
+    function rowDeadlineMs(row) {
+        const raw = (row.errors[0] && row.errors[0].order && (row.errors[0].order.deadline || row.errors[0].order.orderDate))
+            || row.orderDate || '';
+        const Core = window.AnnouncementCore;
+        const d = Core && Core.parseDate ? Core.parseDate(raw) : null;
+        return d ? d.getTime() : 9e15;
+    }
+    function sortTaskRows(rows) {
+        return rows.slice().sort((a, b) => {
+            if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+            const d = rowDeadlineMs(a) - rowDeadlineMs(b);
+            if (d) return d;
+            return String(a.orderNumber || '').localeCompare(String(b.orderNumber || ''), undefined, { numeric: true });
+        });
+    }
+    function rowMatchesTab(row) {
+        if (mcTab === 'send') return msgOpen(row);
+        if (mcTab === 'fix') return errorOpen(row);
+        if (mcTab === 'done') return !!row.done;
+        return true;
+    }
+    function emptyTabCopy() {
+        if (mcQuery.trim()) return 'No orders match this search.';
+        if (mcTab === 'send') return 'Nothing to send — nice.';
+        if (mcTab === 'fix') return 'No orders to fix.';
+        if (mcTab === 'done') return 'Nothing finished yet.';
+        return 'No tasks for your orders yet.';
+    }
+    function taskTitle(row) {
+        return (row.errors[0] && (row.errors[0].item.errorLabel || row.errors[0].item.name))
+            || (row.messages[0] && row.messages[0].title)
+            || 'Task';
+    }
+    function hasArabic(text) {
+        return /[\u0600-\u06FF]/.test(String(text || ''));
+    }
+    function visibleTaskRows() {
+        const needle = mcQuery.trim().toLowerCase();
+        return sortTaskRows(mergeTaskRows()).filter((row) => {
+            if (!rowMatchesTab(row)) return false;
+            if (!needle) return true;
+            const blob = [row.orderNumber, row.car, row.customer, row.vin].join(' ').toLowerCase();
+            return blob.includes(needle);
+        });
+    }
+    function listPills(row) {
+        const bits = [];
         if (row.errors.length) {
-            const fixed = row.errors.every((e) => ((e.order && e.order.status) || 'new') === 'completed');
-            pills.push(fixed
-                ? '<span class="pill p-ok"><span class="dot"></span>Fixed</span>'
-                : '<span class="pill p-bad"><span class="dot"></span>Fix in BO</span>');
+            const fixed = !errorOpen(row);
+            bits.push(fixed
+                ? '<span class="mt-pill is-ok">✓ Fixed</span>'
+                : '<span class="mt-pill is-fix">Fix in BO</span>');
         }
         const task = row.messages[0];
         if (task) {
             const st = task.status || 'new';
-            if (st === 'sent') pills.push('<span class="pill p-ok"><span class="dot"></span>Message sent</span>');
-            else if (st === 'opened') pills.push('<span class="pill p-warn"><span class="dot"></span>WhatsApp opened · confirm</span>');
-            else pills.push('<span class="pill p-bad"><span class="dot"></span>Message to send</span>');
-        } else if (row.legacy.length) {
-            pills.push('<span class="pill p-warn"><span class="dot"></span>Old message</span>');
+            if (st === 'sent') bits.push('<span class="mt-pill is-ok">✓ Sent</span>');
+            else if (st === 'opened') bits.push('<span class="mt-pill is-open">Opened · confirm</span>');
+            else bits.push('<span class="mt-pill is-send">Message to send</span>');
         }
-        return pills.join('');
+        return bits.length ? `<div class="mt-pills">${bits.join('')}</div>` : '';
     }
-    function paintMessageCenter() {
-        const summary = $('mc-summary');
+    function progressHtml(row) {
+        const steps = [];
+        if (row.errors.length) {
+            steps.push({ done: !errorOpen(row), nowLabel: 'Fix', doneLabel: '✓ Fixed' });
+        }
+        if (row.messages.length) {
+            const st = row.messages[0].status || 'new';
+            steps.push({ done: st === 'opened' || st === 'sent', nowLabel: 'Send', doneLabel: '✓ Opened' });
+            steps.push({ done: st === 'sent', nowLabel: 'Confirm', doneLabel: '✓ Confirmed' });
+        }
+        let current = false;
+        const html = steps.map((step, i) => {
+            let cls = '';
+            if (step.done) cls = 'is-done';
+            else if (!current) { cls = 'is-now'; current = true; }
+            const arrow = i ? '<span class="mt-step-arrow" aria-hidden="true">›</span>' : '';
+            return `${arrow}<span class="mt-step ${cls}">${step.done ? step.doneLabel : step.nowLabel}</span>`;
+        }).join('');
+        return `<div class="mt-steps" aria-label="Progress">${html}</div>`;
+    }
+    function bindMcChrome() {
+        const tabs = $('mc-tabs');
+        if (tabs && !tabs.dataset.bound) {
+            tabs.dataset.bound = '1';
+            tabs.addEventListener('click', (event) => {
+                const btn = event.target.closest('[data-mc-tab]');
+                if (!btn) return;
+                mcTab = btn.dataset.mcTab;
+                paintMessageCenter();
+            });
+        }
         const list = $('mc-orders');
-        if (!summary || !list) return;
-        const rows = mergeTaskRows();
+        if (list && !list.dataset.bound) {
+            list.dataset.bound = '1';
+            list.addEventListener('click', (event) => {
+                const btn = event.target.closest('[data-mc]');
+                if (!btn) return;
+                mcKey = btn.dataset.mc;
+                paintMessageCenter({ keepScroll: true });
+            });
+        }
+    }
+    function paintMcKpis(toFix, toSend, done) {
+        const summary = $('mc-summary');
+        if (!summary) return;
+        const val = (n) => (mcLoading ? '—' : String(n));
+        summary.innerHTML = `
+            <article class="mt-kpi is-fix"><em>To fix</em><b>${val(toFix)}</b></article>
+            <article class="mt-kpi is-send"><em>To send</em><b>${val(toSend)}</b></article>
+            <article class="mt-kpi is-done"><em>Done</em><b>${val(done)}</b></article>`;
+    }
+    function paintMcTabs(counts) {
+        const box = $('mc-tabs');
+        if (!box) return;
+        const tabs = [
+            ['all', 'All', counts.all],
+            ['send', 'To send', counts.send],
+            ['fix', 'To fix', counts.fix],
+            ['done', 'Done', counts.done]
+        ];
+        box.innerHTML = tabs.map(([id, label, n]) => {
+            const on = mcTab === id;
+            const count = mcLoading ? '' : ` <b>${n}</b>`;
+            return `<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" class="${on ? 'is-on' : ''}" data-mc-tab="${id}">${label}${count}</button>`;
+        }).join('');
+    }
+    function selectNextOpen(doneKey) {
+        const open = visibleTaskRows().filter((row) => !row.done);
+        const next = open.find((row) => row.key !== doneKey) || open[0];
+        mcKey = next ? next.key : doneKey;
+    }
+    function paintMessageCenter(opts) {
+        const list = $('mc-orders');
+        if (!list) return;
+        bindMcChrome();
+        const keep = opts && opts.keepScroll ? list.scrollTop : 0;
+        const rows = sortTaskRows(mergeTaskRows());
         paintOrderErrorBadge();
-        const needle = mcQuery.trim().toLowerCase();
-        const visible = rows.filter((row) => {
-            const blob = [row.orderNumber, row.car, row.customer, row.vin].join(' ').toLowerCase();
-            return !needle || blob.includes(needle);
-        });
-        const toFix = rows.filter((row) => row.errors.some((e) => ((e.order && e.order.status) || 'new') !== 'completed')).length;
-        const toSend = rows.filter((row) => row.messages.some((t) => (t.status || 'new') !== 'sent')).length;
+        const toFix = rows.filter(errorOpen).length;
+        const toSend = rows.filter(msgOpen).length;
         const done = rows.filter((row) => row.done).length;
-        paintKpis(summary, [
-            ['Orders to fix', toFix, 'd-warn', 'Fix in BO'],
-            ['Messages to send', toSend, 'd-bad', 'WhatsApp'],
-            ['Done', done, 'd-ok', 'Fixed and sent']
-        ]);
-        if (!rows.length) {
-            list.innerHTML = '<p class="empty">No tasks for your orders yet.</p>';
-            $('mc-work').innerHTML = '<p class="empty">When admin pushes an error or a customer message for your name, it appears here.</p>';
+        paintMcKpis(toFix, toSend, done);
+        paintMcTabs({ all: rows.length, send: toSend, fix: toFix, done });
+        if (mcLoading) {
+            list.innerHTML = '<div class="mt-skel" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+            $('mc-work').innerHTML = '<div class="mt-skel-detail" aria-hidden="true"></div>';
             return;
         }
+        const visible = visibleTaskRows();
         if (!visible.some((row) => row.key === mcKey)) mcKey = (visible[0] && visible[0].key) || '';
+        if (!visible.length) {
+            list.innerHTML = `<p class="empty">${esc(emptyTabCopy())}</p>`;
+            $('mc-work').innerHTML = `<p class="empty">${rows.length ? 'Select an order from the list.' : 'When admin pushes an error or a customer message for your name, it appears here.'}</p>`;
+            return;
+        }
         list.innerHTML = visible.map((row) => {
-            const label = (row.errors[0] && (row.errors[0].item.errorLabel || row.errors[0].item.name))
-                || (row.messages[0] && row.messages[0].title)
-                || 'Task';
-            return `<button type="button" class="mitem" aria-current="${row.key === mcKey ? 'true' : 'false'}" data-mc="${esc(row.key)}">
-                <b dir="auto">${esc(row.car || 'Vehicle')} · ${esc(row.orderNumber || '—')}</b>
+            const label = taskTitle(row);
+            return `<button type="button" class="mt-card${row.done ? ' is-done' : ''}" aria-current="${row.key === mcKey ? 'true' : 'false'}" data-mc="${esc(row.key)}">
+                <span class="mt-card-top"><b dir="auto">${esc(row.car || 'Vehicle')}</b><span class="mono">${esc(row.orderNumber || '—')}</span></span>
                 <small dir="auto">${esc(row.customer || '—')} · ${esc(label)}</small>
-                ${taskPills(row)}
+                ${listPills(row)}
             </button>`;
-        }).join('') || '<p class="empty">No orders match this search.</p>';
-        list.querySelectorAll('[data-mc]').forEach((button) => button.addEventListener('click', () => {
-            mcKey = button.dataset.mc;
-            paintMessageCenter();
-        }));
-        paintMessageWork(rows.find((row) => row.key === mcKey));
+        }).join('');
+        if (opts && opts.keepScroll) list.scrollTop = keep;
+        paintMessageWork(rows.find((row) => row.key === mcKey) || visible[0]);
     }
     function fmtTaskDate(d) {
         const Core = window.AnnouncementCore;
@@ -2688,6 +2843,15 @@
         const dd = String(dt.getDate()).padStart(2, '0');
         const mm = String(dt.getMonth() + 1).padStart(2, '0');
         return `${dd}.${mm}.${dt.getFullYear()}`;
+    }
+    function fmtAnyDate(raw) {
+        if (raw == null || raw === '') return '—';
+        const Core = window.AnnouncementCore;
+        if (Core && Core.parseDate) {
+            const d = Core.parseDate(raw);
+            if (d) return Core.formatDate(d, 'dd.mm.yyyy');
+        }
+        return String(raw);
     }
     function fmtTaskStamp(iso) {
         if (!iso) return '';
@@ -2699,17 +2863,29 @@
         const work = $('mc-work');
         if (!work) return;
         if (!row) {
-            work.innerHTML = '<p class="mc-empty">Select an order to fix it and send the customer message.</p>';
+            work.innerHTML = '<p class="empty">Select an order to read and send its message.</p>';
             return;
         }
         const err = row.errors[0];
         const task = row.messages[0];
         const legacy = row.legacy[0];
-        let html = `<div class="mdetail-head">
-                <h2 dir="auto">${esc(row.car || 'Vehicle')} · ${esc(row.orderNumber || '—')}</h2>
-                ${taskPills(row)}
+        const phoneMasked = row.phoneMasked || (task && task.phoneMasked) || '';
+        const phoneCol = row.phoneColumn || (task && task.phoneColumn) || '';
+        const hasPhone = !!(row.hasPhone || (task && task.hasPhone));
+        const bankPay = [row.bank, row.payment].filter(Boolean).join(' · ') || '—';
+        let html = `<div class="mt-work-head">
+                <div>
+                    <h2 dir="auto">${esc(row.car || 'Vehicle')} · <span class="mono">${esc(row.orderNumber || '—')}</span></h2>
+                    <p dir="auto">${esc(taskTitle(row))}</p>
+                </div>
+                ${progressHtml(row)}
             </div>
-            <p class="muted-line" dir="auto">${esc(row.customer || '—')}${row.vin ? ' · VIN ' + esc(row.vin) : ''}</p>`;
+            <div class="mt-facts">
+                <div class="mt-fact"><em>Customer</em><b dir="auto">${esc(row.customer || '—')}</b></div>
+                <div class="mt-fact${hasPhone ? '' : ' is-miss'}"><em>Phone</em><b dir="ltr">${hasPhone ? esc(phoneMasked || '••••') : esc('no number in column ' + (phoneCol || 'X'))}</b></div>
+                <div class="mt-fact"><em>Order date</em><b>${esc(fmtAnyDate(row.orderDate))}</b></div>
+                <div class="mt-fact"><em>Bank / payment</em><b dir="auto">${esc(bankPay)}</b></div>
+            </div>`;
         if (err) {
             const order = err.order || {};
             const item = err.item || {};
@@ -2717,16 +2893,19 @@
             const right = order.correctValue || item.correctValue || '';
             const col = item.column || order.column || 'BO file';
             const done = (order.status || 'new') === 'completed';
-            html += `<div class="card pane" style="margin:12px 0;padding:12px">
-                <h3>1 · Fix the order</h3>
-                <div class="fixline"><span class="muted-text">${esc(col)}</span><span class="from">${esc(wrong)}</span>${right ? `${icon('chevron')}<span class="to">${esc(right)}</span>` : ''}</div>
-                ${item.conditionText ? `<p class="muted-line" dir="auto">${esc(item.conditionText)}</p>` : ''}
-                ${done ? '<p class="muted-line">Marked as fixed.</p>' : `<button type="button" class="btn" id="mt-fixed">I fixed it in the BO</button>`}
-                <p class="muted-line">It leaves this list on its own once the next BO file no longer shows the error.</p>
+            html += `<div class="mt-fix">
+                <div>
+                    <em>Fix in the BO</em>
+                    <div class="fixline" style="background:transparent;border:0;padding:0">${esc(col)}: <span class="from">${esc(wrong)}</span>${right ? ` → <span class="to">${esc(right)}</span>` : ''}</div>
+                    ${item.conditionText ? `<p class="mt-hint" dir="auto">${esc(item.conditionText)}</p>` : ''}
+                </div>
+                ${done ? '<span class="mt-pill is-ok">✓ Fixed</span>' : '<button type="button" class="btn" id="mt-fixed" aria-label="Mark this order as fixed in the BO">I fixed it</button>'}
             </div>`;
         }
         if (task) {
-            const sent = (task.status || 'new') === 'sent';
+            const st = task.status || 'new';
+            const sent = st === 'sent';
+            const opened = st === 'opened' || sent;
             const Core = window.AnnouncementCore;
             let dateNote = '';
             if (!sent && task.datesFromSending) {
@@ -2734,35 +2913,43 @@
                 const days = Number.isFinite(n) ? n : 0;
                 const today = Core && Core.addDays ? Core.addDays(new Date(), days) : new Date();
                 const tomorrow = Core && Core.addDays ? Core.addDays(new Date(), days + 1) : new Date(Date.now() + 86400000);
-                dateNote = `<p class="muted-line" style="background:rgba(217,119,6,.12);border-radius:10px;padding:8px 10px">The deadline is ${days} day${days === 1 ? '' : 's'} from the day you send. Today that is ${esc(fmtTaskDate(today))}; if you send tomorrow it becomes ${esc(fmtTaskDate(tomorrow))}.</p>`;
+                dateNote = `<p class="mt-date-note">Deadline = ${days} day${days === 1 ? '' : 's'} from the day you send. Send today → ${esc(fmtTaskDate(today))}, tomorrow → ${esc(fmtTaskDate(tomorrow))}.</p>`;
             }
-            const sentLine = sent && task.sentAt
-                ? `<p class="muted-line">Sent ${esc(fmtTaskStamp(task.sentAt))} · locked</p>`
-                : '';
-            const noPhone = !task.hasPhone
-                ? '<p class="muted-line">No number in column X — pick the chat yourself.</p>'
-                : '';
-            html += `<div class="card pane" style="margin:12px 0;padding:12px">
-                <h3>2 · Send the customer this message</h3>
-                <div class="wa" style="background:#0b141a;border-radius:14px;padding:12px">
-                    <div class="bubble" id="mt-bubble" dir="rtl" style="white-space:pre-wrap;background:#005c4b;color:#fff;border-radius:12px;padding:10px 12px">${esc(task.message || '')}</div>
-                </div>
-                ${dateNote}${sentLine}${noPhone}
-                <div class="row-end">
-                    <button type="button" class="btn" id="mt-copy">Copy</button>
-                    <button type="button" class="btn wa-btn" id="mt-wa">Send on WhatsApp</button>
-                    <button type="button" class="btn primary" id="mt-sent"${sent ? ' disabled' : ''}>Mark as sent</button>
-                </div>
+            const foot = sent && task.sentAt
+                ? `sent ${esc(fmtTaskStamp(task.sentAt))} ✓✓`
+                : 'not sent yet';
+            const dir = hasArabic(task.message) ? 'rtl' : 'ltr';
+            const initial = String(row.customer || 'C').trim().charAt(0).toUpperCase() || 'C';
+            const confirmCls = sent ? 'is-sent' : (opened ? 'is-ready' : '');
+            const confirmLabel = sent ? '✓ Sent · locked' : '2 · Confirm it was sent';
+            const hint = hasPhone
+                ? 'After you press Send in WhatsApp, come back and confirm.'
+                : `No number in column ${phoneCol || 'X'} — pick the chat yourself.`;
+            html += `<div class="mt-msg">
+                <section class="mt-chat" aria-label="WhatsApp preview">
+                    <div class="mt-chat-head">
+                        <span class="mt-av" aria-hidden="true">${esc(initial)}</span>
+                        <div><b dir="auto">${esc(row.customer || 'Customer')}</b><small>${esc(phoneMasked || 'no number')}</small></div>
+                    </div>
+                    <div class="mt-chat-body">
+                        <div class="mt-bubble" id="mt-bubble" dir="${dir}">${esc(task.message || '')}<footer>${foot}</footer></div>
+                    </div>
+                </section>
+                <aside class="mt-actions">
+                    <em>Send to customer</em>
+                    ${dateNote}
+                    <button type="button" class="mt-btn wa" id="mt-wa" aria-label="Send this message on WhatsApp">1 · Send on WhatsApp</button>
+                    <button type="button" class="mt-btn confirm ${confirmCls}" id="mt-sent" ${opened && !sent ? '' : 'disabled'} aria-label="${sent ? 'Message already confirmed' : 'Confirm the WhatsApp message was sent'}">${confirmLabel}</button>
+                    <button type="button" class="mt-btn ghost" id="mt-copy" aria-label="Copy message text">Copy text</button>
+                    <p class="mt-hint">${esc(hint)}</p>
+                </aside>
             </div>`;
         } else if (legacy) {
             const order = legacy.order || {};
             const item = legacy.item || {};
             const text = order.message || item.message || '';
-            html += `<div class="card pane" style="margin:12px 0;padding:12px">
-                <h3>Old message (read only)</h3>
-                <div class="wa"><div class="bubble" dir="auto" style="white-space:pre-wrap">${esc(text)}</div></div>
-                <p class="muted-line">This was sent from the previous message system. Admin can archive it.</p>
-            </div>`;
+            html += `<div class="mt-chat"><div class="mt-chat-body"><div class="mt-bubble" dir="${hasArabic(text) ? 'rtl' : 'ltr'}">${esc(text)}<footer>old message</footer></div></div></div>
+                <p class="mt-hint">This was sent from the previous message system. Admin can archive it.</p>`;
         }
         work.innerHTML = html;
         if ($('mt-fixed') && err) {
@@ -2772,16 +2959,20 @@
             $('mt-copy').addEventListener('click', () => {
                 const text = task.message || '';
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(text).then(() => toast('Message copied', 'Paste it in WhatsApp.', 'd-ok')).catch(() => toast('Copy blocked', 'Select the text and press Ctrl+C.', 'd-warn'));
+                    navigator.clipboard.writeText(text).then(() => toast('Copied', 'Paste it in WhatsApp.', 'd-ok')).catch(() => toast('Copy blocked', 'Select the text and press Ctrl+C.', 'd-warn'));
                 }
             });
         }
         if ($('mt-wa') && task) {
             $('mt-wa').addEventListener('click', () => openAnnWhatsApp(task));
         }
-        if ($('mt-sent') && task && (task.status || 'new') !== 'sent') {
+        if ($('mt-sent') && task && (task.status || 'new') === 'opened') {
             $('mt-sent').addEventListener('click', () => markAnnSent(task));
         }
+    }
+    function patchAnnTask(task, patch) {
+        const i = (annTasks || []).findIndex((t) => t.annId === task.annId && t.key === task.key);
+        if (i >= 0) Object.assign(annTasks[i], patch);
     }
     async function openAnnWhatsApp(task) {
         const session = readSession();
@@ -2797,12 +2988,19 @@
             return;
         }
         window.open(json.waUrl || 'https://wa.me/', '_blank', 'noopener');
-        toast(task.hasPhone ? 'WhatsApp opened' : 'Pick the chat yourself', task.hasPhone ? 'Press Send there, then mark as sent.' : 'No number in column X.', task.hasPhone ? 'd-ok' : 'd-warn');
-        await paintMyAlerts();
+        if ((task.status || 'new') !== 'sent') {
+            patchAnnTask(task, { status: 'opened', openedAt: new Date().toISOString(), message: json.text || task.message });
+        }
+        toast(task.hasPhone ? 'WhatsApp opened' : 'Pick the chat yourself', task.hasPhone ? 'Press Send there, then come back and confirm.' : `No number in column ${task.phoneColumn || 'X'}.`, task.hasPhone ? 'd-ok' : 'd-warn');
+        paintMessageCenter({ keepScroll: true });
     }
     async function markAnnSent(task) {
         const session = readSession();
         if (!session || !task) return;
+        if ((task.status || 'new') !== 'opened') {
+            toast('Open WhatsApp first', 'Press Send on WhatsApp, then confirm.', 'd-warn');
+            return;
+        }
         const res = await fetch('/api/announcements/my-tasks/sent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -2813,8 +3011,15 @@
             toast('Not saved', json.error || 'Could not mark as sent.', 'd-bad');
             return;
         }
-        toast('Marked as sent', 'The text is locked. Admin tracking will show Sent.', 'd-ok');
-        await paintMyAlerts();
+        const sentAt = (json.entry && (json.entry.sentAt || json.entry.at)) || new Date().toISOString();
+        patchAnnTask(task, {
+            status: 'sent',
+            sentAt,
+            message: (json.entry && (json.entry.text || json.entry.message)) || task.message
+        });
+        toast('Sent · locked', 'Admin tracking will show Sent.', 'd-ok');
+        selectNextOpen(mcKey);
+        paintMessageCenter({ keepScroll: true });
     }
     // ---- Laptop (desktop) pop-up notifications ----
     // Uses only the browser's own Notification API: nothing is sent to email, chat apps or any outside service.
@@ -3016,6 +3221,10 @@
     async function paintMyAlerts() {
         const session = readSession();
         if (!session) return;
+        if (!boAlerts.length && !annTasks.length) {
+            mcLoading = true;
+            paintMessageCenter();
+        }
         const token = encodeURIComponent(session.token);
         const [corrRes, taskRes] = await Promise.all([
             fetch('/api/reserved-orders/my-bo-corrections?token=' + token),
@@ -3031,7 +3240,8 @@
         } else {
             annTasks = [];
         }
-        paintMessageCenter();
+        mcLoading = false;
+        paintMessageCenter({ keepScroll: true });
         paintOrderErrors();
         paintEmpNotifications();
     }
@@ -3072,8 +3282,19 @@
     async function markAlert(ruleId, status, boNumber) {
         const session = readSession();
         if (!session) return;
-        await fetch('/api/reserved-orders/my-bo-corrections/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session.token, ruleId, status, boNumber }) });
-        paintMyAlerts();
+        const res = await fetch('/api/reserved-orders/my-bo-corrections/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: session.token, ruleId, status, boNumber }) });
+        if (!res.ok) {
+            toast('Not saved', 'Could not mark this order as fixed.', 'd-bad');
+            return;
+        }
+        (boAlerts || []).forEach((item) => {
+            if (item.ruleId !== ruleId) return;
+            (item.orders || []).forEach((order) => {
+                if (String(order.boNumber) === String(boNumber)) order.status = status;
+            });
+        });
+        toast('Marked as fixed', 'It leaves this list once the next BO file no longer shows the error.', 'd-ok');
+        paintMessageCenter({ keepScroll: true });
     }
     function openApp() {
         const session = readSession();

@@ -70,6 +70,36 @@ function request(app, method, url, body, headers) {
 }
 
 async function main() {
+  // fieldsOf must not treat Bank Name as the customer
+  const boHeaders = [
+    'Product', 'Model Year', 'Order Date', 'Salesman Name', 'Back Order Number',
+    'VIN', 'Bank Name', 'Sold To Party Name', 'Ship To Party Name',
+    'Ship To Party Mobile1', 'Payment Type'
+  ];
+  const mapped = Core.fieldsOf(boHeaders);
+  assert.strictEqual(mapped.customer, 'Sold To Party Name', 'customer must not resolve to Bank Name');
+  assert.strictEqual(mapped.bank, 'Bank Name');
+  assert.strictEqual(mapped.salesman, 'Salesman Name');
+  assert.strictEqual(mapped.order, 'Back Order Number');
+  assert.strictEqual(mapped.product, 'Product');
+  assert.strictEqual(mapped.phone, 'Ship To Party Mobile1');
+  assert.strictEqual(mapped.orderDate, 'Order Date');
+  assert.strictEqual(mapped.payment, 'Payment Type');
+  assert.strictEqual(mapped.vin, 'VIN');
+
+  const colDate = Core.render('{col:Order Date}', {
+    row: { 'Order Date': '2026-08-12' },
+    dateFormat: 'dd.mm.yyyy',
+    dateHeaders: ['Order Date']
+  });
+  assert.strictEqual(colDate, '12.08.2026', `ISO col date, got ${colDate}`);
+  const serialDate = Core.render('{col:Order Date}', {
+    row: { 'Order Date': 45300 },
+    dateFormat: 'dd.mm.yyyy',
+    dateHeaders: ['Order Date']
+  });
+  assert.ok(/^\d{2}\.\d{2}\.\d{4}$/.test(serialDate), `Excel serial col date, got ${serialDate}`);
+
   // detectDates
   const found = Core.detectDates('قبل 25/11/2026 أو 2026-12-01 وليس 7022105');
   assert.strictEqual(found.length, 2, 'detectDates should find 2 dates');

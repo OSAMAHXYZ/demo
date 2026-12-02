@@ -47,6 +47,8 @@
 .ann-shell .ann-emp .ann-table{margin:0;table-layout:fixed}
 .ann-shell .ann-emp .ann-table th,.ann-shell .ann-emp .ann-table td{padding:4px 8px !important;background:transparent !important;color:var(--ann-ink) !important;font-size:11.5px !important;border-bottom:1px solid var(--ann-line) !important;overflow-wrap:anywhere}
 .ann-shell .ann-emp .ann-table th{color:var(--ann-muted) !important;text-transform:uppercase;letter-spacing:.04em}
+.ann-shell .ann-emp tr.is-fresh td{background:rgba(61,220,151,.12) !important;animation:ann-fresh 1.4s ease}
+@keyframes ann-fresh{from{background:rgba(61,220,151,.28)}to{background:rgba(61,220,151,.08)}}
 
 /* Customer messages v2 */
 .ann-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}

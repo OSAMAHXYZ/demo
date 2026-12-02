@@ -8,7 +8,7 @@
     <script>(function(){try{var t=localStorage.getItem('ro-theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}}catch(e){}})();</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="reserved-orders-v2.css?v=20261123fit1">
+    <link rel="stylesheet" href="reserved-orders-v2.css?v=20261202mt3">
     <link rel="stylesheet" href="reserved-orders-cards.css?v=20261129msg1">
 </head>
 <body>
@@ -92,15 +92,23 @@
                 <div id="alerts-banner" class="alertline" role="status" hidden></div>
 
                 <section class="mc-center view" id="mc-center">
-                    <div class="head"><div><h1>My tasks</h1><p>Orders to fix in the Back Order file, and customer WhatsApp messages to send. Each list is only your orders.</p></div></div>
+                    <div class="mt-head">
+                        <div>
+                            <h1>My tasks</h1>
+                            <p>Orders to fix in the Back Order file, and customer WhatsApp messages to send. Each list is only your orders.</p>
+                        </div>
+                        <section class="mt-kpis" id="mc-summary" aria-label="Task summary"></section>
+                    </div>
                     <section id="emp-notifications" class="emp-notifications" hidden></section>
-                    <section class="kpis kpis-3" id="mc-summary" aria-label="Message summary"></section>
-                    <div class="mc-workspace msg">
-                        <section class="mc-list card mlist">
-                            <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="mc-search" type="search" placeholder="Search order, VIN, car, or error" aria-label="Search my order messages"></label>
+                    <div class="mc-workspace">
+                        <section class="mc-list card" id="mc-list">
+                            <div class="mt-list-top">
+                                <label class="search mt-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="mc-search" type="search" placeholder="Search order, VIN, customer, or car" aria-label="Search my tasks"></label>
+                                <div class="mt-tabs" id="mc-tabs" role="tablist" aria-label="Filter tasks"></div>
+                            </div>
                             <div class="mc-scroll" id="mc-orders"></div>
                         </section>
-                        <section class="mc-work card mdetail" id="mc-work">
+                        <section class="mc-work card" id="mc-work">
                             <p class="empty">Select an order to read and send its message.</p>
                         </section>
                     </div>
@@ -272,11 +280,11 @@
             </section>
         </div>
     </div>
-    <script src="report-sheet/bo-error-conditions.js?v=20261202flow1"></script>
-    <script src="announcements-core.js?v=20261202flow1"></script>
-    <script src="reserved-orders-page.js?v=20261202flow1"></script>
-    <link rel="stylesheet" href="announcements-employee.css?v=20261202flow1">
-    <script src="announcements-employee.js?v=20261202flow1"></script>
+    <script src="report-sheet/bo-error-conditions.js?v=20261202mt3"></script>
+    <script src="announcements-core.js?v=20261202mt3"></script>
+    <script src="reserved-orders-page.js?v=20261202mt3"></script>
+    <link rel="stylesheet" href="announcements-employee.css?v=20261202mt3">
+    <script src="announcements-employee.js?v=20261202mt3"></script>
     <script>
       /* Force a one-time hard refresh for all employees so the new marketing scroll CSS loads. No data writes. */
       (function () {

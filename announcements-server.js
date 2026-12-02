@@ -177,8 +177,12 @@ module.exports = function createAnnouncementsRouter(options) {
       orderNumber: task.orderNumber || '',
       car: task.car || '',
       customer: task.customer || '',
+      bank: task.bank || '',
+      payment: task.payment || '',
+      orderDate: task.orderDate || '',
       vin: task.vin || '',
       phoneMasked: task.phoneMasked || '',
+      phoneColumn: task.phoneColumn || '',
       hasPhone: !!task.hasPhone,
       message: task.message || '',
       status: task.status || 'new',
@@ -408,6 +412,7 @@ module.exports = function createAnnouncementsRouter(options) {
   router.get('/tracking', async (req, res) => {
     try {
       if (!checkAdmin(req, res)) return;
+      res.setHeader('Cache-Control', 'no-store');
       const store = load();
       const bo = await loadBoTable();
       const templateUse = {};
@@ -535,7 +540,8 @@ module.exports = function createAnnouncementsRouter(options) {
           employeeName: user.name,
           sentAt: now,
           dates: owned.ann.dates || {},
-          dateFormat: owned.ann.dateFormat || 'dd/mm/yyyy'
+          dateFormat: owned.ann.dateFormat || 'dd.mm.yyyy',
+          dateHeaders: Core.dateHeaders(bo.table)
         });
       const phone = Core.rowValue(owned.row, owned.fields.phone);
       store.log[logKey] = Object.assign({}, prev, {
@@ -583,7 +589,8 @@ module.exports = function createAnnouncementsRouter(options) {
           employeeName: user.name,
           sentAt: now,
           dates: owned.ann.dates || {},
-          dateFormat: owned.ann.dateFormat || 'dd/mm/yyyy'
+          dateFormat: owned.ann.dateFormat || 'dd.mm.yyyy',
+          dateHeaders: Core.dateHeaders(bo.table)
         });
       store.log[logKey] = {
         status: 'sent',

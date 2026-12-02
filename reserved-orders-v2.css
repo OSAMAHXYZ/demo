@@ -38,7 +38,7 @@ body{
     radial-gradient(820px 500px at -8% 108%, var(--glow-bl), transparent 55%),
     var(--bg);
 }
-.hidden{display:none!important}
+.hidden,[hidden]{display:none!important}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--surface)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -303,6 +303,7 @@ textarea:focus{outline:0;border-color:var(--you);box-shadow:0 0 0 4px var(--you-
 .soon-row .exp{flex:none;min-width:118px;text-align:right}
 .soon-row .exp b{white-space:nowrap}
 .alertline{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--warn-soft);color:var(--warn);flex-wrap:wrap}
+.alertline[hidden],.alertline:empty,#alerts-banner[hidden],#alerts-banner:empty{display:none!important}
 .alertline p{margin:0;flex:1 1 240px;color:var(--ink)}
 
 /* modal */

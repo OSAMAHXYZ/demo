@@ -548,6 +548,14 @@ function broadcastReservedOrdersUpdate(updatedAt) {
     }
   }
 }
+function broadcastAnnouncementUpdate() {
+  const payload = JSON.stringify({ type: 'announcement_updated', at: Date.now() });
+  for (const client of wsClients) {
+    if (client.readyState === 1) {
+      try { client.send(payload); } catch { /* ignore */ }
+    }
+  }
+}
 function saveReservedFilesToReportSheet({ esalesBuffer, esalesName, boBuffer, boName, reservedBuffer, reservedName }) {
   ensureReportSheetDirs();
   const meta = loadReportSheetMeta();
@@ -9247,7 +9255,10 @@ if (reservedOrdersHub) {
       ? reservedOrdersHub.staffEditNames(user)
       : [user && user.name, user && user.matchedSalesman].concat((user && user.editFor) || [])
   );
-  announcementHooks.broadcast = () => broadcastReservedOrdersUpdate(Date.now());
+  announcementHooks.broadcast = () => {
+    broadcastReservedOrdersUpdate(Date.now());
+    broadcastAnnouncementUpdate();
+  };
 }
 
 require('./lease-calculator-api').attachLeaseCalculatorApi(app, {

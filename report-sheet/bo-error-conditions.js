@@ -44,12 +44,18 @@
     return s;
   }
 
+  const HEADER_INCLUDE_SKIP = /bank|ship|model|product|salesman|employee|file|user|بنك/;
+
   function findHeader(headers, aliases) {
     const list = headers || [];
     const wanted = (aliases || []).map(fold).filter(Boolean);
     const exact = list.find((header) => wanted.includes(fold(header)));
     if (exact) return exact;
-    return list.find((header) => wanted.some((name) => name && fold(header).includes(name))) || "";
+    return list.find((header) => {
+      const fh = fold(header);
+      if (!fh || HEADER_INCLUDE_SKIP.test(fh)) return false;
+      return wanted.some((name) => name && name.length >= 5 && fh.includes(name));
+    }) || "";
   }
 
   function splitValues(raw) {
@@ -149,7 +155,7 @@
   }
 
   function customerHeader(headers) {
-    return findHeader(headers, ["Customer Name", "Customer", "Ship to Party Name", "Sold to Party Name", "Arabic Name Ship To Party", "Name"]) || "";
+    return findHeader(headers, ["Customer Name", "Sold To Party Name", "Sold to Party Name", "اسم العميل"]) || "";
   }
 
   function carMatches(product, rule) {
