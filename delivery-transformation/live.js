@@ -63,7 +63,7 @@
    */
   function renderTable(tableEl, rows, { mode, onOpen }) {
     const showOps = mode !== 'coordinator';
-    const showPii = false;
+    const showPii = mode === 'admin';
     const cols = [
       { label: '#', html: (_r, i) => i + 1 },
       {
@@ -129,7 +129,7 @@
     const showOps = mode !== 'coordinator';
     const row = (label, html) => `<div class="row"><label>${esc(label)}</label><div>${html}</div></div>`;
 
-    const rawFields = [...RAW_COLS];
+    const rawFields = [...RAW_COLS, ...(isAdmin || mode === 'coordinator' ? PII_COLS : [])];
     const rawHtml = rawFields.map(([k, label]) => row(label, isAdmin
       ? `<input class="cell-edit" data-field="${esc(k)}" value="${esc(v.raw[k] || '')}" />`
       : esc(na(v.raw[k])))).join('');
@@ -161,13 +161,13 @@
       <h3 style="margin:10px 0 6px;font-size:.85rem">Vehicle details</h3>
       <div class="drawer-grid">${row('VIN', esc(v.vin))}${rawHtml}</div>
       ${opsHtml}
+      ${isAdmin ? '<div style="margin-top:16px;display:flex;gap:8px"><button type="button" class="btn" id="drawer-delete" style="color:#b91c1c">Delete VIN</button></div>' : ''}
     `;
     back.classList.add('open');
     drawer.querySelector('#drawer-close').onclick = () => back.classList.remove('open');
 
     drawer.querySelectorAll('.cell-edit').forEach((el) => {
-      let t;
-      const save = async () => {
+      el.addEventListener('change', async () => {
         try {
           await api(`/vehicles/${encodeURIComponent(v.vin)}`, {
             method: 'PATCH',
@@ -178,15 +178,19 @@
         } catch (e) {
           alert(e.message || 'Save failed');
         }
-      };
-      el.addEventListener('change', () => { clearTimeout(t); save(); });
-      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-        el.addEventListener('input', () => {
-          clearTimeout(t);
-          t = setTimeout(save, 400);
-        });
-      }
+      });
     });
+
+    const del = drawer.querySelector('#drawer-delete');
+    if (del) {
+      del.onclick = async () => {
+        if (!confirm(`Delete ${v.vin}?`)) return;
+        await api(`/vehicles/${encodeURIComponent(v.vin)}`, { method: 'DELETE' });
+        back.classList.remove('open');
+        toast('Deleted');
+        if (onSaved) onSaved();
+      };
+    }
   }
 
   function wireHeader(user) {

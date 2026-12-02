@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="employee.css?v=20261101e" />
+  <link rel="stylesheet" href="employee.css?v=20261010c" />
 </head>
 <body>
   <div class="login-screen" id="login-screen">
@@ -66,10 +66,6 @@
             <strong id="raw-status-time">—</strong>
           </div>
           <input type="search" class="top-search" id="global-search" placeholder="Search VIN / order / product…" />
-          <label class="pii-toggle" id="pii-toggle" hidden>
-            <input type="checkbox" id="pii-show" />
-            <span>Customer · Invoice owner · Phone</span>
-          </label>
           <button type="button" class="btn" id="extract-live" hidden>Extract Live Sheet</button>
           <button type="button" class="btn" id="refresh-btn">Refresh</button>
         </div>
@@ -78,11 +74,11 @@
       <div class="month-close-banner hidden" id="month-close-banner" role="alert">
         <div class="month-close-copy">
           <strong id="month-close-title">Month archive ready</strong>
-          <p id="month-close-text">PSFU, Claimed, and تم التسليم stay in last month. Other statuses move to this month.</p>
+          <p id="month-close-text">Download the Excel archive, then clear PSFU / Claimed / تم التسليم from the Live Sheet.</p>
         </div>
         <div class="month-close-actions">
           <button type="button" class="btn-primary" id="month-close-download">Download Excel</button>
-          <button type="button" class="btn" id="month-close-apply" hidden>Clear Live Sheet</button>
+          <button type="button" class="btn" id="month-close-apply" disabled>Clear Live Sheet</button>
         </div>
       </div>
 
@@ -105,7 +101,7 @@
           </div>
           <div class="card">
             <h2>Delivery pipeline</h2>
-            <p class="hint">Assigned → PSFU → Ready → Delivered. Delivered is PSFU + Claimed + تم التسليم.</p>
+            <p class="hint">Your VINs · Assigned → PSFU → Ready → Delivered / Claimed</p>
             <div class="pipeline" id="dash-pipeline"></div>
           </div>
           <div class="dash-grid">
@@ -135,7 +131,7 @@
               <div class="live-sheet-filters">
                 <label class="month-filter-label">
                   Month
-                  <input type="month" id="live-month" title="PSFU, Claimed, and تم التسليم stay in their month. Other statuses are in this month." />
+                  <input type="month" id="live-month" />
                 </label>
                 <input type="search" id="live-q" placeholder="Search VIN / order / product…" />
                 <div class="multi-filter" id="live-employee-filter">
@@ -175,7 +171,7 @@
           <div class="kpi-row" id="my-kpis"></div>
           <div class="card">
             <h2>My delivery schedule</h2>
-            <p class="hint">The same month as the Live Sheet. Each person sees the VINs assigned to them. Edits save automatically.</p>
+            <p class="hint">All your assigned VINs on one page · edits save automatically and stay after refresh or logout · tick VINs to keep them in view, assign, unassign or remove</p>
             <div id="my-save-toast" class="save-toast" hidden>Saved ✓</div>
             <div class="toolbar" id="my-toolbar">
               <input type="search" id="my-q" placeholder="Search VIN / order / product…" />
@@ -215,10 +211,8 @@
             </div>
             <div class="toolbar asg-actions" id="asg-actions">
               <button type="button" class="btn-primary" id="asg-confirm-all" style="width:auto">Assign all automatically</button>
-              <button type="button" class="btn" id="asg-confirm-cancel">Assign reviewed الغاء</button>
               <button type="button" class="btn" id="asg-dismiss">Dismiss selected</button>
             </div>
-            <div id="asg-review"></div>
             <div class="asg-vin-list" id="asg-table"></div>
           </div>
           <div class="card">
@@ -243,7 +237,7 @@
               Ach% based on
               <select id="tgt-basis">
                 <option value="total">All VINs he got</option>
-                <option value="delivered">Delivered · PSFU + Claimed + تم التسليم</option>
+                <option value="delivered">Delivered / Claimed only</option>
               </select>
             </label>
             <span class="hint" id="tgt-hint"></span>
@@ -269,11 +263,11 @@
           <div class="card">
             <h2>Upload VINs</h2>
             <p class="hint">
-              Upload the <b>Delivery sheet</b> Excel. Every VIN whose <b>Proforma Date</b> is in
-              <b id="upload-month">this month</b> or <b id="upload-prev-month">last month</b> is added.
-              Last month’s proforma is not skipped. A second sale of the same VIN is kept, so the total matches the file.
-              A <b>Printed VINs / coordinator</b> sheet in the same file is read as delivery notes. Admin sees them by company, and the coordinator no longer sees those cars.
-              Older rows are skipped.
+              Upload the <b>Delivery sheet</b> Excel. Every VIN is added, including
+              <b id="upload-month">this month</b>, <b id="upload-prev-month">last month</b>,
+              and older proforma dates.
+              A <b>Coordinator</b> sheet in the same file is read as delivery notes:
+              Admin sees them by company, and the coordinator no longer sees those cars.
               <b>PIC</b> assigns the employee. Existing employee entries (status, dates…) are never overwritten.
               An <b>Extract Live Sheet</b> file can be uploaded here and will be read back.
               الناقل is assigned on the Live Sheet by Hanouf or Rasha only — the coordinator's memo uses that company.
@@ -297,8 +291,7 @@
             <h2>Upload Sales Raw</h2>
             <p class="hint">
               Upload <b>Sales Raw Data</b> to refresh vehicle details (Product, Order, Sales Type, S/A, Owner, Customer,
-              GT / Vehicle Location, Phone) on <b>every VIN</b>, any month. A الغاء VIN that is gone from the file has its imported columns cleared.
-              A الغاء VIN that changed to another customer stays for review on Assignment, then you assign it the same way. Duplicate VIN numbers are kept when the data is different.
+              GT / Vehicle Location, Phone) on <b>every VIN</b> on the Live Sheet, any month. Everyone sees the update time in the top bar.
             </p>
             <div class="raw-status-card">
               <div class="lbl">Last Sales Raw update</div>
@@ -310,24 +303,6 @@
               <input type="file" id="sales-raw-file" accept=".xlsx,.xls,.csv" hidden />
             </div>
             <div id="sales-raw-summary" hidden></div>
-          </div>
-        </section>
-
-        <!-- PASSWORDS (Hanouf) -->
-        <section class="panel" id="panel-passwords">
-          <div class="card">
-            <h2>User passwords</h2>
-            <p class="hint">Choose a user and set the password they use to sign in. This replaces the shared password for that user only.</p>
-            <div class="toolbar">
-              <label class="month-filter-label">User
-                <select id="pw-user"></select>
-              </label>
-              <label class="month-filter-label">New password
-                <input id="pw-value" type="text" autocomplete="off" placeholder="At least 4 characters" />
-              </label>
-              <button type="button" class="btn-primary" id="pw-save" style="width:auto">Save password</button>
-            </div>
-            <p class="hint" id="pw-hint"></p>
           </div>
         </section>
 
@@ -353,6 +328,6 @@
   </div>
 
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="employee.js?v=20261130h"></script>
+  <script src="employee.js?v=20261010c"></script>
 </body>
 </html>

@@ -179,36 +179,6 @@ function assignmentRows(vehicles, pending) {
   return rows;
 }
 
-function printKindLabel(p) {
-  if (!p) return 'Copy';
-  if (p.kind === 'warehouse') return 'Warehouse';
-  if (p.kind === 'display') return p.label === 'داخلي' ? 'Internal' : 'Display';
-  return 'Delivery note';
-}
-
-function buildArchiveWorkbook({ prints, carriers, cities }) {
-  const wb = XLSX.utils.book_new();
-  appendSheet(wb, 'Printed VINs', printedVinRows(prints));
-  appendSheet(wb, 'Printed copies', (prints || []).map((p) => ({
-    Id: p.id || '',
-    Kind: printKindLabel(p),
-    Label: p.label || '',
-    Invoice: p.invoiceNumber || '',
-    Company: p.company || '',
-    City: p.city || '',
-    VIN: (p.vins || []).map((x) => x.vin || x).join(', '),
-    'Printed by': p.printedBy || '',
-    At: p.at || '',
-    Note: p.note || p.notes || '',
-    Source: p.source || '',
-    'Updated by': p.updatedBy || '',
-    'Updated at': p.updatedAt || '',
-  })));
-  appendSheet(wb, 'Companies', (carriers || []).map((name) => ({ Company: name })));
-  appendSheet(wb, 'Cities', (cities || []).map((name) => ({ City: name })));
-  return wb;
-}
-
 function buildLiveSheetWorkbook(vehicles, prints) {
   const wb = XLSX.utils.book_new();
   appendSheet(wb, 'Live Sheet', liveSheetRows(vehicles));
@@ -242,13 +212,11 @@ function buildAdminWorkbook(opts) {
     kpiEngine,
   } = opts;
   const monthVehicles = (vehicles || []).filter((v) => inMonth(v, month));
-  const monthPrints = (prints || []).filter((p) => String((p && p.at) || '').slice(0, 7) === month);
-  const printed = monthVehicles.filter((v) => v.ops && v.ops.coordinatorPrintedAt);
+  const printed = (vehicles || []).filter((v) => v.ops && v.ops.coordinatorPrintedAt);
   const memos = printed.filter((v) => String(v.ops.coordinatorPrintKind || '') !== 'warehouse');
   const warehouse = printed.filter((v) => String(v.ops.coordinatorPrintKind || '') === 'warehouse');
-  const monthAttendance = (attendance || []).filter((e) => String((e && e.at) || '').slice(0, 7) === month);
-  const present = monthAttendance.filter((e) => !(e.leftAt || e.usedAt)).length;
-  const left = monthAttendance.filter((e) => e.leftAt || e.usedAt).length;
+  const present = (attendance || []).filter((e) => !(e.leftAt || e.usedAt)).length;
+  const left = (attendance || []).filter((e) => e.leftAt || e.usedAt).length;
 
   const wb = XLSX.utils.book_new();
 
@@ -257,15 +225,15 @@ function buildAdminWorkbook(opts) {
     'This month': month === currentMonth ? 'Yes' : 'No',
     'Present now': present,
     'Drivers left': left,
-    'Delivery notes': monthPrints.length || printed.length,
+    'Delivery notes': printed.length,
     Memos: memos.length,
     Warehouse: warehouse.length,
-    'Live Sheet VINs': monthVehicles.length,
+    'Live Sheet VINs': (vehicles || []).length,
     'VINs this month': monthVehicles.length,
     'Exported at': new Date().toISOString(),
   }]);
 
-  appendSheet(wb, 'Attendance', monthAttendance.map((e) => ({
+  appendSheet(wb, 'Attendance', (attendance || []).map((e) => ({
     Driver: e.name || '',
     Company: e.company || '',
     Phone: e.phone || '',
@@ -280,11 +248,14 @@ function buildAdminWorkbook(opts) {
   appendSheet(wb, 'Notes by user', (coordinators || []).map((u) => ({
     User: u.name,
     Role: u.role,
-    'Printed notes': monthPrints.filter((p) => p.printedBy === u.name || p.printedBy === u.id).length,
+    'Printed notes': (vehicles || []).filter((v) => (
+      v.ops && v.ops.coordinatorPrintedAt
+      && (v.ops.coordinatorPrintedBy === u.name || v.ops.coordinatorPrintedBy === u.id)
+    )).length,
   })));
 
   const cityRows = [];
-  monthVehicles.forEach((v) => {
+  (vehicles || []).forEach((v) => {
     if (!v.ops || !v.ops.coordinatorPrintedAt) return;
     if (String(v.ops.coordinatorPrintKind || '') === 'warehouse') return;
     cityRows.push({
@@ -361,7 +332,7 @@ function buildAdminWorkbook(opts) {
     })));
   }
 
-  appendSheet(wb, 'Printed copies', monthPrints.map((p) => ({
+  appendSheet(wb, 'Printed copies', (prints || []).map((p) => ({
     Kind: p.kind === 'warehouse' ? 'Warehouse' : 'Delivery note',
     Invoice: p.invoiceNumber || '',
     Company: p.company || '',
@@ -373,9 +344,9 @@ function buildAdminWorkbook(opts) {
 
   appendSheet(wb, 'Companies', (carriers || []).map((name) => ({ Company: name })));
   appendSheet(wb, 'Cities', (cities || []).map((name) => ({ City: name })));
-  appendSheet(wb, 'By status', countMap(monthVehicles, (v) => v.ops && v.ops.opsStatus));
-  appendSheet(wb, 'By employee', countMap(monthVehicles, (v) => v.ops && v.ops.assignedEmployeeName));
-  appendSheet(wb, 'By carrier', countMap(monthVehicles, (v) => v.ops && v.ops.carrier));
+  appendSheet(wb, 'By status', countMap(vehicles, (v) => v.ops && v.ops.opsStatus));
+  appendSheet(wb, 'By employee', countMap(vehicles, (v) => v.ops && v.ops.assignedEmployeeName));
+  appendSheet(wb, 'By carrier', countMap(vehicles, (v) => v.ops && v.ops.carrier));
 
   return wb;
 }
@@ -390,5 +361,4 @@ module.exports = {
   buildLiveSheetWorkbook,
   buildDataWorkbook,
   buildAdminWorkbook,
-  buildArchiveWorkbook,
 };
