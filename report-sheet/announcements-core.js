@@ -572,6 +572,11 @@
       };
     }
     const now = new Date().toISOString();
+    let status = cell(r.status);
+    if (status !== 'draft' && status !== 'paused' && status !== 'live') {
+      status = r.active === false ? 'paused' : 'live';
+    }
+    const active = status === 'live';
     return {
       id: cell(r.id) || `a${Date.now().toString(36)}`,
       ruleId: cell(r.ruleId),
@@ -580,7 +585,8 @@
       dates,
       dateFormat: cell(r.dateFormat) || 'dd/mm/yyyy',
       condition,
-      active: r.active !== false,
+      status,
+      active,
       createdAt: cell(r.createdAt) || now,
       updatedAt: now
     };

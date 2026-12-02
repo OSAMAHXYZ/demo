@@ -286,10 +286,11 @@ module.exports = function createAnnouncementsRouter(options) {
       if (!checkAdmin(req, res)) return;
       if (refuseIfCorrupt(res)) return;
       const cleaned = Core.cleanAnnouncement(req.body && req.body.announcement);
-      if (!cleaned.message) return res.status(400).json({ error: 'Message is required' });
+      const isDraft = cleaned.status === 'draft';
+      if (!isDraft && !cleaned.message) return res.status(400).json({ error: 'Message is required' });
       const conds = cleaned.condition && cleaned.condition.conditions;
       const products = cleaned.condition && cleaned.condition.products;
-      if (!Array.isArray(conds) || !conds.length) return res.status(400).json({ error: 'Conditions are required' });
+      if (!isDraft && (!Array.isArray(conds) || !conds.length)) return res.status(400).json({ error: 'Conditions are required' });
       if (!Array.isArray(products)) return res.status(400).json({ error: 'Products are required' });
       const tokens = Core.dateTokens(cleaned.message);
       for (let i = 0; i < tokens.length; i += 1) {
@@ -298,7 +299,7 @@ module.exports = function createAnnouncementsRouter(options) {
         }
       }
       const literals = Core.detectDates(cleaned.message);
-      if (literals.length) return res.status(400).json({ error: 'Untagged literal dates remain in the message' });
+      if (!isDraft && literals.length) return res.status(400).json({ error: 'Untagged literal dates remain in the message' });
       const store = load();
       const idx = store.announcements.findIndex((a) => a.id === cleaned.id);
       if (idx >= 0) {

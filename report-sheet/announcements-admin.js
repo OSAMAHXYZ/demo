@@ -1,8 +1,11 @@
 'use strict';
 (function (root) {
   const Core = root.AnnouncementCore;
-  const Boe = root.BoeConditions;
   if (!Core) { console.error('[AnnouncementAdmin] AnnouncementCore missing'); return; }
+
+  const TOKENS = ['{customerName}', '{orderNumber}', '{car}', '{vin}', '{employeeName}', '{today}'];
+  const KNOWN = { customerName: 1, orderNumber: 1, car: 1, vin: 1, employeeName: 1, today: 1 };
+  const DEFAULT_ERR_MSG = 'Hello {employeeName},\nplease fix these orders:\n{orderLines}';
 
   const state = {
     host: null,
@@ -11,21 +14,17 @@
     rules: [],
     file: null,
     tab: 'messages',
-    errSel: '',
-    errPreview: null,
-    errNote: '',
     errBusy: false,
-    errRepublish: '',
-    errRepublishOpts: null,
     errOpen: new Set(),
     roRules: {},
-    selectedCars: new Set(),
-    drawerCar: '',
-    editing: null,
     composing: null,
     previewTimer: null,
-    lastRulesJson: '[]',
-    tracking: null
+    previewNetTimer: null,
+    tracking: null,
+    previewCache: {},
+    loading: true,
+    pendingRule: null,
+    bound: false
   };
 
   function pass() {
@@ -52,6 +51,92 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+  function hasArabic(text) { return /[\u0600-\u06FF]/.test(String(text || '')); }
+  function textDir(text) { return hasArabic(text) ? 'rtl' : 'ltr'; }
+  function titleCase(name) {
+    const s = String(name || '').trim();
+    if (!s) return '—';
+    if (hasArabic(s)) return s;
+    return s.toLowerCase().replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase());
+  }
+  function last4(n) {
+    const s = String(n || '');
+    return s ? '…' + s.slice(-4) : '—';
+  }
+  function clock(d) {
+    const x = d instanceof Date ? d : new Date();
+    return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0');
+  }
+  function prettyPhone(sample) {
+    if (!sample || !sample.hasPhone) return '';
+    const m = String(sample.phoneMasked || '');
+    const last = (m.match(/(\d{2,4})\s*$/) || [])[1] || '';
+    return last ? `+966 •• ••• ${last}` : m;
+  }
+  function daysLabel(n) {
+    const d = Number(n) || 0;
+    if (d === 0) return 'same day';
+    return d > 0 ? `+${d} days` : `${d} days`;
+  }
+  function ruleLabel(r) {
+    if (!r) return '';
+    const cars = (r.products || []).length ? (r.products || []).join(', ') : 'ALL';
+    return `${cars} · ${r.name || r.id}`;
+  }
+  function findRule(id) {
+    return (state.rules || []).find((r) => r && r.id === id) || null;
+  }
+  function msgStatus(ann) {
+    if (!ann) return 'draft';
+    if (ann.status === 'draft' || !ann.id) return 'draft';
+    if (ann.status === 'paused' || ann.active === false) return 'paused';
+    return 'live';
+  }
+  function snapshot(ann) {
+    if (!ann) return '';
+    return JSON.stringify({
+      title: ann.title || '',
+      message: ann.message || '',
+      dates: ann.dates || {},
+      dateFormat: ann.dateFormat || '',
+      ruleId: ann.ruleId || '',
+      status: msgStatus(ann)
+    });
+  }
+  function isDirty() {
+    const c = state.composing;
+    if (!c) return false;
+    return snapshot(c.announcement) !== c.baseline;
+  }
+  function guardNav() {
+    if (!isDirty()) return true;
+    return window.confirm('Discard changes?');
+  }
+  function unknownTokens(text) {
+    const out = [];
+    String(text || '').replace(/\{([^}]+)\}/g, (full, raw) => {
+      const tok = String(raw || '').trim();
+      if (KNOWN[tok] || /^date\d+$/i.test(tok) || /^col:/i.test(tok)) return;
+      if (!out.includes(full)) out.push(full);
+    });
+    return out;
+  }
+  function hasStrayPlus(text) {
+    return /\+\s*\{|\}\s*\+/.test(String(text || ''));
+  }
+  function publishBlock() {
+    const c = state.composing;
+    if (!c) return 'Open a message first';
+    const ann = c.announcement;
+    if (!ann.ruleId) return 'Choose who gets it';
+    if (!String(ann.message || '').trim()) return 'Write the message';
+    const unk = unknownTokens(ann.message);
+    if (unk.length) return 'Unknown tokens: ' + unk.join(', ');
+    if (Core.detectDates(ann.message).length) return 'Tag every typed date first';
+    const toks = Core.dateTokens(ann.message);
+    if (toks.some((t) => !Core.dateSpecValid((ann.dates || {})[t]))) return 'Fix invalid date specs';
+    return '';
+  }
 
   async function api(path, opts) {
     const o = Object.assign({ headers: {} }, opts || {});
@@ -62,8 +147,7 @@
     if ((o.method || 'GET').toUpperCase() === 'GET') {
       url += (url.includes('?') ? '&' : '?') + 'password=' + encodeURIComponent(pwd);
     } else if (o.body && typeof o.body === 'object' && !(o.body instanceof Blob)) {
-      const body = Object.assign({}, o.body, { password: pwd });
-      o.body = JSON.stringify(body);
+      o.body = JSON.stringify(Object.assign({}, o.body, { password: pwd }));
     }
     const res = await fetch(url, o);
     const json = await res.json().catch(() => ({}));
@@ -85,15 +169,8 @@
     const json = await res.json();
     state.rules = Array.isArray(json.rules) ? json.rules : [];
     state.file = json.file || null;
-    state.lastRulesJson = JSON.stringify(state.rules);
     return state.rules;
   }
-
-  /* ---- Error conditions → push to employees (Order Errors in Reserved Orders) ----
-     Uses the same Reserved Orders engine as the old BO Error Condition panel:
-     save the condition there (only if it is new or its condition changed), then
-     push-targeted with no employee filter = every employee gets his own orders. */
-  const DEFAULT_ERR_MSG = 'Hello {employeeName},\nplease fix these orders:\n{orderLines}';
 
   async function roApi(path, body) {
     const opts = body === undefined
@@ -125,7 +202,6 @@
       message: DEFAULT_ERR_MSG
     };
   }
-
   function condKey(r) {
     const conds = (r.conditions || []).map((c) => {
       const raw = c.values != null ? c.values : c.value;
@@ -175,45 +251,146 @@
     }
   }
 
-  function openMessageForRule(rule) {
-    const existing = ((state.data && state.data.announcements) || []).find((a) => a.ruleId === rule.id);
+  function blankAnn(rule) {
+    const a = Core.cleanAnnouncement({
+      id: '',
+      ruleId: rule ? rule.id : '',
+      title: rule ? (rule.name || '') : '',
+      message: '',
+      condition: rule
+        ? { products: rule.products || [], conditions: rule.conditions || [], matchMode: rule.matchMode || 'all' }
+        : { products: [], conditions: [], matchMode: 'all' },
+      status: 'draft',
+      active: false,
+      dates: {},
+      dateFormat: 'dd.mm.yyyy'
+    });
+    a.id = '';
+    a.status = 'draft';
+    a.active = false;
+    return a;
+  }
+  function startComposer(ann, rule) {
+    const a = Object.assign({}, ann);
+    if (!a.id) a.id = '';
+    if (!a.status) a.status = a.active === false ? 'draft' : 'live';
     state.composing = {
-      announcement: existing
-        ? Object.assign({}, existing)
-        : Core.cleanAnnouncement({
-          id: '',
-          ruleId: rule.id,
-          title: rule.name || rule.id,
-          message: '',
-          condition: { products: rule.products || [], conditions: rule.conditions || [], matchMode: rule.matchMode || 'all' },
-          active: true,
-          dates: {},
-          dateFormat: 'dd.mm.yyyy'
-        }),
-      rule,
+      announcement: a,
+      rule: rule || findRule(a.ruleId) || null,
       sampleIdx: 0,
       sendShift: 0,
-      preview: null,
-      dirtyText: false
+      preview: a.ruleId ? state.previewCache[a.ruleId] || null : null,
+      previewLoading: false,
+      baseline: snapshot(a),
+      saving: false
     };
+    if (a.ruleId) schedulePreview(true);
+  }
+  function openMessageForRule(rule) {
+    state.pendingRule = rule;
     state.tab = 'messages';
+    if (!state.data) { if (state.host) render(); return; }
+    const existing = ((state.data && state.data.announcements) || []).find((a) => a.ruleId === rule.id);
+    startComposer(existing ? Object.assign({}, existing) : blankAnn(rule), rule);
+    if (existing) state.composing.announcement.id = existing.id;
+    else state.composing.announcement.id = '';
+    state.composing.baseline = snapshot(state.composing.announcement);
     render();
-    loadComposerPreview();
   }
 
+  function liveAnns() {
+    return ((state.data && state.data.announcements) || []).filter((a) => msgStatus(a) === 'live');
+  }
   function kpi() {
-    const anns = ((state.data && state.data.announcements) || []).filter((a) => a.active !== false);
-    const tr = (state.tracking && state.tracking.announcements) || [];
+    const live = liveAnns();
+    const ids = new Set(live.map((a) => a.id));
+    const tr = ((state.tracking && state.tracking.announcements) || []).filter((t) => ids.has(t.id));
     let total = 0; let sent = 0; let opened = 0; let noPhone = 0;
     tr.forEach((t) => { total += t.total || 0; sent += t.sent || 0; opened += t.opened || 0; noPhone += t.noPhone || 0; });
     const pending = Math.max(0, total - sent);
     const pct = total ? Math.round((sent / total) * 100) : 0;
-    return { active: anns.length, total, sent, opened, pending, noPhone, pct };
+    return { empty: !live.length, liveCount: live.length, total, sent, opened, pending, noPhone, pct, loading: state.loading };
+  }
+  function kpiCell(label, value, sub) {
+    return `<article><em>${esc(label)}</em><b>${value}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</article>`;
+  }
+  function renderKpis() {
+    const k = kpi();
+    if (k.loading) {
+      return `<div class="ann-kpi-strip" id="ann-kpi-strip">${[0, 1, 2, 3, 4].map(() => '<article><em>…</em><b>—</b></article>').join('')}</div>`;
+    }
+    if (k.empty) {
+      const dash = '—';
+      const hint = 'Publish a message to start tracking';
+      return `<div class="ann-kpi-strip" id="ann-kpi-strip">
+        ${kpiCell('Orders to message', dash, hint)}
+        ${kpiCell('Sent', dash, 'live messages only')}
+        ${kpiCell('WhatsApp opened', dash, 'live messages only')}
+        ${kpiCell('Not sent', dash, hint)}
+        ${kpiCell('% done', dash, hint)}
+      </div>`;
+    }
+    const live = k.liveCount === 1 ? '1 live message' : `${k.liveCount} live messages`;
+    return `<div class="ann-kpi-strip" id="ann-kpi-strip">
+      ${kpiCell('Orders to message', String(k.total), live)}
+      ${kpiCell('Sent', String(k.sent), 'live messages only')}
+      ${kpiCell('WhatsApp opened', String(k.opened), 'live messages only')}
+      ${kpiCell('Not sent', String(k.pending), k.noPhone ? `${k.noPhone} have no phone` : live)}
+      ${kpiCell('% done', `${k.pct}%`, live)}
+    </div>`;
   }
 
-  function isEnglish(text) {
-    const s = String(text || '');
-    return /[A-Za-z]/.test(s) && !/[\u0600-\u06FF]/.test(s);
+  function renderPassGate() {
+    return `<div class="ann-pass"><span class="ann-muted">Admin password for Announcement</span>
+      <input id="ann-pass-input" type="password" placeholder="password" />
+      <button type="button" class="bon-own primary" data-ann="save-pass">Unlock</button></div>`;
+  }
+
+  function renderList() {
+    const anns = ((state.data && state.data.announcements) || []);
+    const sel = state.composing && state.composing.announcement;
+    const selId = sel ? (sel.id || 'new') : '';
+    if (state.loading) return `<div class="ann-skel"><i></i><i></i><i></i></div>`;
+    const cards = anns.map((a) => {
+      const st = msgStatus(a);
+      const tr = ((state.tracking && state.tracking.announcements) || []).find((t) => t.id === a.id) || {};
+      const pct = tr.total ? Math.round((tr.sent / tr.total) * 100) : 0;
+      const rule = findRule(a.ruleId);
+      const foot = st === 'draft' || !a.id
+        ? `${tr.total || 0} orders · not published`
+        : `${tr.sent || 0} / ${tr.total || 0} sent`;
+      return `<button type="button" class="ann-msg-card ${selId && a.id === sel.id ? 'is-sel' : ''}" data-ann="pick-msg" data-id="${esc(a.id)}" aria-label="${esc(a.title || 'Message')}">
+        <div class="ann-msg-card-top"><b>${esc(a.title || a.id)}</b><span class="ann-st ${st}">${st}</span></div>
+        <div class="ann-msg-meta">${esc(ruleLabel(rule) || 'No condition')}</div>
+        <div class="ann-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <div class="ann-msg-meta">${esc(foot)}</div>
+      </button>`;
+    }).join('');
+    const newSel = sel && !sel.id ? '<button type="button" class="ann-msg-card is-sel" data-ann="new-msg"><div class="ann-msg-card-top"><b>New message</b><span class="ann-st draft">Draft</span></div><div class="ann-msg-meta">Not published</div></button>' : '';
+    if (!anns.length && !(sel && !sel.id)) {
+      return `<button type="button" class="ann-new" data-ann="new-msg">+ New message</button>
+        <p class="ann-empty">No customer messages yet — + New message</p>`;
+    }
+    return `<button type="button" class="ann-new" data-ann="new-msg">+ New message</button>${newSel}${cards}`;
+  }
+
+  function checkLineHtml(text) {
+    if (hasStrayPlus(text)) return `<span class="ann-check is-warn">⚠ Stray “+” next to a token</span>`;
+    const unk = unknownTokens(text);
+    if (unk.length) return `<span class="ann-check is-warn">⚠ Unknown: ${esc(unk.join(', '))}</span>`;
+    return `<span class="ann-check">✓ All details fill in for every order</span>`;
+  }
+
+  function whoPillsHtml() {
+    const c = state.composing;
+    if (!c) return '';
+    if (c.previewLoading) return `<span class="ann-pill"><i class="ann-spin"></i> matching…</span>`;
+    const p = c.preview;
+    if (!c.announcement.ruleId) return '';
+    if (!p) return '';
+    const bits = [`<span class="ann-pill">${p.orderCount || 0} orders</span>`, `<span class="ann-pill">${p.employeeCount || 0} employees</span>`];
+    if (p.noPhone) bits.push(`<span class="ann-pill warn">${p.noPhone} no phone</span>`);
+    return bits.join('');
   }
 
   function dateKind(spec) {
@@ -224,120 +401,211 @@
     return 'rel-sent';
   }
 
-  function renderPassGate() {
-    return `<div class="ann-pass"><span class="ann-muted">Admin password for Announcement</span>
-      <input id="ann-pass-input" type="password" placeholder="password" />
-      <button type="button" class="bon-own primary" data-ann="save-pass">Unlock</button></div>`;
-  }
-
-  function renderKpis() {
-    const k = kpi();
-    return `<div class="ann-kpis">
-      <article class="ann-kpi"><em>Orders to message</em><b>${k.total}</b></article>
-      <article class="ann-kpi"><em>Sent</em><b>${k.sent}</b></article>
-      <article class="ann-kpi"><em>WhatsApp opened</em><b>${k.opened}</b></article>
-      <article class="ann-kpi"><em>Not sent</em><b>${k.pending}</b><div class="ann-muted">${k.noPhone} have no phone</div></article>
-      <article class="ann-kpi"><em>% done</em><b>${k.pct}%</b><div class="ann-meter"><i style="width:${k.pct}%"></i></div></article>
-    </div>`;
-  }
-
-  function renderMessageList() {
-    const anns = ((state.data && state.data.announcements) || []);
-    if (!anns.length) return `<p class="ann-muted">No customer messages yet. Create a condition in BO Errors checks and tick <b>Customer WhatsApp message</b>.</p>`;
-    return `<div class="ann-grid">${anns.map((a) => {
-      const tr = ((state.tracking && state.tracking.announcements) || []).find((t) => t.id === a.id) || {};
-      const pct = tr.total ? Math.round((tr.sent / tr.total) * 100) : 0;
-      return `<article class="ann-card" data-ann="edit-msg" data-id="${esc(a.id)}">
-        <b>${esc(a.title || a.id)}</b>
-        <div class="ann-muted">${tr.sent || 0}/${tr.total || 0} sent · ${a.active === false ? 'paused' : 'live'}</div>
-        <div class="ann-progress"><i style="width:${pct}%"></i></div>
-      </article>`;
-    }).join('')}</div>`;
-  }
-
-  function renderComposer() {
+  function datesHtml() {
     const c = state.composing;
-    if (!c) return renderMessageList();
+    if (!c) return '';
     const ann = c.announcement;
     const literals = Core.detectDates(ann.message || '');
     const tokens = Core.dateTokens(ann.message || '');
     const ov = (state.data && state.data.overview) || {};
     const dateHeaders = ov.dateHeaders || [];
     const headers = ov.headers || [];
-    const templates = ((state.data && state.data.templates) || []).filter((t) => t && t.active !== false);
-    const dir = isEnglish(ann.message) ? 'auto' : 'rtl';
-    const samples = (c.preview && c.preview.samples) || [];
-    const sample = samples[c.sampleIdx] || samples[0];
-    const fields = (c.preview && c.preview.fields) || Core.fieldsOf(headers);
-    const shift = Number(c.sendShift) || 0;
-    const sentAt = Core.addDays(new Date(), shift);
-    const bubble = sample
-      ? Core.render(ann.message, { row: sample.row, fields, employeeName: sample.employee, sentAt, dates: ann.dates, dateFormat: ann.dateFormat || 'dd.mm.yyyy' })
-      : '';
-    const stats = c.preview || {};
     const colOpts = dateHeaders.concat(headers).filter((v, i, a) => v && a.indexOf(v) === i);
-    function specCard(t, spec, litRaw) {
+    const sample = sampleOf();
+    const sentAt = Core.addDays(new Date(), Number(c.sendShift) || 0);
+    function fieldsFor(t, spec, litRaw) {
       const kind = dateKind(spec);
       const example = sample ? Core.formatDate(Core.resolveDate(spec, { row: sample.row, sentAt }), ann.dateFormat || 'dd.mm.yyyy') : '—';
-      return `<div class="ann-date-card ${litRaw ? 'is-bad' : ''}" data-tok="${esc(t)}">
-        <b>${litRaw ? `You typed ${esc(litRaw)} — where does it come from?` : `{${esc(t)}} · ${esc(Core.describeDate(spec))}`}</b>
-        <div class="ann-seg">
-          <button type="button" class="bon-own ${kind === 'fixed' ? 'primary' : ''}" data-ann="spec" data-tok="${esc(t)}" data-kind="fixed" ${litRaw ? `data-raw="${esc(litRaw)}"` : ''}>Fixed date</button>
-          <button type="button" class="bon-own ${kind === 'column' ? 'primary' : ''}" data-ann="spec" data-tok="${esc(t)}" data-kind="column" ${litRaw ? `data-raw="${esc(litRaw)}"` : ''}>From BO file</button>
-          <button type="button" class="bon-own ${kind === 'rel-col' ? 'primary' : ''}" data-ann="spec" data-tok="${esc(t)}" data-kind="rel-col" ${litRaw ? `data-raw="${esc(litRaw)}"` : ''}>BO date ± days</button>
-          <button type="button" class="bon-own ${kind === 'rel-sent' ? 'primary' : ''}" data-ann="spec" data-tok="${esc(t)}" data-kind="rel-sent" ${litRaw ? `data-raw="${esc(litRaw)}"` : ''}>Sending day ± days</button>
-        </div>
-        <div class="ann-actions">
-          <input type="date" data-ann-fixed="${esc(t)}" value="${esc(spec.fixed || '')}" />
-          <select data-ann-col="${esc(t)}"><option value="">Column</option>${colOpts.map((h) => `<option value="${esc(h)}" ${Core.fold(h) === Core.fold(spec.column || '') ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>
-          <button type="button" class="bon-own" data-ann="days" data-tok="${esc(t)}" data-d="-1">−</button>
-          <b>${Number(spec.days) || 0} days</b>
-          <button type="button" class="bon-own" data-ann="days" data-tok="${esc(t)}" data-d="1">+</button>
-        </div>
-        <div class="ann-muted">${esc(Core.describeDate(spec))} · This order → ${esc(example || '—')}</div>
+      let extra = '';
+      if (kind === 'rel-sent' || kind === 'rel-col') {
+        extra = `<div class="ann-kind-fields">
+          <button type="button" class="bon-own ann-step" data-ann="days" data-tok="${esc(t)}" data-d="-1" aria-label="Minus one day">−</button>
+          <b>${esc(daysLabel(spec.days))}</b>
+          <button type="button" class="bon-own ann-step" data-ann="days" data-tok="${esc(t)}" data-d="1" aria-label="Plus one day">+</button>
+          ${kind === 'rel-col' ? `<select data-ann-col="${esc(t)}">${colOpts.map((h) => `<option value="${esc(h)}" ${Core.fold(h) === Core.fold(spec.column || '') ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select>` : ''}
+        </div>`;
+      } else if (kind === 'column') {
+        extra = `<div class="ann-kind-fields"><select data-ann-col="${esc(t)}"><option value="">Column</option>${colOpts.map((h) => `<option value="${esc(h)}" ${Core.fold(h) === Core.fold(spec.column || '') ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></div>`;
+      } else {
+        extra = `<div class="ann-kind-fields"><input type="date" data-ann-fixed="${esc(t)}" value="${esc(spec.fixed || '')}" /></div>`;
+      }
+      const kinds = [
+        ['rel-sent', 'Sending day ±'],
+        ['column', 'BO date'],
+        ['rel-col', 'BO date ±'],
+        ['fixed', 'Fixed']
+      ];
+      return `<div class="ann-date-mini ${litRaw ? 'is-bad' : ''}">
+        <code>${litRaw ? `You typed ${esc(litRaw)} — where does it come from?` : `{${esc(t)}}`}</code>
+        <div class="ann-kind">${kinds.map(([k, lab]) => `<button type="button" class="${kind === k ? 'is-on' : ''}" data-ann="spec" data-tok="${esc(t)}" data-kind="${k}" ${litRaw ? `data-raw="${esc(litRaw)}"` : ''}>${lab}</button>`).join('')}</div>
+        ${extra}
+        <div class="ann-muted">${esc(Core.describeDate(spec))} · this order → ${esc(example || '—')}</div>
       </div>`;
     }
-    return `<div class="ann-composer">
-      <div class="ann-comp-left">
-        <div class="ann-muted">Start from</div>
-        <div class="ann-chips">${templates.map((t) => `<button type="button" class="bon-own" data-ann="use-tpl" data-id="${esc(t.id)}">${esc(t.name)}</button>`).join('')}
-          <button type="button" class="bon-own" data-ann="save-as-tpl">Save as template</button></div>
-        <label class="ann-muted">Title<input id="ann-msg-title" value="${esc(ann.title || '')}" /></label>
-        <label class="ann-muted">Message<textarea id="ann-msg-body" dir="${dir}" maxlength="2000">${esc(ann.message || '')}</textarea></label>
-        <div class="ann-chips">
-          ${['{customerName}', '{orderNumber}', '{car}', '{vin}', '{employeeName}', '{today}'].map((t) => `<button type="button" class="bon-own" data-ann="tok" data-tok="${t}">${t}</button>`).join('')}
-          <button type="button" class="bon-own" data-ann="tok-date">+ Date</button>
-          <select id="ann-col-tok"><option value="">+ Any BO column…</option>${headers.map((h) => h ? `<option value="${esc(h)}">${esc(h)}</option>` : '').join('')}</select>
+    const litCards = literals.map((d) => fieldsFor(Core.nextDateToken(ann.message, ann.dates), { source: 'fixed', fixed: d.iso }, d.raw)).join('');
+    const tokCards = tokens.map((t) => fieldsFor(t, (ann.dates && ann.dates[t]) || { source: 'relative', base: 'sent', days: 3 })).join('');
+    const open = literals.length || tokens.length;
+    return `<div class="ann-dates-slot ${open ? 'is-open' : ''}" id="ann-dates-slot">
+      <div class="ann-dates-inner">
+        <p class="ann-sec-lab">3 · Dates in the message</p>
+        <div class="ann-date-row">${litCards}${tokCards}</div>
+      </div>
+    </div>`;
+  }
+
+  function sampleOf() {
+    const c = state.composing;
+    if (!c || !c.preview) return null;
+    const samples = c.preview.samples || [];
+    return samples[c.sampleIdx] || samples[0] || null;
+  }
+
+  function bubbleText() {
+    const c = state.composing;
+    if (!c) return '';
+    const sample = sampleOf();
+    if (!sample) return '';
+    const ov = (state.data && state.data.overview) || {};
+    const fields = (c.preview && c.preview.fields) || Core.fieldsOf(ov.headers || []);
+    const sentAt = Core.addDays(new Date(), Number(c.sendShift) || 0);
+    const extra = sample.customer ? { customerName: titleCase(sample.customer) } : {};
+    return Core.render(c.announcement.message, {
+      row: sample.row,
+      fields,
+      employeeName: sample.employee,
+      sentAt,
+      dates: c.announcement.dates || {},
+      dateFormat: c.announcement.dateFormat || 'dd.mm.yyyy',
+      extra
+    });
+  }
+
+  function phoneHtml() {
+    const c = state.composing;
+    if (state.loading) return `<div class="ann-skel"><i></i><i></i><i></i></div>`;
+    if (!c || !c.announcement.ruleId) {
+      return `<p class="ann-prev-lab">Preview · real order</p><div class="ann-phone"><div class="ann-phone-empty">Choose who gets it to see a real order</div></div>`;
+    }
+    if (c.previewLoading && !c.preview) {
+      return `<p class="ann-prev-lab">Preview · real order</p><div class="ann-skel"><i></i><i></i><i></i></div>`;
+    }
+    const samples = (c.preview && c.preview.samples) || [];
+    const sample = sampleOf();
+    const shift = Number(c.sendShift) || 0;
+    const sentAt = Core.addDays(new Date(), shift);
+    const day = shift === 0 ? 'Today' : (Core.formatDate(sentAt, c.announcement.dateFormat || 'dd.mm.yyyy') || '—');
+    const text = bubbleText();
+    const name = sample ? titleCase(sample.customer) : '—';
+    const initial = (name.replace(/[^A-Za-z\u0600-\u06FF]/g, '')[0] || '?').toUpperCase();
+    const phone = sample && sample.hasPhone ? prettyPhone(sample) : '';
+    const chips = samples.map((s, i) => `<button type="button" class="bon-own ann-ochip ${i === (c.sampleIdx || 0) ? 'is-on' : ''}" data-ann="sample" data-i="${i}" aria-label="Preview order ${esc(s.orderNumber || '')}">${esc(last4(s.orderNumber))}</button>`).join('');
+    return `<p class="ann-prev-lab">Preview · real order</p>
+      <div class="ann-order-chips">${chips}</div>
+      <div class="ann-phone" id="ann-phone">
+        <div class="ann-phone-head">
+          <div class="ann-av" aria-hidden="true">${esc(initial)}</div>
+          <div class="ann-phone-who">
+            <b>${esc(name)}</b>
+            ${phone ? `<span>${esc(phone)}</span>` : `<span class="no-ph">no number in column X</span>`}
+          </div>
         </div>
-        ${literals.map((d) => specCard(Core.nextDateToken(ann.message, ann.dates), { source: 'fixed', fixed: d.iso }, d.raw)).join('')}
-        ${tokens.map((t) => specCard(t, (ann.dates && ann.dates[t]) || { source: 'relative', base: 'sent', days: 3 })).join('')}
-        <label class="ann-muted">Date format
-          <select id="ann-date-fmt">${['dd.mm.yyyy', 'dd/mm/yyyy', 'yyyy-mm-dd', 'd mmm yyyy', 'ar'].map((f) => `<option value="${f}" ${ann.dateFormat === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
-        </label>
-        <div class="ann-actions">
-          <button type="button" class="bon-own" data-ann="composer-back">Back</button>
-          ${ann.id ? `<button type="button" class="bon-own" data-ann="pause-msg">${ann.active === false ? 'Resume' : 'Pause'}</button>
-            <button type="button" class="bon-own" data-ann="del-msg">Delete</button>` : ''}
-          <button type="button" class="bon-own primary" data-ann="publish" ${literals.length ? 'disabled' : ''}>Publish</button>
+        <div class="ann-chat">
+          ${sample ? `<div class="ann-day">${esc(day)}</div>
+            <div class="ann-wa-bubble" id="ann-bubble" dir="${textDir(text)}">${esc(text)}<span class="ann-wa-meta">${esc(clock(new Date()))} ✓✓</span></div>`
+            : `<div class="ann-phone-empty">No matching order yet</div>`}
         </div>
       </div>
-      <div class="ann-comp-right">
-        <div class="ann-wa-preview">
-          <div class="ann-wa-meta">${sample ? `${esc(sample.customer || '—')} · ${esc(sample.phoneMasked || 'no phone')}` : 'No matching order yet'}</div>
-          <div class="ann-wa-bg"><div class="ann-bubble" dir="rtl">${esc(bubble)}</div></div>
-        </div>
-        <div class="ann-chips">${samples.map((s, i) => `<button type="button" class="bon-own ${i === (c.sampleIdx || 0) ? 'primary' : ''}" data-ann="sample" data-i="${i}">${esc(s.orderNumber || ('Order ' + (i + 1)))}</button>`).join('')}</div>
-        <div class="ann-muted">If the employee sends it:</div>
-        <div class="ann-chips">
-          <button type="button" class="bon-own ${shift === 0 ? 'primary' : ''}" data-ann="send-shift" data-d="0">today</button>
-          <button type="button" class="bon-own ${shift === 2 ? 'primary' : ''}" data-ann="send-shift" data-d="2">+2 days</button>
-          <button type="button" class="bon-own ${shift === 5 ? 'primary' : ''}" data-ann="send-shift" data-d="5">+5 days</button>
-        </div>
-        <div class="ann-card"><b>How sending day works</b>
-          <ol class="ann-muted"><li>Before sending, the date counts from today.</li><li>On Send, it is counted from that moment.</li><li>Mark as sent locks the text.</li></ol>
-        </div>
-        <div class="ann-muted">${stats.orderCount || 0} orders · ${stats.employeeCount || 0} employees · No phone in column X: ${stats.noPhone || 0}</div>
+      <div class="ann-shift">If sent
+        <button type="button" class="bon-own ann-shift-btn ${shift === 0 ? 'is-on' : ''}" data-ann="send-shift" data-d="0">today</button>
+        <button type="button" class="bon-own ann-shift-btn ${shift === 2 ? 'is-on' : ''}" data-ann="send-shift" data-d="2">in 2 days</button>
+        <button type="button" class="bon-own ann-shift-btn ${shift === 5 ? 'is-on' : ''}" data-ann="send-shift" data-d="5">in 5 days</button>
       </div>
+      <details class="ann-how"><summary>How “sending day” dates work</summary>
+        <p>Before the employee sends, the date is counted from today. When they tap Send, it is counted from that moment. Mark as sent locks the text.</p>
+      </details>`;
+  }
+
+  function actionHtml() {
+    const c = state.composing;
+    if (!c) return '';
+    const st = isDirty() ? 'dirty' : msgStatus(c.announcement);
+    const n = (c.preview && c.preview.employeeCount) || 0;
+    let label = 'Draft · not visible to employees';
+    if (st === 'dirty') label = 'Unsaved changes';
+    else if (st === 'live') label = `Live · ${n} employees can see it`;
+    else if (st === 'paused') label = 'Paused';
+    const block = publishBlock();
+    const live = msgStatus(c.announcement) === 'live';
+    const primary = live ? 'Update' : `Publish to ${n} employees`;
+    const busy = c.saving ? '<i class="ann-spin"></i> ' : '';
+    return `<div class="ann-sticky-bar" id="ann-action">
+      <div class="ann-bar-st"><i class="ann-dot ${st}"></i><span>${esc(label)}</span></div>
+      <div class="ann-bar-actions">
+        ${c.announcement.id ? `<button type="button" class="ann-del" data-ann="del-msg">Delete</button>` : ''}
+        ${c.announcement.id && msgStatus(c.announcement) !== 'draft' ? `<button type="button" class="bon-own" data-ann="pause-msg">${msgStatus(c.announcement) === 'paused' ? 'Resume' : 'Pause'}</button>` : ''}
+        <button type="button" class="bon-own" data-ann="save-draft">${busy}Save draft</button>
+        <button type="button" class="bon-own primary ${c.saving ? 'ann-busy' : ''}" data-ann="publish" ${block ? 'disabled' : ''} title="${esc(block)}" aria-label="${esc(primary)}">${busy}${esc(primary)}</button>
+      </div>
+    </div>`;
+  }
+
+  function editorHtml() {
+    const c = state.composing;
+    if (!c) {
+      return `<div class="ann-editor-card"><div class="ann-editor-body"><p class="ann-empty">Select a message or + New message</p></div></div>`;
+    }
+    const ann = c.announcement;
+    const ov = (state.data && state.data.overview) || {};
+    const headers = ov.headers || [];
+    const templates = ((state.data && state.data.templates) || []).filter((t) => t && t.active !== false);
+    const dir = textDir(ann.message);
+    return `<div class="ann-editor-card">
+      <div class="ann-editor-body">
+        <div>
+          <p class="ann-sec-lab">1 · Who gets it</p>
+          <div class="ann-who-row">
+            <select id="ann-who" class="ann-who-sel" aria-label="Who gets it">
+              <option value="">Choose a BO error condition…</option>
+              ${(state.rules || []).map((r) => `<option value="${esc(r.id)}" ${ann.ruleId === r.id ? 'selected' : ''}>${esc(ruleLabel(r))}</option>`).join('')}
+            </select>
+            <div class="ann-count-pills" id="ann-who-pills">${whoPillsHtml()}</div>
+          </div>
+        </div>
+        <div>
+          <div class="ann-sec-head">
+            <p class="ann-sec-lab">2 · The message</p>
+            <div class="ann-tpl-row"><span>Start from</span>${templates.map((t) => `<button type="button" class="ann-tpl" data-ann="use-tpl" data-id="${esc(t.id)}">${esc(t.name)}</button>`).join('')}</div>
+          </div>
+          <div class="ann-title-row"><label for="ann-msg-title">Title</label><input id="ann-msg-title" class="ann-title-input" maxlength="120" value="${esc(ann.title || '')}" /></div>
+          <div class="ann-box">
+            <div class="ann-box-tools">
+              ${TOKENS.map((t) => `<button type="button" class="ann-tok" data-ann="tok" data-tok="${t}" aria-label="Insert ${t}">${t}</button>`).join('')}
+              <span class="ann-tool-div"></span>
+              <button type="button" class="ann-date-add" data-ann="tok-date" aria-label="Insert date token">+ Date</button>
+              <select id="ann-col-tok" class="ann-col-sel" aria-label="Insert BO column"><option value="">BO column…</option>${headers.map((h) => h ? `<option value="${esc(h)}">${esc(h)}</option>` : '').join('')}</select>
+            </div>
+            <textarea id="ann-msg-body" class="ann-msg-ta" dir="${dir}" maxlength="2000" rows="6">${esc(ann.message || '')}</textarea>
+            <div class="ann-box-foot"><div id="ann-check">${checkLineHtml(ann.message)}</div><div class="ann-char" id="ann-count">${(ann.message || '').length} / 2000</div></div>
+          </div>
+        </div>
+        ${datesHtml()}
+        <div class="ann-opt-row">
+          <label>Date format
+            <select id="ann-date-fmt" class="ann-fmt">${['dd.mm.yyyy', 'dd/mm/yyyy', 'yyyy-mm-dd', 'd mmm yyyy', 'ar'].map((f) => `<option value="${f}" ${ann.dateFormat === f ? 'selected' : ''}>${f}</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" class="bon-own ann-ghost" data-ann="save-as-tpl">Save as template</button>
+        </div>
+      </div>
+      ${actionHtml()}
+    </div>`;
+  }
+
+  function renderComposer() {
+    return `<div class="ann-v2">
+      <div class="ann-msg-list" id="ann-msg-list">${renderList()}</div>
+      <div id="ann-editor-host">${editorHtml()}</div>
+      <div class="ann-phone-col" id="ann-phone-host">${phoneHtml()}</div>
     </div>`;
   }
 
@@ -353,15 +621,7 @@
     const filter = state.trFilter || 'everyone';
     const q = Core.fold(state.trQ || '');
     const sel = state.trAnn || '';
-    const k = kpi();
-    return `<div class="ann-kpis">
-      <article class="ann-kpi"><em>Orders to message</em><b>${k.total}</b></article>
-      <article class="ann-kpi"><em>Sent</em><b>${k.sent}</b></article>
-      <article class="ann-kpi"><em>WhatsApp opened</em><b>${k.opened}</b></article>
-      <article class="ann-kpi"><em>Not sent</em><b>${k.pending}</b><div class="ann-muted">${k.noPhone} have no phone</div></article>
-      <article class="ann-kpi"><em>% done</em><b>${k.pct}%</b><div class="ann-meter"><i style="width:${k.pct}%"></i></div></article>
-    </div>
-    <div class="ann-grid">${rows.map((r) => {
+    return `<div class="ann-grid">${rows.map((r) => {
       const pct = r.total ? Math.round((r.sent / r.total) * 100) : 0;
       return `<article class="ann-card ${sel === r.id ? 'is-sel' : ''}" data-ann="tr-ann" data-id="${esc(r.id)}">
         <b>${esc(r.title)}</b>
@@ -412,70 +672,125 @@
     state.host.innerHTML = `
       <div class="ann-shell">
         ${state.needsPassword ? renderPassGate() : ''}
-        <div class="ann-top">
-          <div class="ann-file"><b>${esc(ov.fileName || 'Back Order')}</b>
-            <span>${ov.rowCount || 0} rows · ${(ov.products || []).length} cars</span></div>
-          <button type="button" class="bon-own" data-ann="reload">Reload</button>
+        <div class="ann-head">
+          <div class="ann-head-left">
+            <h2>Announcement</h2>
+            <div class="ann-file-pill"><b>${esc(ov.fileName || 'Back Order')}</b><span>${ov.rowCount || 0} rows · ${(ov.products || []).length} cars</span></div>
+          </div>
+          <div class="ann-seg-tabs">
+            <button type="button" class="bon-own ${state.tab === 'messages' ? 'is-on' : ''}" data-ann="tab" data-tab="messages">Customer messages</button>
+            <button type="button" class="bon-own ${state.tab === 'tracking' ? 'is-on' : ''}" data-ann="tab" data-tab="tracking">Tracking</button>
+            <button type="button" class="bon-own ann-reload" data-ann="reload" aria-label="Reload">↻</button>
+          </div>
         </div>
-        ${!ov.rowCount ? '<p class="ann-muted">No Back Order rows yet. Upload slot 1 (Back Order) in Excel Uploads, then Push to live.</p>' : ''}
+        ${!ov.rowCount && !state.loading ? '<p class="ann-muted">No Back Order rows yet. Upload slot 1 (Back Order) in Excel Uploads, then Push to live.</p>' : ''}
         ${renderKpis()}
-        <div class="ann-tabs">
-          <button type="button" class="bon-own ${state.tab === 'messages' ? 'is-on' : ''}" data-ann="tab" data-tab="messages">Customer messages</button>
-          <button type="button" class="bon-own ${state.tab === 'tracking' ? 'is-on' : ''}" data-ann="tab" data-tab="tracking">Tracking</button>
-        </div>
         <div class="ann-panel is-on">${state.tab === 'tracking' ? renderTracking() : renderComposer()}</div>
       </div>`;
     bind();
   }
 
-  function syncComposerFromDom() {
-    if (!state.composing) return;
-    const ann = state.composing.announcement;
+  function syncFromDom() {
+    const c = state.composing;
+    if (!c) return;
+    const ann = c.announcement;
     const title = document.getElementById('ann-msg-title');
     const body = document.getElementById('ann-msg-body');
     const fmt = document.getElementById('ann-date-fmt');
     if (title) ann.title = title.value;
-    if (body) {
-      if (ann.message !== body.value) state.composing.dirtyText = true;
-      ann.message = body.value;
-    }
+    if (body) ann.message = body.value;
     if (fmt) ann.dateFormat = fmt.value || 'dd.mm.yyyy';
     Object.keys(ann.dates || {}).forEach((t) => {
-      const fixed = document.querySelector(`[data-ann-fixed="${t}"]`);
-      const col = document.querySelector(`[data-ann-col="${t}"]`);
+      const fixed = document.querySelector(`[data-ann-fixed="${CSS.escape(t)}"]`);
+      const col = document.querySelector(`[data-ann-col="${CSS.escape(t)}"]`);
       if (!ann.dates[t]) ann.dates[t] = {};
       if (fixed && fixed.value) ann.dates[t].fixed = fixed.value;
       if (col && col.value) ann.dates[t].column = col.value;
     });
   }
 
-  async function loadComposerPreview() {
-    if (!state.composing) return;
-    try {
-      const prev = await api('/preview', { method: 'POST', body: { announcement: state.composing.announcement } });
-      state.composing.preview = prev;
-      const box = document.querySelector('.ann-comp-right');
-      if (box) render();
-    } catch (err) {
-      toast(err.message || String(err));
+  function patchSoft() {
+    const check = document.getElementById('ann-check');
+    const count = document.getElementById('ann-count');
+    const action = document.getElementById('ann-action');
+    const pills = document.getElementById('ann-who-pills');
+    const body = document.getElementById('ann-msg-body');
+    const c = state.composing;
+    if (!c) return;
+    if (check) check.innerHTML = checkLineHtml(c.announcement.message);
+    if (count) count.textContent = `${(c.announcement.message || '').length} / 2000`;
+    if (pills) pills.innerHTML = whoPillsHtml();
+    if (action) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = actionHtml();
+      action.replaceWith(wrap.firstElementChild);
+    }
+    if (body) body.dir = textDir(c.announcement.message);
+    const bubble = document.getElementById('ann-bubble');
+    if (bubble) {
+      const text = bubbleText();
+      bubble.dir = textDir(text);
+      bubble.innerHTML = `${esc(text)}<span class="ann-wa-meta">${esc(clock(new Date()))} ✓✓</span>`;
     }
   }
 
-  async function reload() {
-    try {
-      await loadRules();
-      await loadRoRules();
-      state.data = await api('/');
-      state.needsPassword = false;
-      try { state.tracking = await api('/tracking'); } catch (_) { state.tracking = null; }
-    } catch (err) {
-      toast(err.message || String(err));
+  function patchDatesAndPreview() {
+    const slot = document.getElementById('ann-dates-slot');
+    if (slot) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = datesHtml();
+      slot.replaceWith(wrap.firstElementChild);
     }
-    render();
+    const phone = document.getElementById('ann-phone-host');
+    if (phone) phone.innerHTML = phoneHtml();
+    patchSoft();
+  }
+
+  function insertAtCaret(tok) {
+    const ta = document.getElementById('ann-msg-body');
+    if (!ta) return;
+    ta.focus();
+    const start = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+    const end = ta.selectionEnd == null ? start : ta.selectionEnd;
+    const before = ta.value.slice(0, start);
+    const needSpace = start > 0 && !/[\s\n]$/.test(before);
+    const insert = (needSpace ? ' ' : '') + tok;
+    if (typeof ta.setRangeText === 'function') ta.setRangeText(insert, start, end, 'end');
+    else {
+      ta.value = before + insert + ta.value.slice(end);
+      const pos = start + insert.length;
+      ta.setSelectionRange(pos, pos);
+    }
+    syncFromDom();
+    patchDatesAndPreview();
+  }
+
+  function applyWho(id) {
+    const c = state.composing;
+    if (!c) return;
+    const rule = findRule(id);
+    c.announcement.ruleId = id || '';
+    c.rule = rule;
+    c.announcement.condition = rule
+      ? { products: rule.products || [], conditions: rule.conditions || [], matchMode: rule.matchMode || 'all' }
+      : { products: [], conditions: [], matchMode: 'all' };
+    c.sampleIdx = 0;
+    if (id && state.previewCache[id]) {
+      c.preview = state.previewCache[id];
+      c.previewLoading = false;
+      patchDatesAndPreview();
+    } else {
+      c.preview = null;
+      c.previewLoading = !!id;
+      patchDatesAndPreview();
+    }
+    schedulePreview(true);
   }
 
   function applySpec(tok, kind, litRaw) {
-    const ann = state.composing.announcement;
+    const c = state.composing;
+    if (!c) return;
+    const ann = c.announcement;
     const dateHeaders = ((state.data && state.data.overview && state.data.overview.dateHeaders) || []);
     const cur = (ann.dates && ann.dates[tok]) || {};
     let spec = { source: 'relative', base: 'sent', days: 3 };
@@ -487,18 +802,126 @@
       const next = Core.nextDateToken(ann.message, ann.dates);
       ann.message = ann.message.replace(litRaw, `{${next}}`);
       tok = next;
+      const ta = document.getElementById('ann-msg-body');
+      if (ta) ta.value = ann.message;
     }
     if (!ann.dates) ann.dates = {};
     ann.dates[tok] = spec;
+    patchDatesAndPreview();
+  }
+
+  function schedulePreview(forceNet) {
+    const c = state.composing;
+    if (!c) return;
+    clearTimeout(state.previewTimer);
+    state.previewTimer = setTimeout(() => patchSoft(), 120);
+    if (!c.announcement.ruleId) return;
+    if (!forceNet && c.preview) return;
+    clearTimeout(state.previewNetTimer);
+    state.previewNetTimer = setTimeout(() => loadPreview(), 400);
+  }
+
+  async function loadPreview() {
+    const c = state.composing;
+    if (!c || !c.announcement.ruleId) return;
+    const key = c.announcement.ruleId;
+    c.previewLoading = true;
+    const pills = document.getElementById('ann-who-pills');
+    if (pills) pills.innerHTML = whoPillsHtml();
+    try {
+      const prev = await api('/preview', { method: 'POST', body: { announcement: c.announcement } });
+      if (state.composing !== c) return;
+      c.preview = prev;
+      state.previewCache[key] = prev;
+      c.previewLoading = false;
+      patchDatesAndPreview();
+    } catch (err) {
+      if (state.composing !== c) return;
+      c.previewLoading = false;
+      toast(err.message || String(err));
+      patchSoft();
+    }
+  }
+
+  async function reload() {
+    state.loading = true;
+    try {
+      await loadRules();
+      await loadRoRules();
+      state.data = await api('/');
+      state.needsPassword = false;
+      try { state.tracking = await api('/tracking'); } catch (_) { state.tracking = null; }
+    } catch (err) {
+      toast(err.message || String(err));
+    }
+    state.loading = false;
+    if (state.pendingRule) {
+      const rule = state.pendingRule;
+      state.pendingRule = null;
+      openMessageForRule(rule);
+      return;
+    }
+    render();
+  }
+
+  async function persist(kind) {
+    const c = state.composing;
+    if (!c) return;
+    syncFromDom();
+    const ann = Object.assign({}, c.announcement);
+    if (kind === 'publish') {
+      const block = publishBlock();
+      if (block) return toast(block);
+      ann.status = 'live';
+      ann.active = true;
+    } else if (kind === 'pause') {
+      ann.status = 'paused';
+      ann.active = false;
+    } else if (kind === 'resume') {
+      ann.status = 'live';
+      ann.active = true;
+    } else {
+      if (msgStatus(ann) === 'live') { ann.status = 'live'; ann.active = true; }
+      else { ann.status = 'draft'; ann.active = false; }
+    }
+    if (c.rule) {
+      ann.ruleId = c.rule.id;
+      ann.condition = {
+        products: c.rule.products || [],
+        conditions: c.rule.conditions || [],
+        matchMode: c.rule.matchMode || 'all'
+      };
+    }
+    c.saving = true;
+    patchSoft();
+    try {
+      const saved = await api('/', { method: 'POST', body: { announcement: ann } });
+      const out = (saved && saved.announcement) || saved || ann;
+      c.announcement = Object.assign({}, c.announcement, out, { status: ann.status, active: ann.active });
+      c.baseline = snapshot(c.announcement);
+      if (state.data && Array.isArray(state.data.announcements)) {
+        const list = state.data.announcements.filter((a) => a.id !== c.announcement.id);
+        list.push(c.announcement);
+        state.data.announcements = list;
+      }
+      try { state.tracking = await api('/tracking'); } catch (_) { /* keep */ }
+      const n = (c.preview && c.preview.employeeCount) || 0;
+      toast(kind === 'publish' ? `Published · ${n} employees` : kind === 'pause' ? 'Paused' : kind === 'resume' ? 'Live again' : 'Draft saved');
+      c.saving = false;
+      render();
+    } catch (err) {
+      c.saving = false;
+      patchSoft();
+      toast(err.message || String(err));
+    }
   }
 
   async function staffRecordId(name) {
     const { res, json } = await roApi('/notifications');
     if (!res.ok) return '';
     const hit = (json.staff || []).find((p) => Core.sameEmployee(p.name, name) || Core.fold(p.name) === Core.fold(name));
-    return hit && (hit.recordId || hit.id) || '';
+    return (hit && (hit.recordId || hit.id)) || '';
   }
-
   async function remindEmployee(name, order) {
     const id = await staffRecordId(name);
     const body = {
@@ -512,7 +935,6 @@
     if (!out.res.ok) throw new Error(out.json.error || 'Could not send reminder');
     toast('Reminder sent');
   }
-
   function exportCsv() {
     const rows = [['Employee', 'Order', 'Car', 'Customer', 'Status', 'Opened', 'Sent', 'Text']];
     ((state.tracking && state.tracking.announcements) || []).forEach((r) => {
@@ -530,6 +952,23 @@
     a.click();
   }
 
+  function pickMessage(id) {
+    if (!guardNav()) return;
+    const ann = ((state.data && state.data.announcements) || []).find((a) => a.id === id);
+    if (!ann) return;
+    startComposer(Object.assign({}, ann), findRule(ann.ruleId));
+    render();
+  }
+  function newMessage() {
+    if (!guardNav()) return;
+    const ann = blankAnn(null);
+    ann.id = '';
+    startComposer(ann, null);
+    state.composing.announcement.id = '';
+    state.composing.baseline = snapshot(state.composing.announcement);
+    render();
+  }
+
   function bind() {
     const host = state.host;
     host.onclick = async (ev) => {
@@ -541,91 +980,62 @@
           savePass((document.getElementById('ann-pass-input') || {}).value || '');
           await reload();
         } else if (act === 'reload') await reload();
-        else if (act === 'tab') { state.tab = btn.getAttribute('data-tab'); render(); }
-        else if (act === 'edit-msg') {
-          const ann = ((state.data && state.data.announcements) || []).find((a) => a.id === btn.getAttribute('data-id'));
-          if (!ann) return;
-          const rule = state.rules.find((r) => r.id === ann.ruleId) || { id: ann.ruleId, products: [], conditions: [] };
-          state.composing = { announcement: Object.assign({}, ann), rule, sampleIdx: 0, sendShift: 0, preview: null };
+        else if (act === 'tab') {
+          const next = btn.getAttribute('data-tab');
+          if (next !== state.tab && !guardNav()) return;
+          state.tab = next;
           render();
-          loadComposerPreview();
-        } else if (act === 'tok') {
-          const ta = document.getElementById('ann-msg-body');
-          if (!ta) return;
-          const tok = btn.getAttribute('data-tok');
-          const start = ta.selectionStart || ta.value.length;
-          ta.value = ta.value.slice(0, start) + tok + ta.value.slice(start);
-          syncComposerFromDom();
-          render();
-        } else if (act === 'tok-date') {
-          syncComposerFromDom();
+        } else if (act === 'pick-msg') pickMessage(btn.getAttribute('data-id'));
+        else if (act === 'new-msg') newMessage();
+        else if (act === 'tok') insertAtCaret(btn.getAttribute('data-tok'));
+        else if (act === 'tok-date') {
+          syncFromDom();
           const tok = Core.nextDateToken(state.composing.announcement.message, state.composing.announcement.dates);
-          const ta = document.getElementById('ann-msg-body');
-          const start = ta.selectionStart || ta.value.length;
-          ta.value = ta.value.slice(0, start) + `{${tok}}` + ta.value.slice(start);
           if (!state.composing.announcement.dates) state.composing.announcement.dates = {};
           state.composing.announcement.dates[tok] = { source: 'relative', base: 'sent', days: 3 };
-          syncComposerFromDom();
-          render();
+          insertAtCaret(`{${tok}}`);
         } else if (act === 'spec') {
-          syncComposerFromDom();
+          syncFromDom();
           applySpec(btn.getAttribute('data-tok') || Core.nextDateToken(state.composing.announcement.message, state.composing.announcement.dates), btn.getAttribute('data-kind'), btn.getAttribute('data-raw'));
-          render();
         } else if (act === 'days') {
-          syncComposerFromDom();
+          syncFromDom();
           const tok = btn.getAttribute('data-tok');
           const spec = state.composing.announcement.dates[tok] || { source: 'relative', base: 'sent', days: 0 };
           spec.days = Math.max(-60, Math.min(60, (Number(spec.days) || 0) + Number(btn.getAttribute('data-d'))));
           state.composing.announcement.dates[tok] = spec;
-          render();
+          patchDatesAndPreview();
         } else if (act === 'use-tpl') {
           const t = ((state.data.templates || []).find((x) => x.id === btn.getAttribute('data-id')));
           if (!t) return;
-          if (state.composing.dirtyText && !window.confirm('Replace the current message with this template?')) return;
+          if (state.composing.announcement.message && isDirty() && !window.confirm('Replace the current message with this template?')) return;
           state.composing.announcement.message = t.body || '';
-          state.composing.dirtyText = false;
-          render();
-          loadComposerPreview();
+          const ta = document.getElementById('ann-msg-body');
+          if (ta) ta.value = t.body || '';
+          patchDatesAndPreview();
         } else if (act === 'save-as-tpl') {
-          syncComposerFromDom();
+          syncFromDom();
           const name = window.prompt('Template name', state.composing.announcement.title || 'Message');
           if (!name) return;
           const t = Core.cleanTemplate({ id: `t${Date.now().toString(36)}`, name, category: 'other', lang: 'ar', body: state.composing.announcement.message, active: true });
           const list = ((state.data && state.data.templates) || []).concat([t]);
           await api('/templates', { method: 'POST', body: { templates: list } });
-          await reload();
+          state.data.templates = list;
+          toast('Template saved');
         } else if (act === 'sample') {
           state.composing.sampleIdx = Number(btn.getAttribute('data-i')) || 0;
-          render();
+          const phone = document.getElementById('ann-phone-host');
+          if (phone) phone.innerHTML = phoneHtml();
         } else if (act === 'send-shift') {
           state.composing.sendShift = Number(btn.getAttribute('data-d')) || 0;
-          render();
-        } else if (act === 'composer-back') { state.composing = null; render(); }
-        else if (act === 'publish') {
-          syncComposerFromDom();
-          const ann = state.composing.announcement;
-          if (Core.detectDates(ann.message).length) return toast('Tag every typed date first');
-          const tokens = Core.dateTokens(ann.message);
-          if (tokens.some((t) => !Core.dateSpecValid(ann.dates[t]))) return toast('Fix invalid date specs');
-          if (state.composing.rule) {
-            ann.ruleId = state.composing.rule.id;
-            ann.condition = {
-              products: state.composing.rule.products || [],
-              conditions: state.composing.rule.conditions || [],
-              matchMode: state.composing.rule.matchMode || 'all'
-            };
-          }
-          await api('/', { method: 'POST', body: { announcement: ann } });
-          toast('Published');
-          state.composing = null;
-          await reload();
-        } else if (act === 'pause-msg') {
-          syncComposerFromDom();
-          const ann = state.composing.announcement;
-          ann.active = ann.active === false;
-          await api('/', { method: 'POST', body: { announcement: ann } });
-          await reload();
+          const phone = document.getElementById('ann-phone-host');
+          if (phone) phone.innerHTML = phoneHtml();
+        } else if (act === 'publish') await persist('publish');
+        else if (act === 'save-draft') await persist('draft');
+        else if (act === 'pause-msg') {
+          const st = msgStatus(state.composing.announcement);
+          await persist(st === 'paused' ? 'resume' : 'pause');
         } else if (act === 'del-msg') {
+          if (!window.confirm('Delete this message?')) return;
           const id = state.composing.announcement.id;
           if (id) await api('/remove', { method: 'POST', body: { id } });
           state.composing = null;
@@ -633,11 +1043,9 @@
         } else if (act === 'tr-ann') {
           state.trAnn = state.trAnn === btn.getAttribute('data-id') ? '' : btn.getAttribute('data-id');
           render();
-        } else if (act === 'view-text') {
-          window.alert(btn.getAttribute('data-text') || '');
-        } else if (act === 'remind-one') {
-          await remindEmployee(btn.getAttribute('data-emp'), btn.getAttribute('data-order'));
-        } else if (act === 'remind-all') {
+        } else if (act === 'view-text') window.alert(btn.getAttribute('data-text') || '');
+        else if (act === 'remind-one') await remindEmployee(btn.getAttribute('data-emp'), btn.getAttribute('data-order'));
+        else if (act === 'remind-all') {
           const pending = [];
           ((state.tracking && state.tracking.announcements) || []).forEach((r) => {
             (r.employees || []).forEach((e) => { if (e.sent < e.total) pending.push(e.name); });
@@ -654,18 +1062,17 @@
     host.oninput = (ev) => {
       if (!ev.target) return;
       if (ev.target.id === 'ann-msg-body' || ev.target.id === 'ann-msg-title' || ev.target.id === 'ann-date-fmt') {
-        syncComposerFromDom();
-        clearTimeout(state.previewTimer);
-        state.previewTimer = setTimeout(() => { render(); loadComposerPreview(); }, 350);
-      }
-      if (ev.target.id === 'ann-col-tok' && ev.target.value) {
-        const ta = document.getElementById('ann-msg-body');
-        const tok = `{col:${ev.target.value}}`;
-        const start = ta.selectionStart || ta.value.length;
-        ta.value = ta.value.slice(0, start) + tok + ta.value.slice(start);
-        ev.target.value = '';
-        syncComposerFromDom();
-        render();
+        syncFromDom();
+        const c = state.composing;
+        const toks = Core.dateTokens((c && c.announcement.message) || '').join();
+        const lits = Core.detectDates((c && c.announcement.message) || '').map((d) => d.raw).join();
+        if (c && (toks !== c._tokSig || lits !== c._litSig)) {
+          c._tokSig = toks;
+          c._litSig = lits;
+          patchDatesAndPreview();
+        } else {
+          patchSoft();
+        }
       }
       if (ev.target.id === 'ann-tr-q') {
         state.trQ = ev.target.value;
@@ -674,31 +1081,54 @@
         state.trTimer = setTimeout(() => {
           render();
           const el = document.getElementById('ann-tr-q');
-          if (el) { el.focus(); el.value = val; try { el.setSelectionRange(val.length, val.length); } catch (_) {} }
+          if (el) { el.focus(); el.value = val; try { el.setSelectionRange(val.length, val.length); } catch (_) { /* ignore */ } }
         }, 280);
       }
-      if (ev.target.id === 'ann-tr-status') { state.trFilter = ev.target.value; render(); }
     };
     host.onchange = (ev) => {
       if (!ev.target) return;
-      if (ev.target.id === 'ann-tr-status') { state.trFilter = ev.target.value; render(); return; }
-      if (ev.target.hasAttribute('data-ann-fixed') || ev.target.hasAttribute('data-ann-col')) {
-        syncComposerFromDom();
-        render();
+      if (ev.target.id === 'ann-who') applyWho(ev.target.value);
+      else if (ev.target.id === 'ann-col-tok' && ev.target.value) {
+        insertAtCaret(`{col:${ev.target.value}}`);
+        ev.target.value = '';
+      } else if (ev.target.id === 'ann-date-fmt') {
+        syncFromDom();
+        patchDatesAndPreview();
+      } else if (ev.target.id === 'ann-tr-status') { state.trFilter = ev.target.value; render(); }
+      else if (ev.target.hasAttribute('data-ann-fixed') || ev.target.hasAttribute('data-ann-col')) {
+        syncFromDom();
+        patchDatesAndPreview();
       }
     };
-    host.addEventListener('toggle', (ev) => {
-      const d = ev.target;
-      if (!d || !d.getAttribute) return;
-      const k = d.getAttribute('data-ann-emp');
-      if (!k) return;
-      if (d.open) state.errOpen.add(k); else state.errOpen.delete(k);
-    }, true);
+    host.onkeydown = (ev) => {
+      const meta = ev.ctrlKey || ev.metaKey;
+      if (!meta || !state.composing || state.tab !== 'messages') return;
+      if (ev.key.toLowerCase() === 's') { ev.preventDefault(); persist('draft'); }
+      if (ev.key === 'Enter' && !publishBlock()) { ev.preventDefault(); persist('publish'); }
+    };
+    if (!host._annToggleBound) {
+      host._annToggleBound = true;
+      host.addEventListener('toggle', (ev) => {
+        const d = ev.target;
+        if (!d || !d.getAttribute) return;
+        const k = d.getAttribute('data-ann-emp');
+        if (!k) return;
+        if (d.open) state.errOpen.add(k); else state.errOpen.delete(k);
+      }, true);
+    }
   }
 
   function mount(host) {
     if (!host) return;
     state.host = host;
+    if (!state.bound) {
+      state.bound = true;
+      window.addEventListener('beforeunload', (e) => {
+        if (!isDirty()) return;
+        e.preventDefault();
+        e.returnValue = '';
+      });
+    }
     reload();
   }
 
