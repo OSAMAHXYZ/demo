@@ -1,4 +1,5 @@
 (function () {
+    window.__roMyTasks = true;
     // Employees choose one of only three statuses, and write a note with it.
     const STATUSES = ['Payment', 'In progress', 'Cancelled'];
     const NOT_UPDATED = '__none__'; // filter value for orders that have no status yet
@@ -44,6 +45,7 @@
     let carsData = {};
     let alertRules = [];
     let boAlerts = [];
+    let annTasks = [];
     let mcKey = '';
     let mcQuery = '';
     let mcNotice = '';
@@ -1910,6 +1912,7 @@
     }
 
     function showView(name) {
+        if (name === 'errors') name = 'inbox';
         const builder = name === 'message';
         $('overlay-message').classList.toggle('open', builder);
         $('message-scrim').classList.toggle('open', builder);
@@ -1952,12 +1955,16 @@
         if (status === 'viewed') return { label: 'Viewed', cls: 'is-viewed' };
         return { label: 'Needs action', cls: '' };
     }
+    function isLegacyMessage(item) {
+        const kind = (item && item.kind) || 'error';
+        const id = String((item && item.ruleId) || '');
+        return kind === 'message' || /-msg$/i.test(id);
+    }
     function paintOrderErrorBadge() {
         const badge = $('oe-badge');
         if (!badge) return;
-        const open = (boAlerts || [])
-            .filter((item) => (item.kind || 'error') !== 'message')
-            .reduce((sum, item) => sum + (item.orders || []).filter((order) => (order.status || 'new') === 'new').length, 0);
+        const rows = mergeTaskRows();
+        const open = rows.filter((row) => !row.done).length;
         badge.hidden = !open;
         badge.textContent = open ? String(open) : '';
     }
@@ -2533,24 +2540,65 @@
     });
     $('msg-reset').addEventListener('click', () => { ['msg-customer', 'msg-phone', 'msg-note'].forEach((id) => { $(id).value = ''; }); paintMessage(); });
 
-    function mcRows() {
-        const rows = [];
+    function mergeTaskRows() {
+        const byOrder = new Map();
+        function bucket(orderNumber, fallback) {
+            const key = String(orderNumber || '').trim() || fallback || '';
+            if (!key) return null;
+            if (!byOrder.has(key)) {
+                byOrder.set(key, {
+                    key,
+                    orderNumber: key,
+                    car: '',
+                    customer: '',
+                    vin: '',
+                    errors: [],
+                    messages: [],
+                    legacy: [],
+                    done: true
+                });
+            }
+            return byOrder.get(key);
+        }
         (boAlerts || []).forEach((item) => {
             (item.orders || []).forEach((order) => {
+                const b = bucket(order.boNumber, item.ruleId);
+                if (!b) return;
+                b.car = b.car || order.product || item.product || '';
+                b.customer = b.customer || order.customerName || order.customer || '';
                 const reserved = dataOrders().find((row) => String(row.orderNumber) === String(order.boNumber));
-                rows.push({
-                    key: item.ruleId + '::' + order.boNumber,
-                    ruleId: item.ruleId,
-                    alert: item,
-                    order,
-                    vin: reserved && reserved.vin ? reserved.vin : ''
-                });
+                if (reserved && reserved.vin) b.vin = reserved.vin;
+                if (isLegacyMessage(item)) b.legacy.push({ item, order });
+                else b.errors.push({ item, order });
             });
         });
-        return rows;
+        (annTasks || []).forEach((task) => {
+            const b = bucket(task.orderNumber, task.key);
+            if (!b) return;
+            b.car = b.car || task.car || '';
+            b.customer = b.customer || task.customer || '';
+            b.vin = b.vin || task.vin || '';
+            b.messages.push(task);
+        });
+        Array.from(byOrder.values()).forEach((row) => {
+            const errorOpen = row.errors.some((e) => ((e.order && e.order.status) || 'new') !== 'completed');
+            const msgOpen = row.messages.some((t) => (t.status || 'new') !== 'sent');
+            const legacyOpen = row.legacy.some((e) => ((e.order && e.order.status) || 'new') !== 'completed');
+            row.done = !errorOpen && !msgOpen && !legacyOpen;
+        });
+        return Array.from(byOrder.values());
+    }
+    function mcRows() {
+        return mergeTaskRows();
     }
     function mcStatus(row) {
-        const status = row.order.status || 'new';
+        if (row && row.messages && row.messages.length) {
+            const st = row.messages[0].status || 'new';
+            if (st === 'sent') return { label: 'Message sent', cls: 'is-sent' };
+            if (st === 'opened') return { label: 'WhatsApp opened · confirm', cls: 'is-viewed' };
+            return { label: 'Message to send', cls: 'is-need' };
+        }
+        const status = row && row.order && row.order.status || 'new';
         if (status === 'completed') return { label: 'Sent', cls: 'is-sent' };
         if (status === 'in_progress') return { label: 'In progress', cls: 'is-progress' };
         if (status === 'viewed') return { label: 'Viewed', cls: 'is-viewed' };
@@ -2572,106 +2620,201 @@
         const days = (date.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000;
         return days <= 3;
     }
+    function taskPills(row) {
+        const pills = [];
+        if (row.errors.length) {
+            const fixed = row.errors.every((e) => ((e.order && e.order.status) || 'new') === 'completed');
+            pills.push(fixed
+                ? '<span class="pill p-ok"><span class="dot"></span>Fixed</span>'
+                : '<span class="pill p-bad"><span class="dot"></span>Fix in BO</span>');
+        }
+        const task = row.messages[0];
+        if (task) {
+            const st = task.status || 'new';
+            if (st === 'sent') pills.push('<span class="pill p-ok"><span class="dot"></span>Message sent</span>');
+            else if (st === 'opened') pills.push('<span class="pill p-warn"><span class="dot"></span>WhatsApp opened · confirm</span>');
+            else pills.push('<span class="pill p-bad"><span class="dot"></span>Message to send</span>');
+        } else if (row.legacy.length) {
+            pills.push('<span class="pill p-warn"><span class="dot"></span>Old message</span>');
+        }
+        return pills.join('');
+    }
     function paintMessageCenter() {
         const summary = $('mc-summary');
         const list = $('mc-orders');
         if (!summary || !list) return;
-        const rows = mcRows();
+        const rows = mergeTaskRows();
+        paintOrderErrorBadge();
         const needle = mcQuery.trim().toLowerCase();
         const visible = rows.filter((row) => {
-            const blob = [row.order.boNumber, row.order.product, row.vin, row.alert.column, row.alert.errorLabel, row.alert.name, mcOrderMessage(row)].join(' ').toLowerCase();
+            const blob = [row.orderNumber, row.car, row.customer, row.vin].join(' ').toLowerCase();
             return !needle || blob.includes(needle);
         });
-        const need = rows.filter((row) => mcStatus(row).cls === 'is-need' || mcStatus(row).cls === 'is-viewed').length;
-        const sent = rows.filter((row) => mcStatus(row).cls === 'is-sent').length;
-        const soon = rows.filter((row) => mcSoon(row.order) && mcStatus(row).cls !== 'is-sent').length;
-        paintKpis(summary, [['Needs action', need, 'd-warn', 'Fix and send'], ['Sent', sent, 'd-ok', 'Messages confirmed'], ['Approaching deadlines', soon, 'd-bad', 'Within 3 days']]);
+        const toFix = rows.filter((row) => row.errors.some((e) => ((e.order && e.order.status) || 'new') !== 'completed')).length;
+        const toSend = rows.filter((row) => row.messages.some((t) => (t.status || 'new') !== 'sent')).length;
+        const done = rows.filter((row) => row.done).length;
+        paintKpis(summary, [
+            ['Orders to fix', toFix, 'd-warn', 'Fix in BO'],
+            ['Messages to send', toSend, 'd-bad', 'WhatsApp'],
+            ['Done', done, 'd-ok', 'Fixed and sent']
+        ]);
         if (!rows.length) {
-            list.innerHTML = '<p class="empty">No messages for your orders yet.</p>';
-            $('mc-work').innerHTML = '<p class="empty">When an alert is pushed for your name, the orders appear here.</p>';
+            list.innerHTML = '<p class="empty">No tasks for your orders yet.</p>';
+            $('mc-work').innerHTML = '<p class="empty">When admin pushes an error or a customer message for your name, it appears here.</p>';
             return;
         }
         if (!visible.some((row) => row.key === mcKey)) mcKey = (visible[0] && visible[0].key) || '';
         list.innerHTML = visible.map((row) => {
-            const state = mcStatus(row);
-            const pill = state.cls === 'is-sent' ? 'p-ok' : state.cls === 'is-need' ? 'p-bad' : 'p-warn';
-            const error = row.alert.errorLabel || row.alert.name || row.alert.column || 'Error';
-            const when = mcOrderDate(row.order);
+            const label = (row.errors[0] && (row.errors[0].item.errorLabel || row.errors[0].item.name))
+                || (row.messages[0] && row.messages[0].title)
+                || 'Task';
             return `<button type="button" class="mitem" aria-current="${row.key === mcKey ? 'true' : 'false'}" data-mc="${esc(row.key)}">
-                <b dir="auto">${esc(row.order.product || row.alert.product || 'Vehicle')} · ${esc(row.order.boNumber || '—')}</b>
-                <small dir="auto">${esc(error)}${when ? ` · <span class="${mcSoon(row.order) && state.cls !== 'is-sent' ? 'soon' : ''}">${esc(when)}</span>` : ''}</small>
-                <span class="pill ${pill}"><span class="dot"></span>${state.label}</span>
+                <b dir="auto">${esc(row.car || 'Vehicle')} · ${esc(row.orderNumber || '—')}</b>
+                <small dir="auto">${esc(row.customer || '—')} · ${esc(label)}</small>
+                ${taskPills(row)}
             </button>`;
         }).join('') || '<p class="empty">No orders match this search.</p>';
         list.querySelectorAll('[data-mc]').forEach((button) => button.addEventListener('click', () => {
-            const current = document.querySelector('#mc-work [data-admin-msg]');
-            if (current) mcDrafts[current.dataset.draftKey] = current.value;
             mcKey = button.dataset.mc;
             paintMessageCenter();
         }));
         paintMessageWork(rows.find((row) => row.key === mcKey));
     }
+    function fmtTaskDate(d) {
+        const Core = window.AnnouncementCore;
+        if (Core && typeof Core.formatDate === 'function') return Core.formatDate(d, 'dd.mm.yyyy');
+        const dt = d instanceof Date ? d : new Date(d);
+        if (Number.isNaN(dt.getTime())) return '—';
+        const dd = String(dt.getDate()).padStart(2, '0');
+        const mm = String(dt.getMonth() + 1).padStart(2, '0');
+        return `${dd}.${mm}.${dt.getFullYear()}`;
+    }
+    function fmtTaskStamp(iso) {
+        if (!iso) return '';
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return '';
+        return `${fmtTaskDate(dt)} · ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+    }
     function paintMessageWork(row) {
         const work = $('mc-work');
         if (!work) return;
         if (!row) {
-            work.innerHTML = '<p class="mc-empty">Select an order to read and send its message.</p>';
+            work.innerHTML = '<p class="mc-empty">Select an order to fix it and send the customer message.</p>';
             return;
         }
-        const state = mcStatus(row);
-        const draft = mcDrafts[row.key] != null ? mcDrafts[row.key] : mcOrderMessage(row);
-        const dated = hasMessageDate(draft);
-        const when = row.order.at ? new Date(row.order.at).toLocaleString() : '';
-        const pill = state.cls === 'is-sent' ? 'p-ok' : state.cls === 'is-need' ? 'p-bad' : 'p-warn';
-        work.innerHTML = `<div class="mdetail-head">
-                <h2 dir="auto">${esc(row.alert.errorLabel || row.alert.name || row.alert.column || 'Order error')}</h2>
-                <span class="pill ${pill}"><span class="dot"></span>${state.label}</span>
+        const err = row.errors[0];
+        const task = row.messages[0];
+        const legacy = row.legacy[0];
+        let html = `<div class="mdetail-head">
+                <h2 dir="auto">${esc(row.car || 'Vehicle')} · ${esc(row.orderNumber || '—')}</h2>
+                ${taskPills(row)}
             </div>
-            <p class="muted-line" dir="auto">${[row.order.product, row.order.boNumber ? 'order ' + row.order.boNumber : '', row.alert.column, row.vin ? 'VIN ' + row.vin : ''].filter(Boolean).map(esc).join(' · ')}</p>
-            ${row.alert.conditionText ? `<p class="muted-line" dir="auto"><b>Condition:</b> ${esc(row.alert.conditionText)}</p>` : ''}
-            <div class="fixline"><span class="from">${esc(row.order.incorrectValue || row.alert.incorrectValue || 'blank')}</span>${icon('chevron')}<span class="to">${esc(row.order.correctValue || row.alert.correctValue || '—')}</span></div>
-            <div class="facts">
-                <div><span>BO date</span><b>${esc(mcOrderDate(row.order) || '—')}</b></div>
-                <div><span>WhatsApp</span><b class="mono">${esc(phone(row.order.phone) || 'No number in column X')}</b></div>
-                <div><span>Saved</span><b>${esc(when || 'Not confirmed')}</b></div>
-            </div>
-            <label class="field" for="mc-message"><span>Message</span></label>
-            <textarea id="mc-message" data-admin-msg="${esc(row.ruleId)}" data-draft-key="${esc(row.key)}" rows="5" dir="auto">${esc(draft)}</textarea>
-            ${dated ? `<div class="date-step"><span>Deadline</span><button type="button" class="btn sm" id="mc-minus">−1 day</button><button type="button" class="btn sm" id="mc-plus">+1 day</button></div>` : '<p class="muted-line">This message has no date to adjust.</p>'}
-            <div class="wa"><div class="bubble" id="mc-preview" dir="auto"></div></div>
-            <div class="row-end">
-                <button type="button" class="btn" id="mc-copy">Copy message</button>
-                <button type="button" class="btn wa-btn" id="mc-wa">Send to WhatsApp</button>
-                <button type="button" class="btn primary" id="mc-sent">${state.cls === 'is-sent' ? 'Confirm sent again' : 'Mark as sent'}</button>
-            </div>
-            <p class="muted-line" id="mc-note">${esc(mcNotice || 'Send to WhatsApp opens the order phone from column X. Mark as sent only after you press Send there.')}</p>`;
-        const field = $('mc-message');
-        const paint = () => {
-            mcDrafts[row.key] = field.value;
-            $('mc-preview').textContent = field.value;
-        };
-        paint();
-        field.addEventListener('input', paint);
-        const shift = (delta) => { field.value = shiftMessageDates(field.value, delta); paint(); };
-        if ($('mc-minus')) $('mc-minus').addEventListener('click', () => shift(-1));
-        if ($('mc-plus')) $('mc-plus').addEventListener('click', () => shift(1));
-        mcNotice = '';
-        $('mc-copy').addEventListener('click', () => {
-            const done = () => { $('mc-note').textContent = 'Message copied.'; toast('Message copied', 'Paste it in WhatsApp or anywhere else.', 'd-ok'); };
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(field.value).then(done).catch(() => { field.focus(); field.select(); $('mc-note').textContent = 'Message selected. Press Ctrl+C to copy it.'; });
-            } else { field.focus(); field.select(); $('mc-note').textContent = 'Message selected. Press Ctrl+C to copy it.'; }
+            <p class="muted-line" dir="auto">${esc(row.customer || '—')}${row.vin ? ' · VIN ' + esc(row.vin) : ''}</p>`;
+        if (err) {
+            const order = err.order || {};
+            const item = err.item || {};
+            const wrong = order.incorrectValue || order.currentValue || item.incorrectValue || 'blank';
+            const right = order.correctValue || item.correctValue || '';
+            const col = item.column || order.column || 'BO file';
+            const done = (order.status || 'new') === 'completed';
+            html += `<div class="card pane" style="margin:12px 0;padding:12px">
+                <h3>1 · Fix the order</h3>
+                <div class="fixline"><span class="muted-text">${esc(col)}</span><span class="from">${esc(wrong)}</span>${right ? `${icon('chevron')}<span class="to">${esc(right)}</span>` : ''}</div>
+                ${item.conditionText ? `<p class="muted-line" dir="auto">${esc(item.conditionText)}</p>` : ''}
+                ${done ? '<p class="muted-line">Marked as fixed.</p>' : `<button type="button" class="btn" id="mt-fixed">I fixed it in the BO</button>`}
+                <p class="muted-line">It leaves this list on its own once the next BO file no longer shows the error.</p>
+            </div>`;
+        }
+        if (task) {
+            const sent = (task.status || 'new') === 'sent';
+            const Core = window.AnnouncementCore;
+            let dateNote = '';
+            if (!sent && task.datesFromSending) {
+                const n = Number(task.sendingDays);
+                const days = Number.isFinite(n) ? n : 0;
+                const today = Core && Core.addDays ? Core.addDays(new Date(), days) : new Date();
+                const tomorrow = Core && Core.addDays ? Core.addDays(new Date(), days + 1) : new Date(Date.now() + 86400000);
+                dateNote = `<p class="muted-line" style="background:rgba(217,119,6,.12);border-radius:10px;padding:8px 10px">The deadline is ${days} day${days === 1 ? '' : 's'} from the day you send. Today that is ${esc(fmtTaskDate(today))}; if you send tomorrow it becomes ${esc(fmtTaskDate(tomorrow))}.</p>`;
+            }
+            const sentLine = sent && task.sentAt
+                ? `<p class="muted-line">Sent ${esc(fmtTaskStamp(task.sentAt))} · locked</p>`
+                : '';
+            const noPhone = !task.hasPhone
+                ? '<p class="muted-line">No number in column X — pick the chat yourself.</p>'
+                : '';
+            html += `<div class="card pane" style="margin:12px 0;padding:12px">
+                <h3>2 · Send the customer this message</h3>
+                <div class="wa" style="background:#0b141a;border-radius:14px;padding:12px">
+                    <div class="bubble" id="mt-bubble" dir="rtl" style="white-space:pre-wrap;background:#005c4b;color:#fff;border-radius:12px;padding:10px 12px">${esc(task.message || '')}</div>
+                </div>
+                ${dateNote}${sentLine}${noPhone}
+                <div class="row-end">
+                    <button type="button" class="btn" id="mt-copy">Copy</button>
+                    <button type="button" class="btn wa-btn" id="mt-wa">Send on WhatsApp</button>
+                    <button type="button" class="btn primary" id="mt-sent"${sent ? ' disabled' : ''}>Mark as sent</button>
+                </div>
+            </div>`;
+        } else if (legacy) {
+            const order = legacy.order || {};
+            const item = legacy.item || {};
+            const text = order.message || item.message || '';
+            html += `<div class="card pane" style="margin:12px 0;padding:12px">
+                <h3>Old message (read only)</h3>
+                <div class="wa"><div class="bubble" dir="auto" style="white-space:pre-wrap">${esc(text)}</div></div>
+                <p class="muted-line">This was sent from the previous message system. Admin can archive it.</p>
+            </div>`;
+        }
+        work.innerHTML = html;
+        if ($('mt-fixed') && err) {
+            $('mt-fixed').addEventListener('click', () => markAlert(err.item.ruleId, 'completed', err.order.boNumber));
+        }
+        if ($('mt-copy') && task) {
+            $('mt-copy').addEventListener('click', () => {
+                const text = task.message || '';
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(() => toast('Message copied', 'Paste it in WhatsApp.', 'd-ok')).catch(() => toast('Copy blocked', 'Select the text and press Ctrl+C.', 'd-warn'));
+                }
+            });
+        }
+        if ($('mt-wa') && task) {
+            $('mt-wa').addEventListener('click', () => openAnnWhatsApp(task));
+        }
+        if ($('mt-sent') && task && (task.status || 'new') !== 'sent') {
+            $('mt-sent').addEventListener('click', () => markAnnSent(task));
+        }
+    }
+    async function openAnnWhatsApp(task) {
+        const session = readSession();
+        if (!session || !task) return;
+        const res = await fetch('/api/announcements/my-tasks/opened', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: session.token, annId: task.annId, key: task.key })
         });
-        $('mc-wa').addEventListener('click', () => {
-            const digits = openWhatsApp(field.value.trim(), row.order.phone);
-            mcNotice = digits
-                ? `WhatsApp opened for ${digits}. Mark as sent only after you press Send there.`
-                : 'This order has no number in column X. WhatsApp opened without a number.';
-            toast('WhatsApp opened', digits ? 'Press Send there, then mark the message as sent.' : 'No number in column X: pick the chat yourself.', digits ? 'd-ok' : 'd-warn');
-            if (row.order.status === 'new' || row.order.status === 'viewed') markAlert(row.ruleId, 'in_progress', row.order.boNumber);
-            else paintMessageCenter();
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            toast('WhatsApp blocked', json.error || 'Could not open the message.', 'd-bad');
+            return;
+        }
+        window.open(json.waUrl || 'https://wa.me/', '_blank', 'noopener');
+        toast(task.hasPhone ? 'WhatsApp opened' : 'Pick the chat yourself', task.hasPhone ? 'Press Send there, then mark as sent.' : 'No number in column X.', task.hasPhone ? 'd-ok' : 'd-warn');
+        await paintMyAlerts();
+    }
+    async function markAnnSent(task) {
+        const session = readSession();
+        if (!session || !task) return;
+        const res = await fetch('/api/announcements/my-tasks/sent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: session.token, annId: task.annId, key: task.key })
         });
-        $('mc-sent').addEventListener('click', () => confirmSent(row.ruleId, row.order.boNumber, field.value.trim()));
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            toast('Not saved', json.error || 'Could not mark as sent.', 'd-bad');
+            return;
+        }
+        toast('Marked as sent', 'The text is locked. Admin tracking will show Sent.', 'd-ok');
+        await paintMyAlerts();
     }
     // ---- Laptop (desktop) pop-up notifications ----
     // Uses only the browser's own Notification API: nothing is sent to email, chat apps or any outside service.
@@ -2757,9 +2900,16 @@
             (alert.orders || []).filter((order) => !order.status || order.status === 'new').forEach((order) => {
                 list.push({
                     key: 'a:' + alert.ruleId + '::' + order.boNumber,
-                    title: 'Admin message · order ' + order.boNumber,
-                    body: String(alert.name || alert.message || 'Open Messages to read and send it.').slice(0, 180)
+                    title: 'Fix this order · ' + order.boNumber,
+                    body: String(alert.name || alert.errorLabel || 'Open My tasks to fix it.').slice(0, 180)
                 });
+            });
+        });
+        (annTasks || []).filter((task) => (task.status || 'new') !== 'sent').forEach((task) => {
+            list.push({
+                key: 't:' + task.annId + '::' + task.key,
+                title: 'Message to send · ' + (task.orderNumber || ''),
+                body: String(task.title || task.message || 'Open My tasks to send it.').slice(0, 180)
             });
         });
         return list;
@@ -2866,10 +3016,21 @@
     async function paintMyAlerts() {
         const session = readSession();
         if (!session) return;
-        const res = await fetch('/api/reserved-orders/my-bo-corrections?token=' + encodeURIComponent(session.token));
-        if (!res.ok) return;
-        const data = await res.json();
-        boAlerts = data.alerts || [];
+        const token = encodeURIComponent(session.token);
+        const [corrRes, taskRes] = await Promise.all([
+            fetch('/api/reserved-orders/my-bo-corrections?token=' + token),
+            fetch('/api/announcements/my-tasks?token=' + token)
+        ]);
+        if (corrRes.ok) {
+            const data = await corrRes.json();
+            boAlerts = data.alerts || [];
+        }
+        if (taskRes.ok) {
+            const data = await taskRes.json();
+            annTasks = data.tasks || [];
+        } else {
+            annTasks = [];
+        }
         paintMessageCenter();
         paintOrderErrors();
         paintEmpNotifications();
@@ -2954,11 +3115,12 @@
         const session = readSession();
         if (!session) return;
         try {
-            const [mine, notes] = await Promise.all([
+            const [mine, notes, tasks] = await Promise.all([
                 fetch('/api/reserved-orders/my-bo-corrections?token=' + encodeURIComponent(session.token)).then((res) => (res.ok ? res.text() : '')),
-                fetch('/api/reserved-orders/my-notifications?token=' + encodeURIComponent(session.token)).then((res) => (res.ok ? res.text() : ''))
+                fetch('/api/reserved-orders/my-notifications?token=' + encodeURIComponent(session.token)).then((res) => (res.ok ? res.text() : '')),
+                fetch('/api/announcements/my-tasks?token=' + encodeURIComponent(session.token)).then((res) => (res.ok ? res.text() : ''))
             ]);
-            const stamp = mine + '|' + notes;
+            const stamp = mine + '|' + notes + '|' + tasks;
             if (lastMessagesStamp && stamp !== lastMessagesStamp) paintMyAlerts();
             lastMessagesStamp = stamp;
         } catch (e) { /* offline: try again next tick */ }

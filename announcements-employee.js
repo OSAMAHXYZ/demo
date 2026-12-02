@@ -23,6 +23,7 @@
   }
 
   function ensureUi() {
+    if (root.__roMyTasks) return false;
     const rail = document.querySelector('.rail-list, nav.jump');
     const main = document.getElementById('main');
     if (!rail || !main) return false;

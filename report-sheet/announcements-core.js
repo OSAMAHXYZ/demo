@@ -365,6 +365,18 @@
     });
   }
 
+  function sendingDayOffset(ann) {
+    const dates = (ann && ann.dates) || {};
+    const keys = Object.keys(dates);
+    for (let i = 0; i < keys.length; i += 1) {
+      const spec = dates[keys[i]];
+      if (spec && cell(spec.source) === 'relative' && (cell(spec.base) || 'sent') === 'sent') {
+        return Number(spec.days) || 0;
+      }
+    }
+    return null;
+  }
+
   function storedSentText(entry) {
     return cell((entry && (entry.text || entry.message)) || '');
   }
@@ -431,6 +443,7 @@
           sentAt: sentLocked ? (entry.at || entry.sentAt || null) : null,
           sentBy: entry && entry.by ? entry.by : '',
           datesFromSending: datesFromSending(ann),
+          sendingDays: sendingDayOffset(ann),
           sentCount: entry && entry.count ? entry.count : 0
         });
       });
@@ -594,7 +607,7 @@
     fieldsOf, rowValue, dateHeaders, orderKey, sameEmployee,
     render, normalizePhone, maskPhone, waLink,
     matchedRows: matchedRowsFixed,
-    logStatus, datesFromSending, storedSentText,
+    logStatus, datesFromSending, sendingDayOffset, storedSentText,
     salesmanMatchesNames, findMatchedOrder,
     employeeTasks, employeeOrders, tracking,
     DEFAULT_TEMPLATES, TEMPLATE_CATEGORIES,
