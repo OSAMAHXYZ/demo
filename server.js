@@ -5147,9 +5147,20 @@ function reportSheetBoFileInfo() {
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
     const parsed = BoeConditions.parseMatrix(matrix);
+    const products = BoeConditions.productsFrom(parsed.headers, parsed.rows);
+    const prodHead = BoeConditions.productHeader(parsed.headers);
+    const productCounts = {};
+    (parsed.rows || []).forEach((row) => {
+      const name = BoeConditions.rowValue
+        ? String(BoeConditions.rowValue(row, prodHead) || '').trim()
+        : String((row && row[prodHead]) || '').trim();
+      if (!name) return;
+      productCounts[name] = (productCounts[name] || 0) + 1;
+    });
     return {
       headers: parsed.headers || [],
-      products: BoeConditions.productsFrom(parsed.headers, parsed.rows),
+      products,
+      productCounts,
       rowCount: (parsed.rows || []).length,
       fileName,
       rows: parsed.rows || [],
@@ -5170,6 +5181,7 @@ app.get('/api/report-sheet/bo-error-rules', (_req, res) => {
       file: {
         headers: file.headers,
         products: file.products,
+        productCounts: file.productCounts || {},
         rowCount: file.rowCount,
         fileName: file.fileName,
       },
@@ -5189,6 +5201,32 @@ app.post('/api/report-sheet/bo-error-rules', (req, res) => {
     meta.boErrorRules = rules;
     meta.boErrorRulesAt = at;
     saveReportSheetMeta(meta);
+    try {
+      const annFile = path.join(REPORT_SHEET_DIR, 'announcements.json');
+      if (fs.existsSync(annFile)) {
+        const store = JSON.parse(fs.readFileSync(annFile, 'utf8'));
+        let dirty = false;
+        (store.announcements || []).forEach((ann) => {
+          if (!ann || !ann.ruleId) return;
+          const rule = rules.find((r) => r && r.id === ann.ruleId);
+          if (!rule) return;
+          const next = {
+            products: rule.products || [],
+            conditions: rule.conditions || [],
+            matchMode: rule.matchMode === 'any' ? 'any' : 'all'
+          };
+          if (JSON.stringify(ann.condition || {}) !== JSON.stringify(next)) {
+            ann.condition = next;
+            dirty = true;
+          }
+        });
+        if (dirty) {
+          fs.writeFileSync(annFile, JSON.stringify(store, null, 2), 'utf8');
+        }
+      }
+    } catch (syncErr) {
+      console.error('[announcements] condition sync', syncErr.message || syncErr);
+    }
     broadcastReportSheetUpdate(at);
     return res.json({ ok: true, at, rules });
   } catch (err) {

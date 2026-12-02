@@ -6,12 +6,12 @@
   const OPERATORS = ["equals", "not_equals", "contains", "not_contains", "empty", "not_empty", "gt", "lt", "in_list", "not_in_list"];
   const NEEDS_VALUE = { equals: 1, not_equals: 1, contains: 1, not_contains: 1, gt: 1, lt: 1, in_list: 1, not_in_list: 1 };
   const OPERATOR_TEXT = {
-    equals: "equals",
-    not_equals: "does not equal",
+    equals: "is",
+    not_equals: "is not",
     contains: "contains",
     not_contains: "does not contain",
     empty: "is empty",
-    not_empty: "is not empty",
+    not_empty: "is filled",
     gt: "is greater than",
     lt: "is less than",
     in_list: "is one of",
@@ -93,7 +93,7 @@
     return list.map((item) => {
       const operator = OPERATORS.includes(item && item.operator) ? item.operator : "equals";
       return {
-        column: cellString(item && item.column),
+        column: cellString(item && (item.column || item.header)),
         operator,
         values: NEEDS_VALUE[operator] ? splitValues(item && (item.values != null ? item.values : item.value)) : [],
       };
@@ -146,6 +146,10 @@
 
   function salesmanHeader(headers) {
     return findHeader(headers, ["Salesman Name", "Salesman", "Employee Name", "Employee"]) || "";
+  }
+
+  function customerHeader(headers) {
+    return findHeader(headers, ["Customer Name", "Customer", "Ship to Party Name", "Sold to Party Name", "Arabic Name Ship To Party", "Name"]) || "";
   }
 
   function carMatches(product, rule) {
@@ -246,6 +250,7 @@
     const orderHead = orderHeader(headers);
     const salesHead = salesmanHeader(headers);
     const prodHead = productHeader(headers);
+    const custHead = customerHeader(headers);
     const matchedSample = [];
     const excludedSample = [];
     const byEmpMap = {};
@@ -256,6 +261,9 @@
       const hit = rowMatches(row, rule, product);
       const boNumber = cellString(rowValue(row, orderHead)) || "Order number unavailable";
       const salesmanName = cellString(rowValue(row, salesHead)) || "Unassigned";
+      const customerName = cellString(rowValue(row, custHead));
+      const currentValue = (hit.hits || []).map((item) => `${item.header}: ${item.value || "blank"}`).join("; ")
+        || cellString(rowValue(row, conditions[0] && findHeader(headers, [conditions[0].column])));
       if (!hit.pass) {
         excludedCount += 1;
         if (excludedSample.length < 8) {
@@ -283,7 +291,9 @@
           boNumber,
           product,
           salesmanName,
-          values: (hit.hits || []).map((item) => `${item.header}: ${item.value || "blank"}`).join("; "),
+          customerName,
+          currentValue,
+          values: currentValue,
         });
       }
     });
@@ -302,6 +312,8 @@
         .sort((a, b) => b.count - a.count || String(a.name).localeCompare(String(b.name))),
       excludedSample,
       conditionText: describeRule(rule),
+      employeeCount: Object.keys(byEmpMap).filter((k) => k !== "unassigned").length,
+      noSalesman: (byEmpMap.unassigned && byEmpMap.unassigned.count) || 0,
     };
   }
 
@@ -336,6 +348,7 @@
         matchMode: raw.matchMode === "any" ? "any" : "all",
         products,
         conditions,
+        correctValue: cellString(raw.correctValue).slice(0, 200),
         active: raw.active !== false,
         submitted: raw.submitted === true,
         testedAt: Number(raw.testedAt) || 0,
@@ -358,6 +371,7 @@
     productsFrom,
     testTable,
     rowMatches,
+    rowValue,
     sanitizeRules,
     activeRules,
     productHeader,

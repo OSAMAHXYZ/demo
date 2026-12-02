@@ -500,3 +500,24 @@
   #bea .bea-fields { grid-template-columns: 1fr; }
   #bea .bea-cond-row { grid-template-columns: 1fr; }
 }
+
+#bea .bea-step { border: 1px solid var(--bea-line); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; background: var(--bea-sunk); }
+#bea .bea-step h4 { margin: 0 0 10px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--bea-muted); }
+#bea .bea-sentence { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+#bea .bea-when, #bea .bea-mode-tog { font-size: 12px; font-weight: 700; color: var(--bea-muted); min-width: 44px; }
+#bea .bea-mode-tog { cursor: pointer; border: 1px solid var(--bea-line-2); background: var(--bea-card); color: var(--bea-ink); border-radius: 8px; padding: 6px 8px; }
+#bea .bea-val-wrap { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; min-width: 140px; }
+#bea .bea-val-chip { border: 1px solid var(--bea-line-2); background: var(--bea-card); color: var(--bea-ink); border-radius: 999px; padding: 3px 8px; font-size: 11.5px; cursor: pointer; }
+#bea .bea-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--bea-line); border-radius: 12px; margin: 0 0 8px; cursor: pointer; }
+#bea .bea-choice.is-on { border-color: rgba(61, 220, 151, .4); background: rgba(61, 220, 151, .06); }
+#bea .bea-choice b { display: block; }
+#bea .bea-choice small { display: block; color: var(--bea-muted); }
+#bea .bea-live-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+#bea .bea-live-kpis em { display: block; font-style: normal; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--bea-muted); }
+#bea .bea-live-kpis b { font-size: 20px; }
+#bea .bea-emp-bars { display: flex; flex-direction: column; gap: 6px; }
+#bea .bea-emp-bar { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+#bea .bea-emp-bar i { display: block; height: 6px; border-radius: 99px; background: var(--bea-red); }
+#bea .bea-item-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#bea .bea-pill.ok { color: var(--bea-ok); border-color: rgba(61, 220, 151, .35); }
+#bea .bea-pill.msg { color: var(--bea-warn); border-color: rgba(245, 184, 75, .35); }

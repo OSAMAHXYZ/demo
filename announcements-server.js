@@ -368,23 +368,35 @@ module.exports = function createAnnouncementsRouter(options) {
         employees.add(Core.cell(Core.rowValue(row, fields.salesman)) || '—');
         if (!Core.normalizePhone(Core.rowValue(row, fields.phone))) noPhone += 1;
       });
-      const previews = rows.slice(0, 5).map((row) => {
+      const headers = bo.table.headers || [];
+      const samples = rows.slice(0, 3).map((row) => {
+        const plain = {};
+        headers.forEach((h) => { if (h) plain[h] = Core.rowValue(row, h); });
         const employee = Core.cell(Core.rowValue(row, fields.salesman));
+        const phone = Core.normalizePhone(Core.rowValue(row, fields.phone));
         return {
+          row: plain,
           employee,
           orderNumber: Core.cell(Core.rowValue(row, fields.order)),
           car: Core.cell(Core.rowValue(row, fields.product)),
           customer: Core.cell(Core.rowValue(row, fields.customer)),
-          message: Core.render(ann.message, {
-            row, fields, employeeName: employee, sentAt: new Date(), dates: ann.dates, dateFormat: ann.dateFormat
-          })
+          phoneMasked: Core.maskPhone(phone),
+          hasPhone: !!phone
         };
       });
+      const previews = samples.map((p) => Object.assign({}, p, {
+        message: Core.render(ann.message, {
+          row: p.row, fields, employeeName: p.employee, sentAt: new Date(), dates: ann.dates, dateFormat: ann.dateFormat
+        })
+      }));
       res.json({
         orderCount: rows.length,
         employeeCount: employees.size,
         noPhone,
         fields,
+        headers,
+        dateHeaders: Core.dateHeaders(bo.table),
+        samples,
         previews
       });
     } catch (err) {

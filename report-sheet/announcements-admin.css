@@ -100,3 +100,14 @@
 .ann-pm-days{display:flex;align-items:center;gap:6px;font-size:13px}
 .ann-pm-days b{min-width:76px;text-align:center}
 .ann-pm-ex{background:#075e54;color:#e7ffdb;border-radius:12px 12px 4px 12px;padding:10px 12px;font-size:13px;white-space:pre-wrap;max-height:160px;overflow:auto}
+.ann-composer{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:14px;align-items:start}
+.ann-comp-left,.ann-comp-right{display:flex;flex-direction:column;gap:10px}
+.ann-wa-preview{background:#0b141a;border-radius:16px;padding:12px}
+.ann-wa-bg{background:#0b141a}
+.ann-wa-meta{color:#93a0b8;font-size:12px;margin-bottom:8px}
+.ann-bubble{background:#005c4b;color:#fff;border-radius:12px;padding:10px 12px;white-space:pre-wrap;font-size:13.5px}
+.ann-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ann-card.is-sel{border-color:rgba(255,45,66,.55);box-shadow:0 0 0 2px rgba(255,45,66,.12)}
+.ann-pill.bad{color:#ff8a96;border-color:rgba(255,45,66,.4);background:rgba(255,45,66,.08)}
+.ann-emp>summary{display:flex;gap:10px;align-items:center;justify-content:space-between}
+@media (max-width:900px){.ann-composer{grid-template-columns:1fr}}
