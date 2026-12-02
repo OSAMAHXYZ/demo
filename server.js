@@ -9108,65 +9108,34 @@ try {
       if (typeof announcementHooks.broadcast === 'function') announcementHooks.broadcast();
     },
     getBackOrderTable() {
-      const CoreAnn = require('./announcements-core');
-      function fieldScore(table) {
-        const f = CoreAnn.fieldsOf((table && table.headers) || []);
-        return ['salesman', 'customer', 'phone', 'order', 'product', 'vin']
-          .reduce((n, key) => n + (f[key] ? 1 : 0), 0);
-      }
-      function recover(table) {
-        const headers = Array.isArray(table.headers) ? table.headers : [];
-        const named = headers.filter((h) => String(h || '').trim());
-        const rows = Array.isArray(table.rows) ? table.rows : [];
-        if (named.length) return { headers, rows, fileName: table.fileName || '' };
-        const sample = rows.find((row) => row && typeof row === 'object' && !Array.isArray(row));
-        const keys = sample
-          ? Object.keys(sample).filter((key) => key && !String(key).startsWith('__'))
-          : [];
-        return { headers: keys.length ? keys : headers, rows, fileName: table.fileName || '' };
-      }
-      function parsePushed() {
-        const empty = { headers: [], rows: [], fileName: '' };
-        try {
-          const boPath = typeof reportSheetFilePath === 'function' ? reportSheetFilePath('backorder') : null;
-          if (!boPath || !fs.existsSync(boPath)) return empty;
-          const buf = fs.readFileSync(boPath);
-          const meta = typeof loadReportSheetMeta === 'function' ? loadReportSheetMeta() : {};
-          const fileName = (meta.fileNames && meta.fileNames.backorder) || 'Back Order';
-          const parsedRo = reservedOrdersApi.backOrderTableFromBuffer(buf);
-          const fromRo = recover({
-            headers: parsedRo.headers || [],
-            rows: parsedRo.rows || [],
-            fileName
-          });
-          let fromBoe = empty;
-          try {
-            const XLSX = require('xlsx');
-            const Boe = require('./report-sheet/bo-error-conditions');
-            const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
-            const sheet = wb.Sheets[wb.SheetNames[0]];
-            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
-            const parsed = Boe.parseMatrix(matrix);
-            fromBoe = recover({ headers: parsed.headers || [], rows: parsed.rows || [], fileName });
-          } catch (_) { /* keep reserved-orders parse */ }
-          return fieldScore(fromBoe) > fieldScore(fromRo) ? fromBoe : fromRo;
-        } catch (err) {
-          console.error('[announcements] BO table', err.message || err);
-          return empty;
-        }
-      }
-      const pushed = parsePushed();
-      let hub = null;
+      const empty = { headers: [], rows: [], fileName: '' };
       try {
-        const raw = typeof readBoHubToyota === 'function' ? readBoHubToyota() : null;
-        if (raw) hub = recover({ headers: raw.headers || [], rows: raw.rows || [], fileName: raw.fileName || 'BO hub (Toyota)' });
-      } catch (_) { hub = null; }
-      const pushedScore = fieldScore(pushed);
-      const hubScore = hub ? fieldScore(hub) : 0;
-      if (hub && hubScore > pushedScore && (hub.rows || []).length >= (pushed.rows || []).length) return hub;
-      if (pushedScore > 0 || (pushed.rows || []).length) return pushed;
-      if (hub && (hub.rows || []).length) return hub;
-      return pushed;
+        const boPath = typeof reportSheetFilePath === 'function' ? reportSheetFilePath('backorder') : null;
+        if (boPath && fs.existsSync(boPath)) {
+          const table = reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
+          if ((table.rows || []).length) {
+            const meta = typeof loadReportSheetMeta === 'function' ? loadReportSheetMeta() : {};
+            return {
+              headers: table.headers || [],
+              rows: table.rows,
+              fileName: (meta.fileNames && meta.fileNames.backorder) || 'Back Order'
+            };
+          }
+        }
+      } catch (err) {
+        console.error('[announcements] BO table', err.message || err);
+      }
+      try {
+        const hub = typeof readBoHubToyota === 'function' ? readBoHubToyota() : null;
+        if (hub && (hub.rows || []).length) {
+          return {
+            headers: hub.headers || [],
+            rows: hub.rows,
+            fileName: hub.fileName || 'BO hub (Toyota)'
+          };
+        }
+      } catch (_) { /* use empty */ }
+      return empty;
     }
   }));
 } catch (annErr) {

@@ -210,7 +210,7 @@ module.exports = function createAnnouncementsRouter(options) {
 
   async function loadBoTable() {
     const now = Date.now();
-    if (boCache.table && now - boCache.at < 60000) return boCache;
+    if (boCache.table && (boCache.table.rows || []).length && now - boCache.at < 60000) return boCache;
     let table = { headers: [], rows: [] };
     let fileName = '';
     if (getBackOrderTable) {
