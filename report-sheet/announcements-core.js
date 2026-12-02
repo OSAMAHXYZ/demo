@@ -348,21 +348,72 @@
     });
   }
 
+  function logStatus(entry) {
+    if (!entry || typeof entry !== 'object') return 'new';
+    const st = cell(entry.status);
+    if (st === 'opened' || st === 'sent' || st === 'new') return st;
+    if (entry.at || entry.sentAt) return 'sent';
+    if (entry.openedAt) return 'opened';
+    return 'new';
+  }
+
+  function datesFromSending(ann) {
+    const dates = (ann && ann.dates) || {};
+    return Object.keys(dates).some((k) => {
+      const spec = dates[k];
+      return spec && cell(spec.source) === 'relative' && (cell(spec.base) || 'sent') === 'sent';
+    });
+  }
+
+  function storedSentText(entry) {
+    return cell((entry && (entry.text || entry.message)) || '');
+  }
+
+  function salesmanMatchesNames(salesman, names) {
+    return (Array.isArray(names) ? names : [names]).some((name) => sameEmployee(salesman, name));
+  }
+
+  function findMatchedOrder(ann, table, key) {
+    const fields = fieldsOf((table && table.headers) || []);
+    const row = matchedRowsFixed(ann, table).find((r) => orderKey(r, fields) === key);
+    return row ? { row, fields } : null;
+  }
+
   function employeeTasks(store, table, employeeName, now) {
+    const names = Array.isArray(employeeName) ? employeeName : [employeeName];
     const anns = ((store && store.announcements) || []).filter((a) => a && a.active !== false);
     const headers = (table && table.headers) || [];
     const fields = fieldsOf(headers);
     const log = (store && store.log) || {};
     const at = now || new Date();
+    const seen = new Set();
     const out = [];
     anns.forEach((ann) => {
       matchedRowsFixed(ann, table).forEach((row) => {
-        if (!sameEmployee(rowValue(row, fields.salesman), employeeName)) return;
+        const salesman = rowValue(row, fields.salesman);
+        if (!salesmanMatchesNames(salesman, names)) return;
         const key = orderKey(row, fields);
         const logKey = `${ann.id}::${key}`;
+        if (seen.has(logKey)) return;
+        seen.add(logKey);
         const entry = log[logKey];
-        const sentAt = entry && entry.at ? new Date(entry.at) : at;
+        const status = logStatus(entry);
+        const sentLocked = status === 'sent';
+        const locked = storedSentText(entry);
+        const renderAt = sentLocked && (entry.at || entry.sentAt)
+          ? new Date(entry.at || entry.sentAt)
+          : at;
         const phone = normalizePhone(rowValue(row, fields.phone));
+        const message = sentLocked && locked
+          ? locked
+          : render(ann.message, {
+            row,
+            fields,
+            employeeName: cell(salesman),
+            sentAt: renderAt,
+            dates: ann.dates || {},
+            dateFormat: ann.dateFormat || 'dd/mm/yyyy'
+          });
         out.push({
           annId: ann.id,
           title: ann.title || '',
@@ -370,12 +421,16 @@
           orderNumber: cell(rowValue(row, fields.order)),
           car: cell(rowValue(row, fields.product)),
           customer: cell(rowValue(row, fields.customer)),
+          vin: cell(rowValue(row, fields.vin)),
           phone,
           phoneMasked: maskPhone(phone),
-          message: render(ann.message, {
-            row, fields, employeeName, sentAt, dates: ann.dates || {}, dateFormat: ann.dateFormat || 'dd/mm/yyyy'
-          }),
-          sentAt: entry && entry.at ? entry.at : null,
+          hasPhone: !!phone,
+          message,
+          status,
+          openedAt: entry && entry.openedAt ? entry.openedAt : null,
+          sentAt: sentLocked ? (entry.at || entry.sentAt || null) : null,
+          sentBy: entry && entry.by ? entry.by : '',
+          datesFromSending: datesFromSending(ann),
           sentCount: entry && entry.count ? entry.count : 0
         });
       });
@@ -413,39 +468,54 @@
     return anns.map((ann) => {
       const rows = matchedRowsFixed(ann, table);
       const byEmp = new Map();
+      let noPhone = 0;
       rows.forEach((row) => {
         const name = cell(rowValue(row, fields.salesman)) || '—';
         const key = orderKey(row, fields);
         const entry = log[`${ann.id}::${key}`];
-        if (!byEmp.has(name)) byEmp.set(name, { name, total: 0, sent: 0, lastAt: '', orders: [] });
+        const status = logStatus(entry);
+        const phone = normalizePhone(rowValue(row, fields.phone));
+        if (!phone) noPhone += 1;
+        if (!byEmp.has(name)) byEmp.set(name, { name, total: 0, sent: 0, opened: 0, lastAt: '', orders: [] });
         const emp = byEmp.get(name);
         emp.total += 1;
-        const sentAt = entry && entry.at ? entry.at : null;
-        if (sentAt) {
+        const sentAt = status === 'sent' ? (entry.at || entry.sentAt || null) : null;
+        if (status === 'sent') {
           emp.sent += 1;
-          if (!emp.lastAt || String(sentAt) > String(emp.lastAt)) emp.lastAt = sentAt;
+          if (sentAt && (!emp.lastAt || String(sentAt) > String(emp.lastAt))) emp.lastAt = sentAt;
+        } else if (status === 'opened') {
+          emp.opened += 1;
         }
         emp.orders.push({
           key,
           orderNumber: cell(rowValue(row, fields.order)),
           car: cell(rowValue(row, fields.product)),
           customer: cell(rowValue(row, fields.customer)),
-          hasPhone: !!normalizePhone(rowValue(row, fields.phone)),
+          phoneMasked: maskPhone(phone),
+          hasPhone: !!phone,
+          status,
+          openedAt: entry && entry.openedAt ? entry.openedAt : null,
           sentAt,
-          sentBy: entry && entry.by ? entry.by : ''
+          sentBy: entry && entry.by ? entry.by : '',
+          text: status === 'sent' ? storedSentText(entry) : ''
         });
       });
       const employees = Array.from(byEmp.values()).sort((a, b) => a.name.localeCompare(b.name));
       const total = rows.length;
       const sent = employees.reduce((n, e) => n + e.sent, 0);
+      const opened = employees.reduce((n, e) => n + e.opened, 0);
       return {
         id: ann.id,
         title: ann.title || '',
         active: ann.active !== false,
         ruleId: ann.ruleId || '',
         products: (ann.condition && ann.condition.products) || [],
+        datesFromSending: datesFromSending(ann),
         total,
         sent,
+        opened,
+        notSent: Math.max(0, total - sent),
+        noPhone,
         employees
       };
     });
@@ -524,6 +594,8 @@
     fieldsOf, rowValue, dateHeaders, orderKey, sameEmployee,
     render, normalizePhone, maskPhone, waLink,
     matchedRows: matchedRowsFixed,
+    logStatus, datesFromSending, storedSentText,
+    salesmanMatchesNames, findMatchedOrder,
     employeeTasks, employeeOrders, tracking,
     DEFAULT_TEMPLATES, TEMPLATE_CATEGORIES,
     cleanAnnouncement, cleanTemplate

@@ -186,6 +186,97 @@ async function main() {
   const annTrack = (tracking.body.announcements || []).find((a) => a.id === 'a1');
   assert.ok(annTrack, 'tracking missing announcement');
   assert.ok(annTrack.sent >= 1, 'tracking should count send');
+  const sentEmp = (annTrack.employees || []).find((e) => e.name === 'Ahmed Al Harbi');
+  assert.ok(sentEmp && sentEmp.sent >= 1);
+  assert.strictEqual(Core.logStatus({ at: '2026-11-25T00:00:00.000Z' }), 'sent');
+  const lockedOrder = (sentEmp.orders || []).find((o) => o.orderNumber === '7022105');
+  assert.ok(lockedOrder);
+  assert.strictEqual(lockedOrder.status, 'sent');
+  assert.ok(lockedOrder.text && !String(lockedOrder.text).includes('{date'));
+
+  const sessions = {
+    tok1: {
+      name: 'Ahmed Al Harbi',
+      recordId: 'emp-ahmed',
+      matchedSalesman: 'Ahmed Al Harbi',
+      editFor: []
+    }
+  };
+  const appTasks = express();
+  appTasks.use(express.json({ limit: '2mb' }));
+  appTasks.use('/api/announcements', createAnnouncementsRouter({
+    express,
+    dataFile,
+    adminPassword: 'test-pass',
+    getBackOrderTable: () => makeTable(),
+    sessionUser(token) { return sessions[token] || null; },
+    employeeNames(user) { return [user.name, user.matchedSalesman].concat(user.editFor || []); },
+    broadcast() { /* no-op */ }
+  }));
+
+  const noTok = await request(appTasks, 'GET', '/api/announcements/my-tasks');
+  assert.strictEqual(noTok.status, 401);
+
+  const mineTok = await request(appTasks, 'GET', '/api/announcements/my-tasks?token=tok1');
+  assert.strictEqual(mineTok.status, 200, JSON.stringify(mineTok.body));
+  assert.ok(Array.isArray(mineTok.body.tasks) && mineTok.body.tasks.length >= 1);
+  mineTok.body.tasks.forEach((t) => {
+    assert.strictEqual(t.phone, undefined);
+    assert.ok(!('phone' in t));
+    assert.strictEqual(typeof t.hasPhone, 'boolean');
+    assert.strictEqual(t.orderNumber, '7022105');
+    assert.strictEqual(t.status, 'sent');
+  });
+
+  const otherAnn = await request(app, 'POST', '/api/announcements/', {
+    password: 'test-pass',
+    announcement: {
+      id: 'a2',
+      title: 'Follow up',
+      message: 'Hi {customerName} by {date1}',
+      dateFormat: 'dd/mm/yyyy',
+      dates: { date1: { source: 'relative', base: 'sent', days: 3 } },
+      condition: {
+        products: ['FORTUNER'],
+        conditions: [{ column: 'Product', operator: 'equals', values: ['FORTUNER'] }],
+        matchMode: 'all'
+      },
+      active: true
+    }
+  });
+  assert.strictEqual(otherAnn.status, 200, JSON.stringify(otherAnn.body));
+
+  const openOther = await request(appTasks, 'POST', '/api/announcements/my-tasks/opened', {
+    token: 'tok1',
+    annId: 'a2',
+    key: '7022999|VINBBB222'
+  });
+  assert.strictEqual(openOther.status, 403);
+
+  const opened = await request(appTasks, 'POST', '/api/announcements/my-tasks/opened', {
+    token: 'tok1',
+    annId: 'a2',
+    key: '7022105|VINAAA111'
+  });
+  assert.strictEqual(opened.status, 200, JSON.stringify(opened.body));
+  assert.ok(opened.body.waUrl && opened.body.waUrl.indexOf('wa.me/966551234567') >= 0);
+  assert.ok(opened.body.text && !String(opened.body.text).includes('{date1}'));
+
+  const marked = await request(appTasks, 'POST', '/api/announcements/my-tasks/sent', {
+    token: 'tok1',
+    annId: 'a2',
+    key: '7022105|VINAAA111'
+  });
+  assert.strictEqual(marked.status, 200, JSON.stringify(marked.body));
+  assert.strictEqual(marked.body.entry.status, 'sent');
+  const lockedText = marked.body.entry.text;
+
+  const after = await request(appTasks, 'GET', '/api/announcements/my-tasks?token=tok1');
+  const a2 = (after.body.tasks || []).find((t) => t.annId === 'a2');
+  assert.ok(a2);
+  assert.strictEqual(a2.status, 'sent');
+  assert.strictEqual(a2.message, lockedText);
+  assert.strictEqual(a2.datesFromSending, true);
 
   // corrupt file → 503 on writes, original preserved
   const corruptDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ann-corrupt-'));

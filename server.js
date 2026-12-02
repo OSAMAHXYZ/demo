@@ -9083,12 +9083,30 @@ try {
 }
 
 // Announcement feature (own store only — never writes reserved/BO live files).
+const announcementHooks = {
+  sessionUser: null,
+  employeeNames: null,
+  broadcast: null,
+};
 try {
   const createAnnouncementsRouter = require('./announcements-server');
   app.use('/api/announcements', createAnnouncementsRouter({
     express,
     dataFile: path.join(REPORT_SHEET_DIR, 'announcements.json'),
     adminPassword: process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
+    sessionUser(token) {
+      return typeof announcementHooks.sessionUser === 'function'
+        ? announcementHooks.sessionUser(token)
+        : null;
+    },
+    employeeNames(user) {
+      return typeof announcementHooks.employeeNames === 'function'
+        ? announcementHooks.employeeNames(user)
+        : [user && user.name, user && user.matchedSalesman].concat((user && user.editFor) || []);
+    },
+    broadcast() {
+      if (typeof announcementHooks.broadcast === 'function') announcementHooks.broadcast();
+    },
     getBackOrderTable() {
       try {
         const hub = typeof readBoHubToyota === 'function' ? readBoHubToyota() : null;
@@ -9166,6 +9184,20 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
     };
   }
 });
+
+if (reservedOrdersHub) {
+  announcementHooks.sessionUser = (token) => (
+    typeof reservedOrdersHub.sessionUser === 'function'
+      ? reservedOrdersHub.sessionUser(token)
+      : null
+  );
+  announcementHooks.employeeNames = (user) => (
+    typeof reservedOrdersHub.staffEditNames === 'function'
+      ? reservedOrdersHub.staffEditNames(user)
+      : [user && user.name, user && user.matchedSalesman].concat((user && user.editFor) || [])
+  );
+  announcementHooks.broadcast = () => broadcastReservedOrdersUpdate(Date.now());
+}
 
 require('./lease-calculator-api').attachLeaseCalculatorApi(app, {
   password: '1234'

@@ -20,6 +20,9 @@ module.exports = function createAnnouncementsRouter(options) {
   const adminPassword = options.adminPassword;
   const isAdminFn = typeof options.isAdmin === 'function' ? options.isAdmin : null;
   const resolveEmployeeFn = typeof options.resolveEmployee === 'function' ? options.resolveEmployee : null;
+  const sessionUserFn = typeof options.sessionUser === 'function' ? options.sessionUser : null;
+  const employeeNamesFn = typeof options.employeeNames === 'function' ? options.employeeNames : null;
+  const broadcastFn = typeof options.broadcast === 'function' ? options.broadcast : null;
   const getBackOrderTable = typeof options.getBackOrderTable === 'function' ? options.getBackOrderTable : null;
   const selfBaseUrl = options.selfBaseUrl || '';
   const router = express.Router();
@@ -127,6 +130,80 @@ module.exports = function createAnnouncementsRouter(options) {
       } catch (_) { /* fall through */ }
     }
     return Core.cell((req.query && req.query.employee) || (req.body && req.body.employee) || '');
+  }
+
+  function requestToken(req) {
+    return String((req.body && req.body.token) || (req.query && req.query.token) || '').trim();
+  }
+
+  function sessionUser(req) {
+    if (!sessionUserFn) return null;
+    try { return sessionUserFn(requestToken(req)) || null; } catch (_) { return null; }
+  }
+
+  function namesFor(user) {
+    if (!user) return [];
+    if (employeeNamesFn) {
+      try {
+        const list = employeeNamesFn(user);
+        if (Array.isArray(list) && list.length) {
+          return uniqueNames(list);
+        }
+      } catch (_) { /* fall through */ }
+    }
+    return uniqueNames([user.name, user.matchedSalesman].concat(user.editFor || []));
+  }
+
+  function uniqueNames(list) {
+    const seen = new Set();
+    const out = [];
+    (list || []).forEach((item) => {
+      const name = Core.cell(item);
+      const key = Core.fold(name);
+      if (!name || !key || seen.has(key)) return;
+      seen.add(key);
+      out.push(name);
+    });
+    return out;
+  }
+
+  function publicTask(task) {
+    if (!task) return null;
+    return {
+      annId: task.annId,
+      title: task.title || '',
+      key: task.key,
+      orderNumber: task.orderNumber || '',
+      car: task.car || '',
+      customer: task.customer || '',
+      vin: task.vin || '',
+      phoneMasked: task.phoneMasked || '',
+      hasPhone: !!task.hasPhone,
+      message: task.message || '',
+      status: task.status || 'new',
+      openedAt: task.openedAt || null,
+      sentAt: task.sentAt || null,
+      datesFromSending: !!task.datesFromSending
+    };
+  }
+
+  function pingClients() {
+    if (!broadcastFn) return;
+    try { broadcastFn(); } catch (err) {
+      console.error('[announcements] broadcast failed', err.message || err);
+    }
+  }
+
+  function findOwnedOrder(store, table, names, annId, key) {
+    const ann = ((store && store.announcements) || []).find((a) => a && a.id === annId);
+    if (!ann || ann.active === false) return { error: 'Announcement not found', status: 400 };
+    const hit = Core.findMatchedOrder(ann, table, key);
+    if (!hit) return { error: 'Order does not match announcement', status: 403 };
+    const salesman = Core.rowValue(hit.row, hit.fields.salesman);
+    if (!Core.salesmanMatchesNames(salesman, names)) {
+      return { error: 'Order belongs to another employee', status: 403 };
+    }
+    return { ann, row: hit.row, fields: hit.fields };
   }
 
   async function loadBoTable() {
@@ -394,6 +471,120 @@ module.exports = function createAnnouncementsRouter(options) {
         message: message || (prev && prev.message) || ''
       };
       save(store);
+      res.json({ ok: true, entry: store.log[logKey] });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.get('/my-tasks', async (req, res) => {
+    try {
+      const user = sessionUser(req);
+      if (!user) return res.status(401).json({ error: 'Sign in again.' });
+      const names = namesFor(user);
+      if (!names.length) return res.json({ tasks: [] });
+      const store = load();
+      const bo = await loadBoTable();
+      const tasks = Core.employeeTasks(store, bo.table, names, new Date()).map(publicTask);
+      res.json({ tasks });
+    } catch (err) {
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/my-tasks/opened', async (req, res) => {
+    try {
+      if (refuseIfCorrupt(res)) return;
+      const user = sessionUser(req);
+      if (!user) return res.status(401).json({ error: 'Sign in again.' });
+      const names = namesFor(user);
+      const body = req.body || {};
+      const annId = Core.cell(body.annId);
+      const key = Core.cell(body.key);
+      if (!annId || !key) return res.status(400).json({ error: 'annId and key required' });
+      const store = load();
+      const bo = await loadBoTable();
+      const owned = findOwnedOrder(store, bo.table, names, annId, key);
+      if (owned.error) return res.status(owned.status).json({ error: owned.error });
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const logKey = `${annId}::${key}`;
+      const prev = store.log[logKey] || {};
+      const alreadySent = Core.logStatus(prev) === 'sent';
+      const text = alreadySent && Core.storedSentText(prev)
+        ? Core.storedSentText(prev)
+        : Core.render(owned.ann.message, {
+          row: owned.row,
+          fields: owned.fields,
+          employeeName: user.name,
+          sentAt: now,
+          dates: owned.ann.dates || {},
+          dateFormat: owned.ann.dateFormat || 'dd/mm/yyyy'
+        });
+      const phone = Core.rowValue(owned.row, owned.fields.phone);
+      store.log[logKey] = Object.assign({}, prev, {
+        status: alreadySent ? 'sent' : 'opened',
+        openedAt: nowIso,
+        openedText: text,
+        by: user.name,
+        byRecordId: user.recordId || ''
+      });
+      save(store);
+      pingClients();
+      res.json({ waUrl: Core.waLink(phone, text), text });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/my-tasks/sent', async (req, res) => {
+    try {
+      if (refuseIfCorrupt(res)) return;
+      const user = sessionUser(req);
+      if (!user) return res.status(401).json({ error: 'Sign in again.' });
+      const names = namesFor(user);
+      const body = req.body || {};
+      const annId = Core.cell(body.annId);
+      const key = Core.cell(body.key);
+      if (!annId || !key) return res.status(400).json({ error: 'annId and key required' });
+      const store = load();
+      const bo = await loadBoTable();
+      const owned = findOwnedOrder(store, bo.table, names, annId, key);
+      if (owned.error) return res.status(owned.status).json({ error: owned.error });
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const logKey = `${annId}::${key}`;
+      const prev = store.log[logKey] || {};
+      const openedAt = prev.openedAt ? new Date(prev.openedAt) : null;
+      const openedFresh = openedAt && !Number.isNaN(openedAt.getTime())
+        && (now.getTime() - openedAt.getTime()) < 24 * 60 * 60 * 1000;
+      const text = openedFresh && Core.cell(prev.openedText)
+        ? Core.cell(prev.openedText)
+        : Core.render(owned.ann.message, {
+          row: owned.row,
+          fields: owned.fields,
+          employeeName: user.name,
+          sentAt: now,
+          dates: owned.ann.dates || {},
+          dateFormat: owned.ann.dateFormat || 'dd/mm/yyyy'
+        });
+      store.log[logKey] = {
+        status: 'sent',
+        at: nowIso,
+        sentAt: nowIso,
+        lastAt: nowIso,
+        openedAt: prev.openedAt || nowIso,
+        openedText: prev.openedText || text,
+        text,
+        message: text,
+        by: user.name,
+        byRecordId: user.recordId || '',
+        count: (prev.count || 0) + 1
+      };
+      save(store);
+      pingClients();
       res.json({ ok: true, entry: store.log[logKey] });
     } catch (err) {
       if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
