@@ -538,7 +538,7 @@ function reportSheetFilePath(slot) {
   return path.join(REPORT_SHEET_FILES, id);
 }
 
-const reservedOrdersApi = require('./toyota-internal-lease-calculator-main/reserved-orders-core');
+const reservedOrdersApi = require('./reserved-orders-core');
 let reservedOrdersHub = null;
 function broadcastReservedOrdersUpdate(updatedAt) {
   const payload = JSON.stringify({ type: 'reserved_orders_updated', updatedAt: updatedAt || '' });
@@ -9167,11 +9167,11 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
   }
 });
 
-require('./toyota-internal-lease-calculator-main/lease-calculator-api').attachLeaseCalculatorApi(app, {
+require('./lease-calculator-api').attachLeaseCalculatorApi(app, {
   password: '1234'
 });
 
-require('./toyota-internal-lease-calculator-main/bo-data-api').attachBoDataApi(app, {
+require('./bo-data-api').attachBoDataApi(app, {
   XLSX,
   express,
   dir: path.join(PERSISTENT_ROOT, 'bo-data'),
