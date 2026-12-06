@@ -1878,6 +1878,7 @@ const SEEDED_EMPLOYEES = [
 }]);
 
 function attachReservedOrders(app, options) {
+    const API = String(options.apiBase || '/api/reserved-orders').replace(/\/+$/, '');
     const liveFile = path.join(options.storeDir, 'reserved-orders-live.json');
     const soldFile = path.join(options.storeDir, 'reserved-orders-sold.json');
     const alertsFile = path.join(options.storeDir, 'reserved-orders-alerts.json');
@@ -1931,6 +1932,7 @@ function attachReservedOrders(app, options) {
         return next;
     }
     loadStatuses();
+    app.use(API, (req, res, next) => { try { loadStatuses(); } catch (e) { /* ignore */ } next(); });
 
     function sanitizeSheetLayout(raw) {
         const queueCols = ['Queue 1', 'Queue 2', 'Queue 3'];
@@ -2331,7 +2333,10 @@ function attachReservedOrders(app, options) {
                 : []
         }));
         let dirty = staff.length !== before.length;
-        SEEDED_EMPLOYEES.forEach((seed) => {
+        const seedList = options.seedEmployees === false
+            ? SEEDED_EMPLOYEES.filter((seed) => seed.recordId === 'emp-reserved-admin')
+            : SEEDED_EMPLOYEES;
+        seedList.forEach((seed) => {
             let existing = staff.find((person) => person.recordId === seed.recordId);
             if (!existing && (seed.canEditOrdersStartingWith5 || seed.role === 'admin' || seed.recordId === 'emp-reserved-admin')) {
                 const seedName = String(seed.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -2375,6 +2380,10 @@ function attachReservedOrders(app, options) {
             }
         });
         // Refill wiped edit rights from the built-in map (deploy/boot safety net).
+        if (options.seedEmployees === false) {
+            if (dirty || before.length === 0) saveStaff(staff);
+            return staff;
+        }
         Object.keys(DEFAULT_EDIT_RIGHTS).forEach((recordId) => {
             const person = staff.find((item) => item.recordId === recordId);
             const fallback = DEFAULT_EDIT_RIGHTS[recordId];
@@ -2748,7 +2757,7 @@ function attachReservedOrders(app, options) {
         return { ...built, version, sold: soldIncoming, report: live.report };
     }
 
-    app.get('/api/reserved-orders/staff-names', (req, res) => {
+    app.get(API + '/staff-names', (req, res) => {
         const people = loadStaff()
             .filter((person) => person.active !== false && person.name)
             .map((person) => ({
@@ -2759,7 +2768,7 @@ function attachReservedOrders(app, options) {
             .sort((a, b) => a.name.localeCompare(b.name));
         res.json({ people, names: people.map((person) => person.name) });
     });
-    app.post('/api/reserved-orders/login', (req, res) => {
+    app.post(API + '/login', (req, res) => {
         const recordId = String(req.body?.recordId || '').trim();
         const name = String(req.body?.name || '').trim();
         const password = String(req.body?.password || '').trim();
@@ -2803,7 +2812,7 @@ function attachReservedOrders(app, options) {
             editFor: editFiveOnly ? [] : (Array.isArray(person.editFor) ? person.editFor : [])
         });
     });
-    app.post('/api/reserved-orders/logout', (req, res) => {
+    app.post(API + '/logout', (req, res) => {
         const user = sessionUser(req.body?.token);
         const reason = String(req.body?.reason || 'logout');
         if (user) {
@@ -2822,7 +2831,7 @@ function attachReservedOrders(app, options) {
     });
     // Bump when employee UI must hard-refresh (sheet default, password notice, etc.). Does not touch order data.
     const EMPLOYEE_UI_REV = '20261203restore1';
-    app.get('/api/reserved-orders/live', (req, res) => {
+    app.get(API + '/live', (req, res) => {
         const live = loadLive();
         const orders = withColorQueue((live.orders || []).map(ensureOrderExpiry), loadQueueBoTable());
         res.json({
@@ -2835,10 +2844,10 @@ function attachReservedOrders(app, options) {
             orders: orders.map(publicOrder)
         });
     });
-    app.get('/api/reserved-orders/sheet-layout', (req, res) => {
+    app.get(API + '/sheet-layout', (req, res) => {
         res.json(loadSheetLayout());
     });
-    app.post('/api/reserved-orders/admin/sheet-layout', (req, res) => {
+    app.post(API + '/admin/sheet-layout', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const saved = saveSheetLayout({ order: req.body?.order, hidden: req.body?.hidden });
         audit(req, {
@@ -2852,7 +2861,7 @@ function attachReservedOrders(app, options) {
         notify();
         res.json(saved);
     });
-    app.get('/api/reserved-orders/statuses', (req, res) => {
+    app.get(API + '/statuses', (req, res) => {
         res.json({ statuses: loadStatuses() });
     });
     function applyOrderStatus(order, rawStatus, actor) {
@@ -2879,7 +2888,7 @@ function attachReservedOrders(app, options) {
         });
         return { oldStatus, now };
     }
-    app.post('/api/reserved-orders/status', (req, res) => {
+    app.post(API + '/status', (req, res) => {
         const user = sessionUser(req.body?.token);
         if (!user) return res.status(401).json({ error: 'Session expired. Sign in again.' });
         loadStatuses();
@@ -2940,7 +2949,7 @@ function attachReservedOrders(app, options) {
         notify();
         res.json({ ok: true, order: publicOrder(order) });
     });
-    app.post('/api/reserved-orders/admin/status', (req, res) => {
+    app.post(API + '/admin/status', (req, res) => {
         if (!requireAdmin(req, res)) return;
         loadStatuses();
         const rawStatus = String(req.body?.status || '').trim();
@@ -2973,7 +2982,7 @@ function attachReservedOrders(app, options) {
     });
     // Restore a snapshot of reserved-orders-live.json (and optional staff/sold/marketing). Never deletes
     // unknown keys blindly: merges by order key and keeps whichever side has the richer status/note.
-    app.post('/api/reserved-orders/admin/restore-snapshot', (req, res) => {
+    app.post(API + '/admin/restore-snapshot', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const incoming = req.body && req.body.live;
         if (!incoming || !Array.isArray(incoming.orders)) {
@@ -3082,7 +3091,7 @@ function attachReservedOrders(app, options) {
             updatedAt: nextLive.updatedAt
         });
     });
-    app.post('/api/reserved-orders/admin/statuses', (req, res) => {
+    app.post(API + '/admin/statuses', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const action = String(req.body?.action || 'replace').toLowerCase();
         const current = loadStatuses();
@@ -3118,7 +3127,7 @@ function attachReservedOrders(app, options) {
         notify();
         res.json({ ok: true, statuses: saved });
     });
-    app.post('/api/reserved-orders/admin/leader-note', (req, res) => {
+    app.post(API + '/admin/leader-note', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const live = loadLive();
         const order = (live.orders || []).find((item) => item.key === String(req.body?.key || ''));
@@ -3147,10 +3156,10 @@ function attachReservedOrders(app, options) {
         notify();
         res.json({ ok: true, order: publicOrder(order) });
     });
-    app.post('/api/reserved-orders/team-note', (req, res) => {
+    app.post(API + '/team-note', (req, res) => {
         res.status(403).json({ error: 'Only admin can write notes. Employees cannot add notes.' });
     });
-    app.post('/api/reserved-orders/push', (req, res) => {
+    app.post(API + '/push', (req, res) => {
         try {
             if (!requireAdmin(req, res)) return;
             // RTL Stock replaces Stock E-Sales as the file pushed here. The VINs come from the Reserved Order File and
@@ -3182,7 +3191,7 @@ function attachReservedOrders(app, options) {
             const built = publish(sheets, bo, {
                 esalesName: req.body.esalesName,
                 rtlName: (rtlPushed && rtlPushed.length ? req.body.rtlName : '') || ownRtlStockName(),
-                boName: boBuffer && boBuffer.length ? (req.body.boName || 'Back Order') : 'BO hub (Toyota)',
+                boName: boBuffer && boBuffer.length ? (req.body.boName || 'Back Order') : (options.storedBoLabel || 'BO hub (Toyota)'),
                 reservedSheets,
                 rtlSheets,
                 salesSheets,
@@ -3209,7 +3218,7 @@ function attachReservedOrders(app, options) {
             res.status(500).json({ error: e.message || 'Could not read the Excel file.' });
         }
     });
-    app.get('/api/reserved-orders/admin', (req, res) => {
+    app.get(API + '/admin', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const live = loadLive();
         const orders = withColorQueue((live.orders || []).map(ensureOrderExpiry), loadQueueBoTable());
@@ -3232,7 +3241,7 @@ function attachReservedOrders(app, options) {
             auditCount: readAudit().length
         });
     });
-    app.get('/api/reserved-orders/sold', (req, res) => {
+    app.get(API + '/sold', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const kind = String(req.query.kind || '').toLowerCase();
         let sold = loadSold();
@@ -3246,7 +3255,7 @@ function attachReservedOrders(app, options) {
             untracked: loadSold().filter((item) => item.soldKind === 'untracked').length
         } });
     });
-    app.get('/api/reserved-orders/audit', (req, res) => {
+    app.get(API + '/audit', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const q = String(req.query.q || '').toLowerCase();
         const action = String(req.query.action || '');
@@ -3259,18 +3268,18 @@ function attachReservedOrders(app, options) {
         });
         res.json({ total: events.length, events: events.slice(-1000).reverse() });
     });
-    app.get('/api/reserved-orders/archive', (req, res) => {
+    app.get(API + '/archive', (req, res) => {
         if (!requireAdmin(req, res)) return;
         res.json({ versions: readJson(path.join(archiveDir, 'index.json'), []) });
     });
-    app.get('/api/reserved-orders/archive/:version', (req, res) => {
+    app.get(API + '/archive/:version', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const version = String(req.params.version || '').replace(/[^a-z0-9-]/gi, '');
         const file = path.join(archiveDir, `${version}.json`);
         if (!version || !fs.existsSync(file)) return res.status(404).json({ error: 'Archive version not found.' });
         res.json(readJson(file, {}));
     });
-    app.get('/api/reserved-orders/lookup', (req, res) => {
+    app.get(API + '/lookup', (req, res) => {
         const query = cleanText(req.query.q);
         const vin = normalizeVin(query);
         const live = loadLive();
@@ -3293,13 +3302,13 @@ function attachReservedOrders(app, options) {
             }
         });
     });
-    app.get('/api/reserved-orders/bo-products', (req, res) => {
+    app.get(API + '/bo-products', (req, res) => {
         res.json({ products: boProducts(loadBoTable()) });
     });
-    app.get('/api/reserved-orders/alert-rules', (req, res) => {
+    app.get(API + '/alert-rules', (req, res) => {
         res.json({ alerts: loadAlerts().filter((rule) => rule.active !== false && rule.message && (rule.kind === 'bo_error' ? rule.errorId : rule.field)) });
     });
-    app.get('/api/reserved-orders/alerts/match', (req, res) => {
+    app.get(API + '/alerts/match', (req, res) => {
         const query = cleanText(req.query.q).toLowerCase();
         if (!query) return res.json({ alerts: [] });
         const table = loadBoTable();
@@ -3310,11 +3319,11 @@ function attachReservedOrders(app, options) {
         const alerts = loadAlerts().filter((rule) => rule.active !== false && rule.message && rule.field && rule.kind !== 'bo_error' && alertMatches(rule, bag));
         res.json({ alerts: alerts.map((rule) => ({ message: rule.message, tone: rule.tone })) });
     });
-    app.get('/api/reserved-orders/alerts', (req, res) => {
+    app.get(API + '/alerts', (req, res) => {
         if (!requireAdmin(req, res)) return;
         res.json({ alerts: loadAlerts(), fields: boFieldCatalog(), products: boProducts(loadBoTable()).map((item) => item.product) });
     });
-    app.post('/api/reserved-orders/alerts', (req, res) => {
+    app.post(API + '/alerts', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const alerts = (Array.isArray(req.body?.alerts) ? req.body.alerts : []).slice(0, 80).map(cleanAlert).filter((rule) => rule.message && (rule.kind === 'bo_error' ? rule.errorId : rule.field));
         saveAlerts(alerts);
@@ -3358,7 +3367,7 @@ function attachReservedOrders(app, options) {
         if (!item.audience || item.audience.mode !== 'selected') return true;
         return (item.audience.recordIds || []).includes(user.recordId);
     }
-    app.get('/api/reserved-orders/notifications', (req, res) => {
+    app.get(API + '/notifications', (req, res) => {
         if (!openAdmin(req, res)) return;
         const store = loadNotifications();
         const staff = loadStaff();
@@ -3371,7 +3380,7 @@ function attachReservedOrders(app, options) {
             staff: staff.filter((person) => person.active !== false && person.name).map(publicStaff)
         });
     });
-    app.post('/api/reserved-orders/notifications', (req, res) => {
+    app.post(API + '/notifications', (req, res) => {
         if (!openAdmin(req, res)) return;
         const item = cleanNotification(req.body || {});
         if (!item) return res.status(400).json({ error: 'Write the notification message first.' });
@@ -3383,7 +3392,7 @@ function attachReservedOrders(app, options) {
         notify();
         res.json({ ok: true, notification: item });
     });
-    app.post('/api/reserved-orders/notifications/remove', (req, res) => {
+    app.post(API + '/notifications/remove', (req, res) => {
         if (!openAdmin(req, res)) return;
         const id = cleanText(req.body && req.body.id);
         const store = loadNotifications();
@@ -3396,7 +3405,7 @@ function attachReservedOrders(app, options) {
         notify();
         res.json({ ok: true });
     });
-    app.get('/api/reserved-orders/my-notifications', (req, res) => {
+    app.get(API + '/my-notifications', (req, res) => {
         const user = sessionUser(req.query && req.query.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const store = loadNotifications();
@@ -3409,7 +3418,7 @@ function attachReservedOrders(app, options) {
         }));
         res.json({ notifications: items, unread: items.filter((item) => !item.seen).length });
     });
-    app.post('/api/reserved-orders/my-notifications/seen', (req, res) => {
+    app.post(API + '/my-notifications/seen', (req, res) => {
         const user = sessionUser(req.body && req.body.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const id = cleanText(req.body && req.body.id);
@@ -3421,7 +3430,7 @@ function attachReservedOrders(app, options) {
         saveNotifications(store);
         res.json({ ok: true });
     });
-    app.post('/api/reserved-orders/staff', (req, res) => {
+    app.post(API + '/staff', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const name = String(req.body?.name || '').trim();
         const id = String(req.body?.id || '').trim();
@@ -3487,7 +3496,7 @@ function attachReservedOrders(app, options) {
         });
         res.json({ ok: true, staff: staff.map(publicStaff) });
     });
-    app.post('/api/reserved-orders/staff-rights', (req, res) => {
+    app.post(API + '/staff-rights', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const people = Array.isArray(req.body && req.body.people) ? req.body.people : [];
         if (!people.length) return res.status(400).json({ error: 'Select who can edit whose cars.' });
@@ -3566,7 +3575,7 @@ function attachReservedOrders(app, options) {
             })).filter((field) => field.label && field.value)
         };
     }
-    app.get('/api/reserved-orders/marketing/lookup', (req, res) => {
+    app.get(API + '/marketing/lookup', (req, res) => {
         const user = sessionUser(req.query?.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const query = cleanText(req.query?.q);
@@ -3576,7 +3585,7 @@ function attachReservedOrders(app, options) {
         if (!found) return res.json({ found: false });
         res.json({ found: true, order: found });
     });
-    app.post('/api/reserved-orders/marketing', (req, res) => {
+    app.post(API + '/marketing', (req, res) => {
         const user = sessionUser(req.body?.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const found = marketingOrder(req.body?.orderNumber);
@@ -3626,7 +3635,7 @@ function attachReservedOrders(app, options) {
             }
         });
     });
-    app.post('/api/reserved-orders/marketing/cancel', (req, res) => {
+    app.post(API + '/marketing/cancel', (req, res) => {
         const user = sessionUser(req.body?.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const id = cleanText(req.body?.id);
@@ -3661,20 +3670,20 @@ function attachReservedOrders(app, options) {
         }
         res.json({ ok: true, request: publicMarketing(entry, null) });
     });
-    app.get('/api/reserved-orders/marketing/mine', (req, res) => {
+    app.get(API + '/marketing/mine', (req, res) => {
         const user = sessionUser(req.query?.token);
         if (!user) return res.status(401).json({ error: 'Sign in again.' });
         const mine = loadMarketing().filter((item) => item.recordId === user.recordId).reverse();
         const live = mine.some((item) => !Array.isArray(item.fields) || !item.fields.length) ? loadBoTable() : null;
         res.json({ requests: mine.map((item) => publicMarketing(item, live)) });
     });
-    app.get('/api/reserved-orders/marketing', (req, res) => {
+    app.get(API + '/marketing', (req, res) => {
         if (!requireAdmin(req, res)) return;
         const store = loadMarketing().slice().reverse();
         const live = store.some((item) => !Array.isArray(item.fields) || !item.fields.length) ? loadBoTable() : null;
         res.json({ requests: store.map((item) => publicMarketing(item, live)) });
     });
-    app.post('/api/reserved-orders/marketing/done', (req, res) => {
+    app.post(API + '/marketing/done', (req, res) => {
         const id = cleanText(req.body && req.body.id);
         const orderToken = cleanText(req.body && req.body.orderNumber).replace(/\s+/g, '').toLowerCase();
         if (!id && !orderToken) return res.status(400).json({ error: 'Choose a marketing order to mark done.' });
@@ -3776,7 +3785,7 @@ function attachReservedOrders(app, options) {
         movement.rows.forEach((row) => { row.at = current.updatedAt || ''; });
         return movement;
     }
-    app.get('/api/reserved-orders/board', (req, res) => {
+    app.get(API + '/board', (req, res) => {
         const version = String(req.query.version || '');
         const from = String(req.query.from || '');
         const to = String(req.query.to || '');

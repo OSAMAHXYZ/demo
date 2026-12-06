@@ -2166,7 +2166,7 @@
         if (select.value === '__admin__') {
             sessionStorage.removeItem(sessionKey);
             $('employee-id').value = '';
-            location.href = 'reserved-orders-admin.html';
+            location.href = (window.RO_CONFIG && window.RO_CONFIG.adminPage) || 'reserved-orders-admin.html';
             return;
         }
         const res = await fetch('/api/reserved-orders/login', {
@@ -2182,7 +2182,7 @@
             sessionStorage.setItem('reserved-orders-admin-token', data.token);
             sessionStorage.setItem('reserved-orders-admin-who', JSON.stringify({ name: data.name, recordId: data.recordId }));
             $('employee-id').value = '';
-            location.href = 'reserved-orders-admin.html';
+            location.href = (window.RO_CONFIG && window.RO_CONFIG.adminPage) || 'reserved-orders-admin.html';
             return;
         }
         writeSession({

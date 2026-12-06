@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=0.4, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Reserved Orders · Jubail Center</title>
+    <script>(function(){try{var t=localStorage.getItem('ro-theme');if(t!=='light'&&t!=='dark'){t='light';try{localStorage.setItem('ro-theme',t);}catch(e2){}}document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.setAttribute('data-theme','light');}})();</script>
+    <script>window.RO_CONFIG = { region:'jubail', api:'/api/reserved-orders-jubail', label:'Jubail Center', source:'EAST region', employeePage:'reserved-orders-jubail.html', adminPage:'reserved-orders-admin-jubail.html', useAdminPushFiles:true };</script>
+    <script src="reserved-orders-region.js"></script>
+    <style>
+      .jb-tag{display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;background:#0d9488;color:#fff;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      #login .login-brand{background:linear-gradient(160deg,#0b3d3a 0%,#0f766e 50%,#14b8a6 100%)!important;color:#fff!important}
+      #login .login-brand h1,#login .login-brand strong,#login .login-brand span,#login .login-brand p,#login .login-brand .brand-lockup span,#login .login-brand>div:last-child{color:#fff!important}
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="reserved-orders-v2.css?v=20261202mt3">
+    <link rel="stylesheet" href="reserved-orders-cards.css?v=20261129msg1">
+</head>
+<body>
+    <button class="btn theme-toggle theme-dock" type="button" data-theme-toggle title="Day colors" aria-label="Day colors"><svg class="ico-day" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="ico-night" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1112.5 3 7 7 0 0021 14.5z"/></svg><span data-theme-label>Day</span></button>
+    <div id="data-load" class="data-load hidden" role="status" aria-live="polite">
+        <div class="data-load-card">
+            <div class="dl-scene" aria-hidden="true">
+                <div class="dl-road"><i></i></div>
+                <span class="dl-car"><svg viewBox="0 0 120 48" fill="none"><path d="M10 33v-6l12-3 9-11h38l16 11 17 3v6" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M32 16h36l12 9H22l10-9z" fill="currentColor" opacity=".16" stroke="currentColor" stroke-width="1.7"/><circle cx="34" cy="35" r="7" stroke="currentColor" stroke-width="2.2"/><circle cx="90" cy="35" r="7" stroke="currentColor" stroke-width="2.2"/><circle cx="34" cy="35" r="2.6" fill="currentColor"/><circle cx="90" cy="35" r="2.6" fill="currentColor"/><path d="M8 33h16M50 33h24M98 33h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+            </div>
+            <h2 id="data-load-title">Downloading data</h2>
+            <p id="data-load-hint">Getting the live reserved cars…</p>
+            <div class="dl-bar"><i id="data-load-bar"></i></div>
+            <small id="data-load-pct">0%</small>
+        </div>
+    </div>
+    <section id="login" class="login-split">
+        <div class="login-brand">
+            <div class="brand-lockup">
+                <span class="mark" aria-hidden="true"><svg viewBox="0 0 44 28"><ellipse cx="22" cy="14" rx="20" ry="12.5" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="22" cy="10" rx="9.5" ry="6" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="22" cy="15" rx="4" ry="11" fill="none" stroke="#fff" stroke-width="2.6"/></svg></span>
+                <div>
+                    <strong>TOYOTA</strong>
+                    <span>Digital Retail · Jubail Center</span>
+                </div>
+            </div>
+            <div>
+                <span class="jb-tag">Jubail Center · EAST region</span>
+                <h1>Reserved Orders</h1>
+                <p>Track assigned vehicles, reservation timers, and back-order matching for the showroom team.</p>
+            </div>
+            <div>Abdul Latif Jameel Motors · Internal</div>
+        </div>
+        <div class="login-panel">
+            <form class="login-card" id="login-form">
+                <h2>Sign in</h2>
+                <p class="sub">Choose your name, then enter your password (employee number).</p>
+                <label class="field" for="employee-name"><span>Your name</span><select id="employee-name" required></select></label>
+                <label class="field" for="employee-id"><span>Password</span>
+                    <span class="pass-row">
+                        <input id="employee-id" type="password" autocomplete="current-password" placeholder="Employee number / password" required>
+                        <button type="button" class="btn login-ghost" id="toggle-pass">Show</button>
+                    </span>
+                </label>
+                <div class="err" id="login-error"></div>
+                <button class="btn primary" type="submit">Sign in</button>
+                <p class="login-note">Session expires after 30 minutes of inactivity.</p>
+            </form>
+        </div>
+    </section>
+
+    <div id="app" class="hidden tower-app">
+        <header class="top" id="top">
+            <div class="brand">
+                <span class="mark" aria-hidden="true"><svg viewBox="0 0 44 28"><ellipse cx="22" cy="14" rx="20" ry="12.5" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="22" cy="10" rx="9.5" ry="6" fill="none" stroke="#fff" stroke-width="2.6"/><ellipse cx="22" cy="15" rx="4" ry="11" fill="none" stroke="#fff" stroke-width="2.6"/></svg></span>
+                <span><b>Reserved Orders [JUBAIL]</b><small>Sales CRM · Jubail Center</small></span>
+            </div>
+            <span class="spacer"></span>
+            <button class="btn notif-toggle" id="notif-toggle" type="button" hidden>Enable laptop alerts</button>
+            <div class="who"><span class="av" id="who-av"></span><div><b id="who"></b><small id="who-id"></small></div></div>
+            <span class="session" id="session-pill" title="Session time left">30:00</span>
+            <button class="btn theme-toggle" type="button" data-theme-toggle title="Day colors" aria-label="Day colors"><svg class="ico-day" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg class="ico-night" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1112.5 3 7 7 0 0021 14.5z"/></svg><span data-theme-label>Day</span></button>
+            <button class="btn" id="logout" type="button">Sign out</button>
+        </header>
+
+        <div class="shell">
+            <aside class="rail">
+                <div class="rlabel">My workspace</div>
+                <nav class="jump rail-list" aria-label="Sections">
+                    <span class="rail-ind" id="rail-ind"></span>
+                    <button type="button" class="nav-on" data-view="inbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>My tasks</span><span id="oe-badge" class="count" hidden></span></button>
+                    <button type="button" data-view="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg><span>Reserved Orders</span></button>
+                    <button type="button" data-view="marketing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l15-6v14L3 13z"/><path d="M7 13v5h3"/></svg><span dir="rtl" lang="ar">&#1591;&#1604;&#1576;&#1575;&#1578; &#1575;&#1604;&#1578;&#1587;&#1608;&#1610;&#1602;</span></button>
+                    <button type="button" data-view="message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Message Builder</span></button>
+                    <div class="rlabel rlabel-tools">Tools</div>
+                    <a href="bo-order-lookup.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg><span>BO Lookup</span></a>
+                    <a href="detailed-calculations.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg><span>Detailed Calculator</span></a>
+                </nav>
+                <div class="rail-foot" id="updated-at">Waiting for a live push</div>
+            </aside>
+
+            <main class="tower" id="main">
+                <div id="alerts-banner" class="alertline" role="status" hidden></div>
+
+                <section class="mc-center view" id="mc-center">
+                    <div class="mt-head">
+                        <div>
+                            <h1>My tasks</h1>
+                            <p>Orders to fix in the Back Order file, and customer WhatsApp messages to send. Each list is only your orders.</p>
+                        </div>
+                        <section class="mt-kpis" id="mc-summary" aria-label="Task summary"></section>
+                    </div>
+                    <section id="emp-notifications" class="emp-notifications" hidden></section>
+                    <div class="mc-workspace">
+                        <section class="mc-list card" id="mc-list">
+                            <div class="mt-list-top">
+                                <label class="search mt-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="mc-search" type="search" placeholder="Search order, VIN, customer, or car" aria-label="Search my tasks"></label>
+                                <div class="mt-tabs" id="mc-tabs" role="tablist" aria-label="Filter tasks"></div>
+                            </div>
+                            <div class="mc-scroll" id="mc-orders"></div>
+                        </section>
+                        <section class="mc-work card" id="mc-work">
+                            <p class="empty">Select an order to read and send its message.</p>
+                        </section>
+                    </div>
+                </section>
+
+                <section id="order-errors" class="order-errors view hidden">
+                    <div class="head"><div><h1>Order Errors</h1><p>Errors admin pushed for your orders: which order, what is wrong, and what it should be.</p></div></div>
+                    <section class="kpis kpis-3" id="oe-summary" aria-label="Order error summary"></section>
+                    <div id="oe-list" class="oe-list"><p class="empty">Loading your order errors…</p></div>
+                </section>
+
+                <section id="my-bo-alerts" class="my-alerts" hidden></section>
+
+                <div id="order-board" class="view hidden">
+                    <div class="head">
+                        <div>
+                            <h1>Reserved orders</h1>
+                            <p id="emp-sheet-msg">Everyone sees the same live sheet. Your cars are highlighted in blue. Click Status or Note on your row to choose a status, then write the required note. Leader notes from admin also show here.</p>
+                        </div>
+                        <button class="btn primary" id="next-pending" type="button" hidden>Update next car <span class="mono" id="next-pending-count"></span></button>
+                    </div>
+                    <div class="bar sheet-toolbar" id="order-toolbar">
+                        <label class="search sheet-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="search" type="search" placeholder="Search VIN, order, customer, salesman" aria-label="Search VIN, order number, customer, or salesman"></label>
+                        <select class="sel" id="filter-status" aria-label="Status" hidden><option value="">All statuses</option></select>
+                        <select class="sel" id="filter-advisor" aria-label="Salesman"><option value="">All salesmen</option></select>
+                        <select class="sel" id="filter-product" aria-label="Car"><option value="">All cars</option></select>
+                        <select class="sel" id="filter-area" aria-label="Area"><option value="">All areas</option></select>
+                        <select class="sel" id="filter-queue" aria-label="Queue number"><option value="">All queues</option></select>
+                        <select class="sel" id="sort" aria-label="Sorting">
+                            <option value="queue-asc">Queue ascending</option>
+                            <option value="queue-desc">Queue descending</option>
+                            <option value="remaining">Expiry date (soonest)</option>
+                        </select>
+                        <button class="btn" id="filter-clear" type="button">Clear</button>
+                        <button class="btn" id="filter-refresh" type="button">Refresh</button>
+                        <span class="spacer"></span>
+                        <div class="seg" id="view-seg" role="group" aria-label="View">
+                            <span class="ind"></span>
+                            <button id="view-sheet" type="button" aria-pressed="true">Sheet</button>
+                            <button id="view-cards" type="button" aria-pressed="false">Cards</button>
+                        </div>
+                    </div>
+                    <div id="admin-app" class="emp-xl-shell">
+                        <section id="panel-sheet">
+                            <div id="emp-sheet-shell">
+                                <div class="xl-formula" id="emp-xl-formula-bar">
+                                    <span class="xl-namebox" id="emp-xl-name">A1</span>
+                                    <span class="xl-fx">fx</span>
+                                    <input class="xl-fxval" id="emp-xl-formula" type="text" readonly aria-label="Selected cell">
+                                    <button class="btn ghost sm" id="emp-xl-copy-cell" type="button" hidden>Copy</button>
+                                    <div class="xl-tools" role="toolbar" aria-label="Spreadsheet tools">
+                                        <button type="button" class="xl-tool" id="emp-xl-undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 7H5a4 4 0 000 8h12M8 7l-3-3M8 7l-3 3"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M16 7h3a4 4 0 010 8H7M16 7l3-3M16 7l3 3"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-sort-az" aria-label="Sort A to Z"><svg viewBox="0 0 24 24"><path d="M8 5v14M8 19l-3-3M8 19l3-3M13 6h8M13 12h6M13 18h4"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-sort-za" aria-label="Sort Z to A"><svg viewBox="0 0 24 24"><path d="M8 19V5M8 5l-3 3M8 5l3 3M13 6h4M13 12h6M13 18h8"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-filter" aria-label="Filter"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-freeze" aria-label="Freeze panes"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M7 3l5 5 5-5M7 21l5-5 5 5"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-cf" aria-label="Conditional formatting"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-find" aria-label="Find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-export" aria-label="Export to xlsx"><svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 20h14"/></svg></button>
+                                        <button type="button" class="xl-tool" id="emp-xl-density" aria-label="Density toggle"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+                                    </div>
+                                </div>
+                                <div class="card sheet-card"><div class="tbl-wrap sheet-wrap" id="emp-sheet" tabindex="0"></div></div>
+                                <div class="sheet-foot">
+                                    <section class="chips sheet-tabs" id="kpis" aria-label="Filter by status"></section>
+                                    <div class="xl-status">
+                                        <span id="emp-xl-agg">Count — · Sum — · Avg —</span>
+                                        <span id="emp-xl-stat"></span>
+                                        <span class="xl-zoom">
+                                            <button type="button" id="emp-xl-zoom-out" aria-label="Zoom out">âˆ’</button>
+                                            <b id="emp-xl-zoom-val">100%</b>
+                                            <button type="button" id="emp-xl-zoom-in" aria-label="Zoom in">+</button>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="colpop hidden" id="emp-xl-filter-pop" role="dialog" aria-label="Filter column">
+                        <div class="xl-colspop-head"><b id="emp-xl-filter-title">Filter</b><button type="button" class="x" id="emp-xl-filter-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+                        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="emp-xl-filter-q" type="search" placeholder="Find a value" aria-label="Find a value"></label>
+                        <button type="button" class="btn sm" id="emp-xl-filter-clear">Clear filter</button>
+                        <ul id="emp-xl-filter-list" class="xl-cols-list"></ul>
+                    </div>
+                    <section class="cards rc-grid" id="cards"></section>
+                </div>
+
+                <section id="marketing-board" class="marketing-board view hidden">
+                    <div class="head"><div><h1 dir="rtl" lang="ar">&#1591;&#1604;&#1576;&#1575;&#1578; &#1575;&#1604;&#1578;&#1587;&#1608;&#1610;&#1602;</h1><p>Enter an order number from the Back Order file and send it to admin.</p></div></div>
+                    <form id="marketing-form" class="marketing-form card pane">
+                        <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="marketing-order" inputmode="numeric" placeholder="Order number from the BO file" aria-label="Order number" required></label>
+                        <button class="btn primary" type="submit">Check BO file</button>
+                    </form>
+                    <p class="marketing-note" id="marketing-note">Enter the order number. If it is in the BO file, you can send it to admin.</p>
+                    <div id="marketing-result"></div>
+                    <section class="marketing-sent" id="marketing-sent">
+                        <h2>Orders you sent</h2>
+                        <div id="marketing-sent-list"></div>
+                    </section>
+                </section>
+            </main>
+        </div>
+
+        <div id="note-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="note-modal-title" hidden>
+            <h2 id="note-modal-title">Status: <b id="note-modal-status"></b></h2>
+            <p id="note-modal-order"></p>
+            <textarea id="note-text" rows="4" maxlength="500"></textarea>
+            <div class="err" id="note-error"></div>
+            <button class="btn" id="note-cancel" type="button">Cancel</button>
+            <button class="btn primary" id="note-save" type="button">Save status and note</button>
+        </div>
+
+        <div class="scrim" id="order-scrim"></div>
+        <aside id="order-modal" class="drawer" role="dialog" aria-modal="true" aria-label="Order details" aria-hidden="true">
+            <div id="order-modal-body"></div>
+        </aside>
+
+        <div class="scrim" id="message-scrim"></div>
+        <div id="overlay-message" class="modal" role="dialog" aria-modal="true" aria-labelledby="msg-title">
+            <section class="box box-wide overlay-panel">
+                <div class="dr-head"><div><h2 id="msg-title">Message Builder</h2><p>Write a WhatsApp message for a customer from a car and trim.</p></div><button class="x" type="button" data-view="inbox" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+                <div class="message-grid">
+                    <div class="form-col">
+                        <div class="form-row">
+                            <label class="field"><span>Customer name</span><input id="msg-customer"></label>
+                            <label class="field"><span>Advisor name</span><input id="msg-advisor"></label>
+                        </div>
+                        <label class="field"><span>Customer WhatsApp</span><input id="msg-phone" placeholder="9665xxxxxxxx"></label>
+                        <div class="form-row">
+                            <label class="field"><span>Car</span><select id="msg-car"></select></label>
+                            <label class="field"><span>Model / trim</span><select id="msg-model"></select></label>
+                        </div>
+                        <div class="form-row">
+                            <label class="field"><span>Message type</span>
+                                <select id="msg-type">
+                                    <option value="followup">After call — follow-up</option>
+                                    <option value="quote">Price quote</option>
+                                    <option value="showroom">Showroom visit</option>
+                                    <option value="finance">Financing and lease</option>
+                                </select>
+                            </label>
+                            <label class="field"><span>Language</span>
+                                <select id="msg-lang">
+                                    <option value="ar">Arabic</option>
+                                    <option value="en">English</option>
+                                    <option value="both">Arabic + English</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label class="field"><span>Extra note</span><input id="msg-note"></label>
+                        <div class="car-preview" id="msg-preview-car"></div>
+                    </div>
+                    <div class="form-col">
+                        <div class="wa" id="msg-preview-wrap">
+                            <div class="bubble" id="msg-preview">Select a car and model to generate the message.</div>
+                        </div>
+                        <div class="row-end">
+                            <button class="btn" id="msg-reset" type="button">Reset</button>
+                            <button class="btn" id="msg-copy" type="button">Copy message</button>
+                            <button class="btn wa-btn" id="msg-wa" type="button">Send on WhatsApp</button>
+                        </div>
+                    </div>
+                </div>
+                <section class="msg-alerts" id="msg-alerts">
+                    <h3>Messages from admin</h3>
+                    <div id="msg-alert-list"><p class="empty">No messages yet.</p></div>
+                </section>
+            </section>
+        </div>
+    </div>
+    <script src="report-sheet/bo-error-conditions.js?v=20261202mt3"></script>
+    <script src="announcements-core.js?v=20261202mt3"></script>
+    <script src="reserved-orders-page.js?v=20261206jb1"></script>
+    <link rel="stylesheet" href="announcements-employee.css?v=20261202mt3">
+    <script src="announcements-employee.js?v=20261202mt3"></script>
+    <script>
+      /* Force a one-time hard refresh for all employees so the new marketing scroll CSS loads. No data writes. */
+      (function () {
+        var KEY = 'ro-asset-refresh-v=20261112mkt1';
+        try {
+          if (sessionStorage.getItem(KEY)) return;
+          sessionStorage.setItem(KEY, '1');
+          var u = new URL(location.href);
+          u.searchParams.set('_ro', '20261112mkt1');
+          location.replace(u.toString());
+        } catch (e) { /* ignore */ }
+      })();
+    </script>
+</body></html>
+

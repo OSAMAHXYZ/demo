@@ -2833,7 +2833,7 @@
         $('push-error').textContent = '';
         const rtl = $('rtl-file').files[0];
         const reserved = $('reserved-file') ? $('reserved-file').files[0] : null;
-        if (!rtl && !reserved) { $('push-error').textContent = 'Choose the RTL Stock and/or the Reserved Order File first.'; return; }
+        if (!rtl && !reserved && !(window.RO_CONFIG && window.RO_CONFIG.useAdminPushFiles)) { $('push-error').textContent = 'Choose the RTL Stock and/or the Reserved Order File first.'; return; }
         const button = $('push-live');
         button.disabled = true;
         let step = 0;

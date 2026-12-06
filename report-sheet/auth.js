@@ -1,12 +1,13 @@
 /**
- * Report Sheet login — three fixed users.
- * Khayri = admin (all dashboards + full Admin Push + who can view/push).
- * Mohammed & Ziyad = only dashboards and push areas Khayri assigns.
+ * Report Sheet login — Khayri is admin.
+ * Viewers (Mohammed, Ziyad, and anyone Khayri adds) get dashboards per region.
  */
 (function (global) {
   const SESSION_KEY = "report_sheet_session_v1";
   const ACCESS_KEY = "report_sheet_viewer_access_v2";
+  const EXTRA_USERS_KEY = "report_sheet_extra_users_v1";
   const API_ACCESS = "/api/report-sheet/viewer-access";
+  const API_AUTH = "/api/report-sheet/auth";
   const REGION_KEY = "report_sheet_region_v1";
   const WORK_REGION_KEY = "report_sheet_work_region_v1";
   const API_REGION = "/api/report-sheet/region";
@@ -101,9 +102,40 @@
     },
   ];
 
-  const VIEWER_IDS = USERS.filter((u) => u.role === "viewer").map((u) => u.id);
   const VIEW_IDS = new Set(DASHBOARDS.map((d) => d.id));
   const PUSH_IDS = new Set(PUSH_AREAS.map((d) => d.id));
+
+  function readExtraUsers() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(EXTRA_USERS_KEY) || "[]");
+      return Array.isArray(raw) ? raw.filter((u) => u && u.id && u.id !== "khayri") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeExtraUsers(list) {
+    const next = (Array.isArray(list) ? list : []).filter((u) => u && u.id && u.id !== "khayri");
+    try { localStorage.setItem(EXTRA_USERS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  }
+
+  function allUsers() {
+    const byId = new Map();
+    USERS.forEach((u) => byId.set(u.id, u));
+    readExtraUsers().forEach((u) => {
+      if (u && u.id && u.id !== "khayri") byId.set(u.id, Object.assign({ role: "viewer", title: "Viewer" }, u));
+    });
+    return Array.from(byId.values());
+  }
+
+  function viewerList() {
+    return allUsers().filter((u) => u.role === "viewer");
+  }
+
+  function viewerIds() {
+    return viewerList().map((u) => u.id);
+  }
 
   function publicUser(user) {
     if (!user) return null;
@@ -140,19 +172,41 @@
 
   function findUser(username) {
     const key = String(username || "").trim().toLowerCase();
-    return USERS.find((u) => u.username === key || u.id === key) || null;
+    return allUsers().find((u) => u.username === key || u.id === key) || null;
   }
 
   function current() {
     const session = readSession();
     if (!session || !session.userId) return null;
-    const user = USERS.find((u) => u.id === session.userId);
+    const user = allUsers().find((u) => u.id === session.userId);
     return publicUser(user);
   }
 
-  function login(username, password, remember) {
+  async function login(username, password, remember) {
+    const given = String(password || "");
+    try {
+      const res = await fetch(API_AUTH, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password: given }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.user && data.user.id) {
+        const extras = readExtraUsers().filter((u) => u.id !== data.user.id);
+        if (data.user.role !== "admin") {
+          extras.push(Object.assign({}, data.user, { password: given, role: "viewer" }));
+          writeExtraUsers(extras);
+        }
+        if (data.viewerAccess) writeAccess(data.viewerAccess);
+        writeSession({ id: data.user.id }, !!remember);
+        return publicUser(Object.assign({ role: data.user.role || "viewer" }, data.user));
+      }
+      if (res.status === 401) throw new Error(data.error || "Username or password is incorrect.");
+    } catch (err) {
+      if (err && /incorrect/i.test(String(err.message || ""))) throw err;
+    }
     const user = findUser(username);
-    if (!user || String(password || "") !== user.password) {
+    if (!user || String(user.password || "") !== given) {
       throw new Error("Username or password is incorrect.");
     }
     writeSession(user, !!remember);
@@ -269,7 +323,8 @@
     chip.textContent = "◉ " + info.label + " · " + info.city;
     chip.title = info.source;
     const user = current();
-    if (user && user.role === "admin") {
+    const canPick = user && (user.role === "admin" || allowedRegions(user).length > 1);
+    if (canPick) {
       chip.style.cursor = "pointer";
       chip.onclick = () => {
         const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
@@ -301,10 +356,22 @@
       location.replace("index.html");
       return null;
     }
-    if (user.role === "admin" && !readWorkRegion() && !options.skipRegion) {
-      const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
-      location.replace("login.html?pick=1&next=" + next);
-      return null;
+    if (!options.skipRegion) {
+      const regions = allowedRegions(user);
+      const work = readWorkRegion();
+      if (user.role === "admin" && !work) {
+        const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
+        location.replace("login.html?pick=1&next=" + next);
+        return null;
+      }
+      if (user.role !== "admin") {
+        if (regions.length > 1 && (!work || regions.indexOf(work) < 0)) {
+          const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
+          location.replace("login.html?pick=1&next=" + next);
+          return null;
+        }
+        if (regions.length === 1 && work !== regions[0]) setWorkRegion(regions[0]);
+      }
     }
     return user;
   }
@@ -317,30 +384,71 @@
   }
 
   function emptyUserAccess() {
-    return { view: [], push: [] };
+    return {
+      regions: [],
+      view: [],
+      push: [],
+      esal: { view: [], push: [] },
+      jubail: { view: [], push: [] },
+    };
   }
 
   function emptyAccess() {
     const out = {};
-    VIEWER_IDS.forEach((id) => { out[id] = emptyUserAccess(); });
+    viewerIds().forEach((id) => { out[id] = emptyUserAccess(); });
     return out;
   }
 
-  /** Supports v1 (array of dashboards) and v2 ({ view, push }). */
+  function sanitizeAccessBlock(raw) {
+    const row = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    return {
+      view: uniqueAllowed(row.view != null ? row.view : row.dashboards, VIEW_IDS),
+      push: uniqueAllowed(row.push, PUSH_IDS),
+    };
+  }
+
+  /** v1 array, v2 { view, push }, v3 { regions, esal, jubail }. */
   function sanitizeAccess(input) {
-    const out = emptyAccess();
     const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-    VIEWER_IDS.forEach((id) => {
+    const ids = new Set(viewerIds());
+    Object.keys(src).forEach((id) => {
+      if (id && id !== "khayri") ids.add(id);
+    });
+    const out = {};
+    ids.forEach((id) => {
       const raw = src[id];
       if (Array.isArray(raw)) {
-        out[id] = { view: uniqueAllowed(raw, VIEW_IDS), push: [] };
+        const view = uniqueAllowed(raw, VIEW_IDS);
+        out[id] = {
+          regions: ["esal", "jubail"],
+          view,
+          push: [],
+          esal: { view: view.slice(), push: [] },
+          jubail: { view: view.slice(), push: [] },
+        };
         return;
       }
       const row = raw && typeof raw === "object" ? raw : {};
-      out[id] = {
-        view: uniqueAllowed(row.view != null ? row.view : row.dashboards, VIEW_IDS),
-        push: uniqueAllowed(row.push, PUSH_IDS),
-      };
+      const view = uniqueAllowed(row.view != null ? row.view : row.dashboards, VIEW_IDS);
+      const push = uniqueAllowed(row.push, PUSH_IDS);
+      const esal = sanitizeAccessBlock(row.esal);
+      const jubail = sanitizeAccessBlock(row.jubail);
+      const hasLegacy = view.length || push.length;
+      if (!row.esal && hasLegacy) {
+        esal.view = view.slice();
+        esal.push = push.slice();
+      }
+      if (!row.jubail && hasLegacy) {
+        jubail.view = view.slice();
+        jubail.push = push.slice();
+      }
+      let regions = uniqueAllowed(row.regions, new Set(["esal", "jubail"]));
+      if (!regions.length) {
+        if (esal.view.length || esal.push.length) regions.push("esal");
+        if (jubail.view.length || jubail.push.length) regions.push("jubail");
+        if (!regions.length && hasLegacy) regions = ["esal", "jubail"];
+      }
+      out[id] = { regions, view, push, esal, jubail };
     });
     return out;
   }
@@ -369,24 +477,47 @@
       const res = await fetch(API_ACCESS, { cache: "no-store" });
       if (!res.ok) throw new Error("Could not load access");
       const data = await res.json();
+      if (Array.isArray(data.users)) writeExtraUsers(data.users);
       return writeAccess(data && data.viewerAccess);
     } catch {
       return readAccess();
     }
   }
 
-  async function saveAccess(access) {
+  async function saveAccess(access, users) {
     const payload = sanitizeAccess(access);
+    const body = { viewerAccess: payload };
+    if (users) body.users = users;
     const res = await fetch(API_ACCESS, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ viewerAccess: payload }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Could not save access");
     }
-    return writeAccess(payload);
+    const data = await res.json().catch(() => ({}));
+    if (Array.isArray(data.users)) writeExtraUsers(data.users);
+    return writeAccess(data.viewerAccess || payload);
+  }
+
+  function allowedRegions(user) {
+    const who = user || current();
+    if (!who) return [];
+    if (who.role === "admin") return ["esal", "jubail"];
+    const row = readAccess()[who.id];
+    if (!row) return [];
+    if (Array.isArray(row.regions) && row.regions.length) {
+      return row.regions.filter((id) => REGIONS[id]);
+    }
+    const fromBlocks = ["esal", "jubail"].filter((id) => {
+      const block = row[id];
+      return block && Array.isArray(block.view) && block.view.length;
+    });
+    if (fromBlocks.length) return fromBlocks;
+    if ((row.view && row.view.length) || (row.push && row.push.length)) return ["esal", "jubail"];
+    return [];
   }
 
   function accessFor(user) {
@@ -394,11 +525,22 @@
     if (!who) return emptyUserAccess();
     if (who.role === "admin") {
       return {
+        regions: ["esal", "jubail"],
         view: DASHBOARDS.map((d) => d.id),
         push: PUSH_AREAS.map((d) => d.id),
       };
     }
-    return readAccess()[who.id] || emptyUserAccess();
+    const row = readAccess()[who.id] || emptyUserAccess();
+    const region = effectiveRegion();
+    const block = row[region];
+    if (block && typeof block === "object" && !Array.isArray(block)) {
+      return {
+        regions: row.regions || [],
+        view: Array.isArray(block.view) ? block.view : (row.view || []),
+        push: Array.isArray(block.push) && block.push.length ? block.push : (row.push || []),
+      };
+    }
+    return { regions: row.regions || [], view: row.view || [], push: row.push || [] };
   }
 
   function panelsFor(user) {
@@ -497,8 +639,8 @@
     REGIONS,
     DASHBOARDS,
     PUSH_AREAS,
-    USERS: USERS.map(publicUser),
-    VIEWER_IDS,
+    viewerList,
+    allowedRegions,
     current,
     login,
     logout,
@@ -534,4 +676,10 @@
     emptyUserAccess,
     slotIdForPushArea,
   };
+  Object.defineProperty(global.ReportSheetAuth, "USERS", {
+    get() { return allUsers().map(publicUser); },
+  });
+  Object.defineProperty(global.ReportSheetAuth, "VIEWER_IDS", {
+    get() { return viewerIds(); },
+  });
 })(window);

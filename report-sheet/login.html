@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
-  <script src="auth.js?v=20261206reg1"></script>
+  <script src="auth.js?v=20261206usr1"></script>
   <script src="data-store.js?v=20261206reg1"></script>
   <style>
     :root {
@@ -323,9 +323,14 @@
         document.getElementById("live-pill").textContent = "● " + info.label + " · " + info.city;
       }
 
-      function paintChooser() {
+      function paintChooser(user) {
+        const allowed = Auth.allowedRegions(user);
         const rows = (regionPayload && regionPayload.regions) || [];
         ["esal", "jubail"].forEach((id) => {
+          const el = document.getElementById("panel-" + id);
+          const ok = !allowed.length || allowed.indexOf(id) >= 0;
+          el.hidden = !ok;
+          el.style.display = ok ? "" : "none";
           const row = rows.find((r) => r.region === id) || Auth.regionInfo(id);
           const n = Array.isArray(row.slots) ? row.slots.length : 0;
           const extra = `<div class="chips">
@@ -335,7 +340,6 @@
             ${row.live ? '<span class="live">● Live for viewers</span>' : ""}
           </div>
           <span class="enter">Enter ${Auth.regionInfo(id).city} →</span>`;
-          const el = document.getElementById("panel-" + id);
           el.innerHTML = `<div class="scene">${sceneHtml(id, "pick-" + id, extra)}</div>`;
         });
       }
@@ -350,15 +354,19 @@
       function showChooser(user) {
         document.getElementById("pick-title").textContent = "Welcome, " + (user.name || "Khayri") + " — Choose your region";
         document.getElementById("stage-pick").hidden = false;
+        paintChooser(user);
         requestAnimationFrame(() => {
           document.body.classList.add("is-pick");
           document.getElementById("stage-pick").classList.add("is-on");
-          document.getElementById("panel-esal").focus();
+          const first = document.querySelector(".panel:not([hidden])");
+          if (first) first.focus();
         });
-        paintChooser();
       }
 
       async function enterRegion(region) {
+        const user = Auth.current();
+        const allowed = Auth.allowedRegions(user);
+        if (user && user.role !== "admin" && allowed.length && allowed.indexOf(region) < 0) return;
         const info = Auth.regionInfo(region);
         document.body.classList.add("is-enter");
         document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("is-chosen", p.dataset.region === region));
@@ -377,25 +385,30 @@
       }
 
       function goHome(user) {
-        if (user.role === "admin") showChooser(user);
+        const regions = Auth.allowedRegions(user);
+        if (user.role === "admin" || regions.length > 1) showChooser(user);
+        else if (regions.length === 1) enterRegion(regions[0]);
         else location.replace("index.html");
       }
 
       const existing = Auth.current();
-      loadRegion().then(() => {
-        if (existing) {
-          if (existing.role === "admin" && (pickOnly || !Auth.readWorkRegion())) showChooser(existing);
-          else location.replace(Auth.homeFor(existing));
-        }
+      Promise.all([loadRegion(), Auth.fetchAccess().catch(() => null)]).then(() => {
+        if (!existing) return;
+        const regions = Auth.allowedRegions(existing);
+        const work = Auth.readWorkRegion();
+        if (existing.role === "admin" && (pickOnly || !work)) showChooser(existing);
+        else if (existing.role !== "admin" && (pickOnly || (regions.length > 1 && !work))) showChooser(existing);
+        else if (existing.role !== "admin" && regions.length === 1 && work !== regions[0]) enterRegion(regions[0]);
+        else location.replace(Auth.homeFor(existing));
       });
 
-      document.getElementById("login-form").addEventListener("submit", (event) => {
+      document.getElementById("login-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const error = document.getElementById("error");
         const card = document.getElementById("login-form");
         error.textContent = "";
         try {
-          const user = Auth.login(
+          const user = await Auth.login(
             document.getElementById("user").value,
             document.getElementById("password").value,
             document.getElementById("remember").checked
@@ -419,10 +432,12 @@
       });
       document.addEventListener("keydown", (event) => {
         if (!document.body.classList.contains("is-pick") || document.body.classList.contains("is-enter")) return;
-        if (event.key === "1") enterRegion("esal");
-        if (event.key === "2") enterRegion("jubail");
-        if (event.key === "ArrowLeft") document.getElementById("panel-esal").focus();
-        if (event.key === "ArrowRight") document.getElementById("panel-jubail").focus();
+        const esal = document.getElementById("panel-esal");
+        const jubail = document.getElementById("panel-jubail");
+        if (event.key === "1" && !esal.hidden) enterRegion("esal");
+        if (event.key === "2" && !jubail.hidden) enterRegion("jubail");
+        if (event.key === "ArrowLeft" && !esal.hidden) esal.focus();
+        if (event.key === "ArrowRight" && !jubail.hidden) jubail.focus();
       });
       document.getElementById("sign-out").addEventListener("click", () => Auth.logout());
     })();

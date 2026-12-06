@@ -404,6 +404,12 @@ function reportSheetFilesDir(region) {
   return path.join(REPORT_SHEET_DIR, 'regions', id, 'files');
 }
 
+function reportRegionDir(region) {
+  const id = normReportRegion(region) || activeReportRegion();
+  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_DIR;
+  return path.join(REPORT_SHEET_DIR, 'regions', id);
+}
+
 function regionFromReq(req) {
   const body = req && req.body && req.body.region;
   const query = req && req.query && req.query.region;
@@ -481,13 +487,34 @@ function sanitizeChannelTargets(input) {
 const REPORT_VIEWER_IDS = ['mohammed', 'ziyad'];
 const REPORT_VIEWER_DASHBOARDS = [
   'summary', 'salesreport', 'ytdsales', 'gec', 'contact', 'evaluation', 'delivery', 'lexus', 'b2c',
-  'bodashboard', 'boerrors', 'boallocstock', 'plantracker', 'reservedvehicles'
+  'bodashboard', 'boerrors', 'boallocstock', 'plantracker', 'zonetracker', 'reservedvehicles'
 ];
 const REPORT_VIEWER_PUSH_AREAS = [
   'backorder', 'rtl', 'central', 'sales', 'cancelled', 'accessories', 'gec-file', 'gecVisitors',
   'lexusB2c', 'toyotaB2c', 'reserved', 'contact', 'ytd', 'targets', 'allocation', 'gec',
   'bonotifications'
 ];
+const REPORT_USERS_FILE = path.join(REPORT_SHEET_DIR, 'users.json');
+const REPORT_BUILTIN_ADMIN = Object.freeze({
+  id: 'khayri',
+  username: 'khayri',
+  password: 'khayri',
+  name: 'Khayri',
+  role: 'admin',
+  title: 'Admin · Full access',
+  initial: 'K',
+  active: true
+});
+const DEFAULT_REPORT_VIEWERS = Object.freeze([
+  {
+    id: 'mohammed', username: 'mohammed', password: 'mohammed',
+    name: 'Mohammed Alghamdi', role: 'viewer', title: 'Viewer', initial: 'M', active: true
+  },
+  {
+    id: 'ziyad', username: 'ziyad', password: 'ziyad',
+    name: 'Ziyad Al Ghamdi', role: 'viewer', title: 'Viewer', initial: 'Z', active: true
+  }
+]);
 
 function uniqueAllowedList(list, allowed) {
   const seen = new Set();
@@ -496,22 +523,157 @@ function uniqueAllowedList(list, allowed) {
     .filter((x) => allowed.has(x) && !seen.has(x) && (seen.add(x) || true));
 }
 
-function sanitizeViewerAccess(input) {
-  const out = {};
+function reportUserSlug(name, used) {
+  let base = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'user';
+  if (base === 'khayri') base = 'viewer';
+  let id = base;
+  let n = 2;
+  while (used.has(id)) {
+    id = `${base}-${n}`;
+    n += 1;
+  }
+  used.add(id);
+  return id;
+}
+
+function sanitizeReportViewer(raw, used, fallback) {
+  const name = String((raw && (raw.name || raw.username)) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (!name) return null;
+  let username = String((raw && raw.username) || name).trim().toLowerCase().replace(/\s+/g, '').slice(0, 40);
+  if (!username || username === 'khayri') return null;
+  const prevPass = fallback && fallback.password ? String(fallback.password) : '';
+  const password = String((raw && raw.password) || prevPass || '').slice(0, 80);
+  if (!password) return null;
+  let id = String((raw && raw.id) || '').trim().toLowerCase().slice(0, 80);
+  if (!id || used.has(id) || id === 'khayri') id = reportUserSlug(username, used);
+  else used.add(id);
+  const initial = String((raw && raw.initial) || name).trim().slice(0, 1).toUpperCase() || 'U';
+  return {
+    id,
+    username,
+    password,
+    name,
+    role: 'viewer',
+    title: 'Viewer',
+    initial,
+    active: raw && raw.active === false ? false : true
+  };
+}
+
+function sanitizeReportViewers(rawList) {
+  const used = new Set(['khayri']);
+  const seenUser = new Set(['khayri']);
+  const out = [];
+  const list = Array.isArray(rawList) ? rawList : [];
+  const fallbackById = new Map(DEFAULT_REPORT_VIEWERS.map((u) => [u.id, u]));
+  list.forEach((item) => {
+    const user = sanitizeReportViewer(item, used, fallbackById.get(String((item && item.id) || '')));
+    if (!user) return;
+    if (seenUser.has(user.username)) return;
+    seenUser.add(user.username);
+    out.push(user);
+  });
+  return out;
+}
+
+function loadReportViewers() {
+  try {
+    if (fs.existsSync(REPORT_USERS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(REPORT_USERS_FILE, 'utf8'));
+      const list = Array.isArray(parsed) ? parsed : (parsed && parsed.users);
+      const next = sanitizeReportViewers(list);
+      if (next.length) return next;
+    }
+  } catch { /* seed defaults */ }
+  return saveReportViewers(DEFAULT_REPORT_VIEWERS);
+}
+
+function saveReportViewers(list) {
+  ensureReportSheetDirs();
+  const next = sanitizeReportViewers(list);
+  const tmp = `${REPORT_USERS_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ users: next }, null, 2), 'utf8');
+  fs.renameSync(tmp, REPORT_USERS_FILE);
+  return next;
+}
+
+function reportViewerIds() {
+  const ids = loadReportViewers().filter((u) => u.active !== false).map((u) => u.id);
+  return ids.length ? ids : REPORT_VIEWER_IDS.slice();
+}
+
+function publicReportUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    role: user.role,
+    title: user.title,
+    initial: user.initial
+  };
+}
+
+function findReportUser(username) {
+  const key = String(username || '').trim().toLowerCase();
+  if (!key) return null;
+  if (key === REPORT_BUILTIN_ADMIN.username || key === REPORT_BUILTIN_ADMIN.id) return REPORT_BUILTIN_ADMIN;
+  return loadReportViewers().find((u) => u.active !== false && (u.username === key || u.id === key)) || null;
+}
+
+function sanitizeAccessBlock(raw, viewAllowed, pushAllowed) {
+  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return {
+    view: uniqueAllowedList(row.view != null ? row.view : row.dashboards, viewAllowed),
+    push: uniqueAllowedList(row.push, pushAllowed)
+  };
+}
+
+function sanitizeUserAccessRow(raw) {
   const viewAllowed = new Set(REPORT_VIEWER_DASHBOARDS);
   const pushAllowed = new Set(REPORT_VIEWER_PUSH_AREAS);
+  const regionAllowed = new Set(Object.keys(REPORT_REGIONS));
+  if (Array.isArray(raw)) {
+    const view = uniqueAllowedList(raw, viewAllowed);
+    const block = { view, push: [] };
+    return { regions: ['esal', 'jubail'], view, push: [], esal: { ...block, view: view.slice() }, jubail: { ...block, view: view.slice() } };
+  }
+  const row = raw && typeof raw === 'object' ? raw : {};
+  const view = uniqueAllowedList(row.view != null ? row.view : row.dashboards, viewAllowed);
+  const push = uniqueAllowedList(row.push, pushAllowed);
+  const esal = sanitizeAccessBlock(row.esal, viewAllowed, pushAllowed);
+  const jubail = sanitizeAccessBlock(row.jubail, viewAllowed, pushAllowed);
+  const hasLegacy = view.length || push.length;
+  if (!row.esal && hasLegacy) {
+    esal.view = view.slice();
+    esal.push = push.slice();
+  }
+  if (!row.jubail && hasLegacy) {
+    jubail.view = view.slice();
+    jubail.push = push.slice();
+  }
+  let regions = uniqueAllowedList(row.regions, regionAllowed);
+  if (!regions.length) {
+    if (esal.view.length || esal.push.length) regions.push('esal');
+    if (jubail.view.length || jubail.push.length) regions.push('jubail');
+    if (!regions.length && hasLegacy) regions = ['esal', 'jubail'];
+  }
+  return { regions, view, push, esal, jubail };
+}
+
+function sanitizeViewerAccess(input, ids) {
+  const out = {};
   const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  REPORT_VIEWER_IDS.forEach((id) => {
-    const raw = src[id];
-    if (Array.isArray(raw)) {
-      out[id] = { view: uniqueAllowedList(raw, viewAllowed), push: [] };
-      return;
-    }
-    const row = raw && typeof raw === 'object' ? raw : {};
-    out[id] = {
-      view: uniqueAllowedList(row.view != null ? row.view : row.dashboards, viewAllowed),
-      push: uniqueAllowedList(row.push, pushAllowed)
-    };
+  const explicit = Array.isArray(ids) && ids.length;
+  const viewerIds = new Set(explicit ? ids : reportViewerIds());
+  if (!explicit) {
+    Object.keys(src).forEach((id) => {
+      const key = String(id || '').trim();
+      if (key && key !== 'khayri') viewerIds.add(key);
+    });
+  }
+  viewerIds.forEach((id) => {
+    out[id] = sanitizeUserAccessRow(src[id]);
   });
   return out;
 }
@@ -616,8 +778,17 @@ function reportSheetFilePath(slot, region) {
 
 const reservedOrdersApi = require('./reserved-orders-core');
 let reservedOrdersHub = null;
+let reservedOrdersJubailHub = null;
 function broadcastReservedOrdersUpdate(updatedAt) {
   const payload = JSON.stringify({ type: 'reserved_orders_updated', updatedAt: updatedAt || '' });
+  for (const client of wsClients) {
+    if (client.readyState === 1) {
+      try { client.send(payload); } catch { /* ignore */ }
+    }
+  }
+}
+function broadcastReservedJubailUpdate(updatedAt) {
+  const payload = JSON.stringify({ type: 'reserved_orders_updated', region: 'jubail', updatedAt: updatedAt || '' });
   for (const client of wsClients) {
     if (client.readyState === 1) {
       try { client.send(payload); } catch { /* ignore */ }
@@ -632,24 +803,26 @@ function broadcastAnnouncementUpdate() {
     }
   }
 }
-function saveReservedFilesToReportSheet({ esalesBuffer, esalesName, boBuffer, boName, reservedBuffer, reservedName }) {
+function saveReservedFilesToReportSheet(files, region = REPORT_MAIN_REGION) {
+  const { esalesBuffer, esalesName, boBuffer, boName, reservedBuffer, reservedName } = files || {};
   ensureReportSheetDirs();
-  const region = REPORT_MAIN_REGION;
-  const meta = loadReportSheetMeta(region);
+  const id = normReportRegion(region) || REPORT_MAIN_REGION;
+  fs.mkdirSync(reportSheetFilesDir(id), { recursive: true });
+  const meta = loadReportSheetMeta(id);
   const fileNames = { ...(meta.fileNames || {}) };
   const slots = new Set(Array.isArray(meta.slots) ? meta.slots : []);
   if (esalesBuffer && esalesBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('central', region), esalesBuffer);
+    fs.writeFileSync(reportSheetFilePath('central', id), esalesBuffer);
     fileNames.central = String(esalesName || fileNames.central || 'Stock E-Sales');
     slots.add('central');
   }
   if (boBuffer && boBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('backorder', region), boBuffer);
+    fs.writeFileSync(reportSheetFilePath('backorder', id), boBuffer);
     fileNames.backorder = String(boName || fileNames.backorder || 'Back Order');
     slots.add('backorder');
   }
   if (reservedBuffer && reservedBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('reserved', region), reservedBuffer);
+    fs.writeFileSync(reportSheetFilePath('reserved', id), reservedBuffer);
     fileNames.reserved = String(reservedName || fileNames.reserved || 'Reserved File');
     slots.add('reserved');
   }
@@ -657,13 +830,13 @@ function saveReservedFilesToReportSheet({ esalesBuffer, esalesName, boBuffer, bo
   const next = {
     ...meta,
     at,
-    slots: REPORT_SLOT_IDS.filter((id) => slots.has(id)),
+    slots: REPORT_SLOT_IDS.filter((slot) => slots.has(slot)),
     hasSales: slots.has('sales'),
     hasCancelled: slots.has('cancelled'),
     fileNames
   };
-  saveReportSheetMeta(next, region);
-  if (region === activeReportRegion()) broadcastReportSheetUpdate(at);
+  saveReportSheetMeta(next, id);
+  if (id === activeReportRegion()) broadcastReportSheetUpdate(at);
   return { at, central: fileNames.central || '', backorder: fileNames.backorder || '', reserved: fileNames.reserved || '' };
 }
 
@@ -675,7 +848,7 @@ function refreshReservedOrdersFromAdminPush(fileNames) {
   const rtlPath = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
   const reservedPath = reportSheetFilePath('reserved', REPORT_MAIN_REGION);
   const names = fileNames || {};
-  const salesPath = reportSheetFilePath('sales');
+  const salesPath = reportSheetFilePath('sales', REPORT_MAIN_REGION);
   return reservedOrdersHub.refreshFromBuffers(
     fs.readFileSync(esalesPath),
     boPath && fs.existsSync(boPath) ? fs.readFileSync(boPath) : null,
@@ -2843,7 +3016,7 @@ function ensureRtlDayRollover() {
       const ended = prev;
       const hasEnded = Boolean(resolveRtlActiveIdForDay(ended));
       if (!hasEnded) {
-        const liveRtl = reportSheetFilePath('rtl');
+        const liveRtl = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
         if (liveRtl && fs.existsSync(liveRtl)) {
           try {
             const buf = fs.readFileSync(liveRtl);
@@ -5224,12 +5397,14 @@ app.get('/api/report-sheet/meta', (req, res) => {
   res.json(decorateReportSheetMeta(meta, region));
 });
 
-/** Khayri assigns which dashboards Mohammed / Ziyad can open. Always stored on esal. */
+/** Khayri assigns which dashboards each viewer can open, per region. Always stored on esal. */
 app.get('/api/report-sheet/viewer-access', (_req, res) => {
+  const users = loadReportViewers();
   const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
-    viewerAccess: sanitizeViewerAccess(meta.viewerAccess),
+    viewerAccess: sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id)),
+    users,
     at: Number(meta.viewerAccessAt) || 0
   });
 });
@@ -5237,17 +5412,36 @@ app.get('/api/report-sheet/viewer-access', (_req, res) => {
 app.post('/api/report-sheet/viewer-access', (req, res) => {
   try {
     const body = req.body || {};
-    const viewerAccess = sanitizeViewerAccess(body.viewerAccess);
+    const users = body.users != null ? saveReportViewers(body.users) : loadReportViewers();
+    const ids = users.map((u) => u.id);
+    const viewerAccess = sanitizeViewerAccess(body.viewerAccess, ids);
     const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
     const at = Date.now();
     meta.viewerAccess = viewerAccess;
     meta.viewerAccessAt = at;
     saveReportSheetMeta(meta, REPORT_MAIN_REGION);
-    return res.json({ ok: true, at, viewerAccess });
+    return res.json({ ok: true, at, viewerAccess, users });
   } catch (err) {
     console.error('[report-sheet/viewer-access]', err);
     return res.status(500).json({ error: err.message || 'Save failed' });
   }
+});
+
+app.post('/api/report-sheet/auth', (req, res) => {
+  const body = req.body || {};
+  const user = findReportUser(body.username);
+  const password = String(body.password || '');
+  if (!user || user.active === false || password !== String(user.password || '')) {
+    return res.status(401).json({ error: 'Username or password is incorrect.' });
+  }
+  const users = loadReportViewers();
+  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
+  const viewerAccess = sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id));
+  return res.json({
+    ok: true,
+    user: publicReportUser(user),
+    viewerAccess
+  });
 });
 
 app.get('/api/report-sheet/controller-users', (_req, res) => {
@@ -6381,6 +6575,9 @@ app.post('/api/report-sheet/push', async (req, res) => {
         console.error('[report-sheet/push] hub BO mirror failed', hubErr.message || hubErr);
       }
       broadcastReservedOrdersUpdate(at);
+    }
+    if (region === 'jubail' && (filesIn.backorder || filesIn.reserved || filesIn.rtl)) {
+      broadcastReservedJubailUpdate(at);
     }
     return res.json({
       ok: true,
@@ -9352,11 +9549,11 @@ try {
     getBackOrderTable() {
       const empty = { headers: [], rows: [], fileName: '' };
       try {
-        const boPath = typeof reportSheetFilePath === 'function' ? reportSheetFilePath('backorder') : null;
+        const boPath = typeof reportSheetFilePath === 'function' ? reportSheetFilePath('backorder', REPORT_MAIN_REGION) : null;
         if (boPath && fs.existsSync(boPath)) {
           const table = reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
           if ((table.rows || []).length) {
-            const meta = typeof loadReportSheetMeta === 'function' ? loadReportSheetMeta() : {};
+            const meta = typeof loadReportSheetMeta === 'function' ? loadReportSheetMeta(REPORT_MAIN_REGION) : {};
             return {
               headers: table.headers || [],
               rows: table.rows,
@@ -9392,12 +9589,12 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
   readStoredBackOrder() {
     const hub = readBoHubToyota();
     if (hub) return { headers: hub.headers, rows: hub.rows };
-    const boPath = reportSheetFilePath('backorder');
+    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
     if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
     return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
   },
   readReportSheetBackOrder() {
-    const boPath = reportSheetFilePath('backorder');
+    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
     if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
     try {
       return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
@@ -9406,17 +9603,17 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
     }
   },
   readStoredReserved() {
-    const reservedPath = reportSheetFilePath('reserved');
+    const reservedPath = reportSheetFilePath('reserved', REPORT_MAIN_REGION);
     if (!reservedPath || !fs.existsSync(reservedPath)) return null;
     return fs.readFileSync(reservedPath);
   },
   readStoredRtl() {
-    const rtlPath = reportSheetFilePath('rtl');
+    const rtlPath = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
     if (!rtlPath || !fs.existsSync(rtlPath)) return null;
     return fs.readFileSync(rtlPath);
   },
   readStoredSales() {
-    const salesPath = reportSheetFilePath('sales');
+    const salesPath = reportSheetFilePath('sales', REPORT_MAIN_REGION);
     if (!salesPath || !fs.existsSync(salesPath)) return null;
     return fs.readFileSync(salesPath);
   },
@@ -9426,7 +9623,7 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
   readAnalysisBackOrder() {
     const hub = readBoHubToyota();
     if (hub) return hub;
-    const boPath = reportSheetFilePath('backorder');
+    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
     if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [], fileName: '', updatedAt: '', sheetName: '' };
     const stat = fs.statSync(boPath);
     const table = reservedOrdersApi.firstWorksheetTableFromBuffer(fs.readFileSync(boPath));
@@ -9439,6 +9636,76 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
     };
   }
 });
+
+try {
+  const RESERVED_JUBAIL_DIR = path.join(reportRegionDir('jubail'), 'reserved-orders');
+  fs.mkdirSync(RESERVED_JUBAIL_DIR, { recursive: true });
+  ['reserved-orders-statuses.json', 'reserved-orders-sheet-layout.json'].forEach((name) => {
+    const dest = path.join(RESERVED_JUBAIL_DIR, name);
+    const src = path.join(REPORT_SHEET_DIR, name);
+    if (!fs.existsSync(dest) && fs.existsSync(src)) fs.copyFileSync(src, dest);
+  });
+  reservedOrdersJubailHub = reservedOrdersApi.attachReservedOrders(app, {
+    apiBase: '/api/reserved-orders-jubail',
+    storeDir: RESERVED_JUBAIL_DIR,
+    storedBoLabel: 'Back Order · Jubail (Admin Push)',
+    seedEmployees: false,
+    adminPassword: process.env.RESERVED_ORDERS_JUBAIL_ADMIN_PASSWORD || process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
+    broadcast: broadcastReservedJubailUpdate,
+    readStoredBackOrder() {
+      const boPath = reportSheetFilePath('backorder', 'jubail');
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
+      try {
+        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
+      } catch {
+        return { headers: [], rows: [] };
+      }
+    },
+    readReportSheetBackOrder() {
+      const boPath = reportSheetFilePath('backorder', 'jubail');
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
+      try {
+        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
+      } catch {
+        return { headers: [], rows: [] };
+      }
+    },
+    readStoredReserved() {
+      const reservedPath = reportSheetFilePath('reserved', 'jubail');
+      if (!reservedPath || !fs.existsSync(reservedPath)) return null;
+      return fs.readFileSync(reservedPath);
+    },
+    readStoredRtl() {
+      const rtlPath = reportSheetFilePath('rtl', 'jubail');
+      if (!rtlPath || !fs.existsSync(rtlPath)) return null;
+      return fs.readFileSync(rtlPath);
+    },
+    readStoredSales() {
+      const salesPath = reportSheetFilePath('sales', 'jubail');
+      if (!salesPath || !fs.existsSync(salesPath)) return null;
+      return fs.readFileSync(salesPath);
+    },
+    onSourceFiles(files) {
+      return saveReservedFilesToReportSheet(files || {}, 'jubail');
+    },
+    readAnalysisBackOrder() {
+      const boPath = reportSheetFilePath('backorder', 'jubail');
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [], fileName: '', updatedAt: '', sheetName: '' };
+      const stat = fs.statSync(boPath);
+      const table = reservedOrdersApi.firstWorksheetTableFromBuffer(fs.readFileSync(boPath));
+      const meta = loadReportSheetMeta('jubail');
+      return {
+        headers: table.headers,
+        rows: table.rows,
+        sheetName: table.sheetName || '',
+        fileName: (meta.fileNames && meta.fileNames.backorder) || path.basename(boPath),
+        updatedAt: stat.mtime.toISOString()
+      };
+    }
+  });
+} catch (jubailRoErr) {
+  console.error('[reserved-orders-jubail] hub mount failed', jubailRoErr.message || jubailRoErr);
+}
 
 if (reservedOrdersHub) {
   announcementHooks.sessionUser = (token) => (
