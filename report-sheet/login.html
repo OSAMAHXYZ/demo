@@ -29,6 +29,9 @@
       overflow: hidden;
     }
     .stage { position: absolute; inset: 0; }
+    #stage-login { z-index: 2; }
+    #stage-pick { z-index: 3; }
+    .pick[hidden] { display: none !important; }
     .split {
       display: grid;
       grid-template-columns: minmax(0, 1.15fr) minmax(340px, 460px);
@@ -88,13 +91,13 @@
       border: 1px solid var(--line); color: #fecaca; font-size: 11px; font-weight: 800; letter-spacing: .08em;
       text-transform: uppercase;
     }
-    h1 { margin: 0 0 6px; font-family: "Space Grotesk", Manrope, sans-serif; font-size: 1.55rem; letter-spacing: -.03em; }
-    .sub { margin: 0 0 18px; color: var(--muted); font-size: .92rem; line-height: 1.45; }
+    h1 { margin: 0 0 16px; font-family: "Space Grotesk", Manrope, sans-serif; font-size: 1.55rem; letter-spacing: -.03em; }
     .field { display: grid; gap: 6px; margin-bottom: 12px; }
     label { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
     input {
       height: 42px; border-radius: 11px; border: 1px solid var(--line);
       background: #0b1220; color: var(--ink); padding: 0 12px; font: inherit;
+      pointer-events: auto; position: relative; z-index: 1;
     }
     .remember { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; color: var(--muted); font-size: .9rem; }
     .remember input { width: auto; height: auto; }
@@ -152,11 +155,15 @@
     .curtain {
       position: absolute; inset: 0; background: #05070d; opacity: 0;
       transition: opacity .7s var(--ease); z-index: 20;
+      pointer-events: none;
+      visibility: hidden;
     }
-    .curtain.is-on { opacity: 1; }
+    .curtain.is-on { opacity: 1; pointer-events: auto; visibility: visible; }
+    .curtain[hidden] { display: none !important; }
     .progress-wrap {
       position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%);
       width: min(420px, 80vw); z-index: 21; text-align: center;
+      pointer-events: none;
     }
     .progress-wrap p { margin: 0 0 10px; font-weight: 700; }
     .bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
@@ -193,10 +200,9 @@
           </div>
           <span class="pill" id="live-pill">● Live region</span>
           <h1>Sign in</h1>
-          <p class="sub">Name and password. Khayri then chooses Jeddah or Jubail. Mohammed and Ziyad see the live region.</p>
           <div class="field">
             <label for="user">Name</label>
-            <input id="user" name="username" type="text" autocomplete="username" required placeholder="Your name" />
+            <input id="user" name="username" type="text" autocomplete="username" required placeholder="Your name" autofocus />
           </div>
           <div class="field">
             <label for="password">Password</label>
@@ -219,7 +225,7 @@
     <button type="button" class="panel is-jubail" data-region="jubail" id="panel-jubail"></button>
     <p class="pick-foot">Each region has its own files and settings · Not you? <button type="button" id="sign-out">Sign out</button></p>
   </section>
-  <div class="curtain" id="curtain"></div>
+  <div class="curtain" id="curtain" hidden></div>
   <div class="progress-wrap" id="progress-wrap" hidden>
     <p id="progress-label">Opening…</p>
     <div class="bar"><i id="progress-bar"></i></div>
@@ -363,7 +369,9 @@
         Auth.setWorkRegion(region);
         try { if (Store && Store.adoptRegion) await Store.adoptRegion(region); } catch { /* ignore */ }
         setTimeout(() => {
-          document.getElementById("curtain").classList.add("is-on");
+          const curtain = document.getElementById("curtain");
+          curtain.hidden = false;
+          requestAnimationFrame(() => curtain.classList.add("is-on"));
           setTimeout(() => { location.replace(nextPage); }, 700);
         }, 1500);
       }
