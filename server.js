@@ -20,6 +20,13 @@ const DATA_FILE = path.join(PERSISTENT_ROOT, 'delivery-inventory-data.json');
 const REPORT_SHEET_DIR = path.join(PERSISTENT_ROOT, 'report-sheet-data');
 const REPORT_SHEET_META = path.join(REPORT_SHEET_DIR, 'meta.json');
 const REPORT_SHEET_FILES = path.join(REPORT_SHEET_DIR, 'files');
+const REPORT_MAIN_REGION = 'esal';
+const REPORT_REGIONS = Object.freeze({
+  esal: { id: 'esal', label: 'E-Sales', city: 'Jeddah', source: 'E-Sales Jeddah' },
+  jubail: { id: 'jubail', label: 'Jubail Center', city: 'Jubail', source: 'EAST region' }
+});
+const REPORT_REGION_FILE = path.join(REPORT_SHEET_DIR, 'region.json');
+let liveReportRegionCache = null;
 /** Append-only RTL historical archive — never cleared by live Push/clear. */
 const RTL_DAILY_DIR = path.join(REPORT_SHEET_DIR, 'rtl-daily');
 const RTL_DAILY_FILES_DIR = path.join(RTL_DAILY_DIR, 'excel');
@@ -337,6 +344,70 @@ function broadcastHubUpdate() {
 function ensureReportSheetDirs() {
   if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
   if (!fs.existsSync(REPORT_SHEET_FILES)) fs.mkdirSync(REPORT_SHEET_FILES, { recursive: true });
+  const liveFiles = reportSheetFilesDir(activeReportRegion());
+  if (liveFiles && !fs.existsSync(liveFiles)) fs.mkdirSync(liveFiles, { recursive: true });
+}
+
+function normReportRegion(id) {
+  const key = String(id == null ? '' : id).trim().toLowerCase();
+  return REPORT_REGIONS[key] ? key : '';
+}
+
+function isMainReportRegion(id) {
+  return (normReportRegion(id) || REPORT_MAIN_REGION) === REPORT_MAIN_REGION;
+}
+
+function publicReportRegion(id) {
+  const key = normReportRegion(id) || REPORT_MAIN_REGION;
+  const row = REPORT_REGIONS[key];
+  return { region: row.id, label: row.label, city: row.city, source: row.source };
+}
+
+function activeReportRegion() {
+  if (liveReportRegionCache && REPORT_REGIONS[liveReportRegionCache]) return liveReportRegionCache;
+  try {
+    if (fs.existsSync(REPORT_REGION_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(REPORT_REGION_FILE, 'utf8'));
+      const id = normReportRegion(parsed && parsed.region);
+      if (id) {
+        liveReportRegionCache = id;
+        return id;
+      }
+    }
+  } catch {
+    /* keep default */
+  }
+  liveReportRegionCache = REPORT_MAIN_REGION;
+  return REPORT_MAIN_REGION;
+}
+
+function writeLiveReportRegion(id) {
+  const region = normReportRegion(id);
+  if (!region) return false;
+  if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
+  const tmp = `${REPORT_REGION_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ region }, null, 2), 'utf8');
+  fs.renameSync(tmp, REPORT_REGION_FILE);
+  liveReportRegionCache = region;
+  return true;
+}
+
+function reportSheetMetaPath(region) {
+  const id = normReportRegion(region) || activeReportRegion();
+  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_META;
+  return path.join(REPORT_SHEET_DIR, 'regions', id, 'meta.json');
+}
+
+function reportSheetFilesDir(region) {
+  const id = normReportRegion(region) || activeReportRegion();
+  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_FILES;
+  return path.join(REPORT_SHEET_DIR, 'regions', id, 'files');
+}
+
+function regionFromReq(req) {
+  const body = req && req.body && req.body.region;
+  const query = req && req.query && req.query.region;
+  return normReportRegion(body || query) || activeReportRegion();
 }
 
 function sanitizeAllocationSuffixes(input) {
@@ -509,22 +580,25 @@ function broadcastGecControlUpdate(at) {
   }
 }
 
-function loadReportSheetMeta() {
+function loadReportSheetMeta(region) {
   ensureReportSheetDirs();
+  const fp = reportSheetMetaPath(region);
   try {
-    if (!fs.existsSync(REPORT_SHEET_META)) return defaultReportSheetMeta();
-    const parsed = JSON.parse(fs.readFileSync(REPORT_SHEET_META, 'utf8'));
+    if (!fs.existsSync(fp)) return defaultReportSheetMeta();
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
     return { ...defaultReportSheetMeta(), ...(parsed && typeof parsed === 'object' ? parsed : {}) };
   } catch {
     return defaultReportSheetMeta();
   }
 }
 
-function saveReportSheetMeta(meta) {
-  ensureReportSheetDirs();
-  const tmp = `${REPORT_SHEET_META}.${process.pid}.tmp`;
+function saveReportSheetMeta(meta, region) {
+  const id = normReportRegion(region) || (meta && meta.region && normReportRegion(meta.region)) || activeReportRegion();
+  const fp = reportSheetMetaPath(id);
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  const tmp = `${fp}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(meta, null, 2), 'utf8');
-  fs.renameSync(tmp, REPORT_SHEET_META);
+  fs.renameSync(tmp, fp);
 }
 
 function reportSlotId(slot) {
@@ -532,10 +606,12 @@ function reportSlotId(slot) {
   return REPORT_SLOT_IDS.find((id) => id.toLowerCase() === key) || null;
 }
 
-function reportSheetFilePath(slot) {
+function reportSheetFilePath(slot, region) {
   const id = reportSlotId(slot);
   if (!id) return null;
-  return path.join(REPORT_SHEET_FILES, id);
+  const dir = reportSheetFilesDir(region);
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, id);
 }
 
 const reservedOrdersApi = require('./reserved-orders-core');
@@ -558,21 +634,22 @@ function broadcastAnnouncementUpdate() {
 }
 function saveReservedFilesToReportSheet({ esalesBuffer, esalesName, boBuffer, boName, reservedBuffer, reservedName }) {
   ensureReportSheetDirs();
-  const meta = loadReportSheetMeta();
+  const region = REPORT_MAIN_REGION;
+  const meta = loadReportSheetMeta(region);
   const fileNames = { ...(meta.fileNames || {}) };
   const slots = new Set(Array.isArray(meta.slots) ? meta.slots : []);
   if (esalesBuffer && esalesBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('central'), esalesBuffer);
+    fs.writeFileSync(reportSheetFilePath('central', region), esalesBuffer);
     fileNames.central = String(esalesName || fileNames.central || 'Stock E-Sales');
     slots.add('central');
   }
   if (boBuffer && boBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('backorder'), boBuffer);
+    fs.writeFileSync(reportSheetFilePath('backorder', region), boBuffer);
     fileNames.backorder = String(boName || fileNames.backorder || 'Back Order');
     slots.add('backorder');
   }
   if (reservedBuffer && reservedBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('reserved'), reservedBuffer);
+    fs.writeFileSync(reportSheetFilePath('reserved', region), reservedBuffer);
     fileNames.reserved = String(reservedName || fileNames.reserved || 'Reserved File');
     slots.add('reserved');
   }
@@ -585,18 +662,18 @@ function saveReservedFilesToReportSheet({ esalesBuffer, esalesName, boBuffer, bo
     hasCancelled: slots.has('cancelled'),
     fileNames
   };
-  saveReportSheetMeta(next);
-  broadcastReportSheetUpdate(at);
+  saveReportSheetMeta(next, region);
+  if (region === activeReportRegion()) broadcastReportSheetUpdate(at);
   return { at, central: fileNames.central || '', backorder: fileNames.backorder || '', reserved: fileNames.reserved || '' };
 }
 
 function refreshReservedOrdersFromAdminPush(fileNames) {
   if (!reservedOrdersHub) return null;
-  const esalesPath = reportSheetFilePath('central');
+  const esalesPath = reportSheetFilePath('central', REPORT_MAIN_REGION);
   if (!esalesPath || !fs.existsSync(esalesPath)) return null;
-  const boPath = reportSheetFilePath('backorder');
-  const rtlPath = reportSheetFilePath('rtl');
-  const reservedPath = reportSheetFilePath('reserved');
+  const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
+  const rtlPath = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
+  const reservedPath = reportSheetFilePath('reserved', REPORT_MAIN_REGION);
   const names = fileNames || {};
   const salesPath = reportSheetFilePath('sales');
   return reservedOrdersHub.refreshFromBuffers(
@@ -627,13 +704,76 @@ function broadcastReportSheetUpdate(at) {
   }
 }
 
-function clearReportSheetFiles() {
+function clearReportSheetFiles(region) {
   ensureReportSheetDirs();
-  // Live slot files only — NEVER touch RTL_DAILY_DIR historical archive.
+  // Slot files only — NEVER touch RTL_DAILY_DIR historical archive.
   for (const id of REPORT_SLOT_IDS) {
-    const fp = reportSheetFilePath(id);
+    const fp = reportSheetFilePath(id, region);
     if (fp && fs.existsSync(fp)) fs.unlinkSync(fp);
   }
+}
+
+function broadcastReportSheetRegionChanged(region) {
+  const payload = JSON.stringify({ type: 'report_sheet_region_changed', region: normReportRegion(region) || activeReportRegion() });
+  for (const client of wsClients) {
+    if (client.readyState === 1) {
+      try {
+        client.send(payload);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+function decorateReportSheetMeta(meta, region) {
+  const id = normReportRegion(region) || activeReportRegion();
+  const live = activeReportRegion();
+  const pub = publicReportRegion(id);
+  const esal = loadReportSheetMeta(REPORT_MAIN_REGION);
+  return {
+    at: meta.at || 0,
+    targetsAt: meta.targetsAt || meta.at || 0,
+    slots: Array.isArray(meta.slots) ? meta.slots : [],
+    hasSales: !!meta.hasSales,
+    hasCancelled: !!meta.hasCancelled,
+    targets: Array.isArray(meta.targets) ? meta.targets : [],
+    accessoriesSettled: Number(meta.accessoriesSettled) || 0,
+    workingDays: Math.max(1, Number(meta.workingDays) || 22),
+    channelTargets: sanitizeChannelTargets(meta.channelTargets),
+    allocationValues: meta.allocationValues && typeof meta.allocationValues === 'object'
+      ? meta.allocationValues
+      : {},
+    allocationSuffixes: sanitizeAllocationSuffixes(meta.allocationSuffixes),
+    allocationCatalog: sanitizeAllocationCatalog(meta.allocationCatalog),
+    gecSlaMinutes: positiveOr(meta.gecSlaMinutes, 5),
+    gecControl: sanitizeGecControl(meta.gecControl),
+    gecControlAt: Number(meta.gecControlAt) || 0,
+    boErrorRules: Array.isArray(meta.boErrorRules) ? meta.boErrorRules : [],
+    boErrorRulesAt: Number(meta.boErrorRulesAt) || 0,
+    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {},
+    viewerAccess: sanitizeViewerAccess(esal.viewerAccess),
+    viewerAccessAt: Number(esal.viewerAccessAt) || 0,
+    region: pub.region,
+    label: pub.label,
+    city: pub.city,
+    source: pub.source,
+    live: id === live,
+    liveRegion: live
+  };
+}
+
+function regionStatusRow(id) {
+  const pub = publicReportRegion(id);
+  const meta = loadReportSheetMeta(id);
+  const live = activeReportRegion();
+  return {
+    ...pub,
+    live: id === live,
+    at: Number(meta.at) || 0,
+    slots: Array.isArray(meta.slots) ? meta.slots : [],
+    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {}
+  };
 }
 
 /** RTL daily snapshots — isolated from live dashboard push (never clears with report-sheet). */
@@ -5036,37 +5176,57 @@ app.get('/api/vin-finder', (req, res) => {
 });
 
 /** Shared Sales Report push — same snapshot for every laptop on this server. */
-app.get('/api/report-sheet/meta', (_req, res) => {
-  const meta = loadReportSheetMeta();
+app.get('/api/report-sheet/region', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const live = activeReportRegion();
   res.json({
-    at: meta.at || 0,
-    targetsAt: meta.targetsAt || meta.at || 0,
-    slots: Array.isArray(meta.slots) ? meta.slots : [],
-    hasSales: !!meta.hasSales,
-    hasCancelled: !!meta.hasCancelled,
-    targets: Array.isArray(meta.targets) ? meta.targets : [],
-    accessoriesSettled: Number(meta.accessoriesSettled) || 0,
-    workingDays: Math.max(1, Number(meta.workingDays) || 22),
-    channelTargets: sanitizeChannelTargets(meta.channelTargets),
-    allocationValues: meta.allocationValues && typeof meta.allocationValues === 'object'
-      ? meta.allocationValues
-      : {},
-    allocationSuffixes: sanitizeAllocationSuffixes(meta.allocationSuffixes),
-    allocationCatalog: sanitizeAllocationCatalog(meta.allocationCatalog),
-    gecSlaMinutes: positiveOr(meta.gecSlaMinutes, 5),
-    gecControl: sanitizeGecControl(meta.gecControl),
-    gecControlAt: Number(meta.gecControlAt) || 0,
-    boErrorRules: Array.isArray(meta.boErrorRules) ? meta.boErrorRules : [],
-    boErrorRulesAt: Number(meta.boErrorRulesAt) || 0,
-    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {},
-    viewerAccess: sanitizeViewerAccess(meta.viewerAccess),
-    viewerAccessAt: Number(meta.viewerAccessAt) || 0
+    region: live,
+    ...publicReportRegion(live),
+    live,
+    regions: Object.keys(REPORT_REGIONS).map(regionStatusRow)
   });
 });
 
-/** Khayri assigns which dashboards Mohammed / Ziyad can open. */
+app.post('/api/report-sheet/region', (req, res) => {
+  try {
+    const body = req.body || {};
+    const password = String(body.password || '');
+    if (password !== (process.env.END_OF_MONTH_PASSWORD || '1234') && password !== END_OF_MONTH_PASSWORD) {
+      return res.status(403).json({ error: 'Wrong password' });
+    }
+    const region = normReportRegion(body.region);
+    if (!region) return res.status(400).json({ error: 'Unknown region' });
+    writeLiveReportRegion(region);
+    const meta = loadReportSheetMeta(region);
+    if (!Number(meta.at)) {
+      meta.at = Date.now();
+      saveReportSheetMeta(meta, region);
+    }
+    broadcastReportSheetRegionChanged(region);
+    broadcastReportSheetUpdate(Number(meta.at) || Date.now());
+    return res.json({
+      ok: true,
+      region,
+      ...publicReportRegion(region),
+      live: region,
+      at: Number(meta.at) || Date.now()
+    });
+  } catch (err) {
+    console.error('[report-sheet/region]', err);
+    return res.status(500).json({ error: err.message || 'Could not switch region' });
+  }
+});
+
+app.get('/api/report-sheet/meta', (req, res) => {
+  const region = regionFromReq(req);
+  const meta = loadReportSheetMeta(region);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(decorateReportSheetMeta(meta, region));
+});
+
+/** Khayri assigns which dashboards Mohammed / Ziyad can open. Always stored on esal. */
 app.get('/api/report-sheet/viewer-access', (_req, res) => {
-  const meta = loadReportSheetMeta();
+  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     viewerAccess: sanitizeViewerAccess(meta.viewerAccess),
@@ -5078,11 +5238,11 @@ app.post('/api/report-sheet/viewer-access', (req, res) => {
   try {
     const body = req.body || {};
     const viewerAccess = sanitizeViewerAccess(body.viewerAccess);
-    const meta = loadReportSheetMeta();
+    const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
     const at = Date.now();
     meta.viewerAccess = viewerAccess;
     meta.viewerAccessAt = at;
-    saveReportSheetMeta(meta);
+    saveReportSheetMeta(meta, REPORT_MAIN_REGION);
     return res.json({ ok: true, at, viewerAccess });
   } catch (err) {
     console.error('[report-sheet/viewer-access]', err);
@@ -5127,12 +5287,13 @@ app.post('/api/report-sheet/gec-control', (req, res) => {
     if (body.gecControl != null && !control) {
       return res.status(400).json({ error: 'Invalid GEC CONTROL payload — expected { visitor, lead, conversion } lists' });
     }
-    const meta = loadReportSheetMeta();
+    const region = regionFromReq(req);
+    const meta = loadReportSheetMeta(region);
     const at = Date.now();
     meta.gecControl = control;
     meta.gecControlAt = at;
-    saveReportSheetMeta(meta);
-    broadcastGecControlUpdate(at);
+    saveReportSheetMeta(meta, region);
+    if (region === activeReportRegion()) broadcastGecControlUpdate(at);
     return res.json({ ok: true, at, gecControl: control });
   } catch (err) {
     console.error('[report-sheet/gec-control]', err);
@@ -5142,9 +5303,9 @@ app.post('/api/report-sheet/gec-control', (req, res) => {
 
 const BoeConditions = require('./report-sheet/bo-error-conditions');
 
-function reportSheetBoFileInfo() {
-  const fp = reportSheetFilePath('backorder');
-  const meta = loadReportSheetMeta();
+function reportSheetBoFileInfo(region) {
+  const fp = reportSheetFilePath('backorder', region);
+  const meta = loadReportSheetMeta(region);
   const fileName = (meta.fileNames && meta.fileNames.backorder) || 'Back Order';
   if (!fp || !fs.existsSync(fp)) {
     return { headers: [], products: [], rowCount: 0, fileName, rows: [] };
@@ -5178,10 +5339,11 @@ function reportSheetBoFileInfo() {
   }
 }
 
-app.get('/api/report-sheet/bo-error-rules', (_req, res) => {
+app.get('/api/report-sheet/bo-error-rules', (req, res) => {
   try {
-    const meta = loadReportSheetMeta();
-    const file = reportSheetBoFileInfo();
+    const region = regionFromReq(req);
+    const meta = loadReportSheetMeta(region);
+    const file = reportSheetBoFileInfo(region);
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       rules: Array.isArray(meta.boErrorRules) ? meta.boErrorRules : [],
@@ -5203,13 +5365,15 @@ app.get('/api/report-sheet/bo-error-rules', (_req, res) => {
 app.post('/api/report-sheet/bo-error-rules', (req, res) => {
   try {
     const body = req.body || {};
+    const region = regionFromReq(req);
     const rules = BoeConditions.sanitizeRules(body.rules);
-    const meta = loadReportSheetMeta();
+    const meta = loadReportSheetMeta(region);
     const at = Date.now();
     meta.boErrorRules = rules;
     meta.boErrorRulesAt = at;
-    saveReportSheetMeta(meta);
+    saveReportSheetMeta(meta, region);
     try {
+      if (region !== REPORT_MAIN_REGION) throw new Error('skip-ann');
       const annFile = path.join(REPORT_SHEET_DIR, 'announcements.json');
       if (fs.existsSync(annFile)) {
         const store = JSON.parse(fs.readFileSync(annFile, 'utf8'));
@@ -5233,9 +5397,11 @@ app.post('/api/report-sheet/bo-error-rules', (req, res) => {
         }
       }
     } catch (syncErr) {
-      console.error('[announcements] condition sync', syncErr.message || syncErr);
+      if (syncErr && syncErr.message !== 'skip-ann') {
+        console.error('[announcements] condition sync', syncErr.message || syncErr);
+      }
     }
-    broadcastReportSheetUpdate(at);
+    if (region === activeReportRegion()) broadcastReportSheetUpdate(at);
     return res.json({ ok: true, at, rules });
   } catch (err) {
     console.error('[report-sheet/bo-error-rules]', err);
@@ -5246,7 +5412,7 @@ app.post('/api/report-sheet/bo-error-rules', (req, res) => {
 app.post('/api/report-sheet/bo-error-rules/test', (req, res) => {
   try {
     const rule = (req.body && req.body.rule) || {};
-    const file = reportSheetBoFileInfo();
+    const file = reportSheetBoFileInfo(regionFromReq(req));
     const result = BoeConditions.testTable({ headers: file.headers, rows: file.rows }, rule);
     return res.json({
       ...result,
@@ -5685,11 +5851,12 @@ app.get('/api/report-sheet/ytd-snapshots/:id', (req, res) => {
 });
 
 app.get('/api/report-sheet/file/:slot', (req, res) => {
-  const fp = reportSheetFilePath(req.params.slot);
+  const region = regionFromReq(req);
+  const fp = reportSheetFilePath(req.params.slot, region);
   if (!fp || !fs.existsSync(fp)) {
     return res.status(404).json({ error: 'File not found' });
   }
-  const meta = loadReportSheetMeta();
+  const meta = loadReportSheetMeta(region);
   const slot = reportSlotId(req.params.slot);
   const name = (meta.fileNames && meta.fileNames[slot]) || `${slot}.xlsx`;
   res.setHeader('Content-Type', 'application/octet-stream');
@@ -5998,9 +6165,19 @@ app.post('/api/report-sheet/push', async (req, res) => {
     ensureRtlDayRollover();
     const body = req.body || {};
     const at = Date.now();
+    const wanted = body.region != null && String(body.region).trim() !== ''
+      ? normReportRegion(body.region)
+      : activeReportRegion();
+    if (body.region != null && String(body.region).trim() !== '' && !wanted) {
+      return res.status(400).json({ error: 'Unknown region' });
+    }
+    const region = wanted || activeReportRegion();
+    const live = activeReportRegion();
+    const isEsal = region === REPORT_MAIN_REGION;
     const filesIn = body.files && typeof body.files === 'object' ? body.files : {};
     const slots = [];
-    const prevMeta = loadReportSheetMeta();
+    const prevMeta = loadReportSheetMeta(region);
+    const esalMeta = loadReportSheetMeta(REPORT_MAIN_REGION);
     const pushedControl = sanitizeGecControl(body.gecControl);
     const prevControl = sanitizeGecControl(prevMeta.gecControl);
     const controlChanged = !!pushedControl && JSON.stringify(pushedControl) !== JSON.stringify(prevControl);
@@ -6010,7 +6187,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
     const prevFiles = {};
     const b2cMerge = {};
     REPORT_SLOT_IDS.forEach((id) => {
-      const fp = reportSheetFilePath(id);
+      const fp = reportSheetFilePath(id, region);
       prevFiles[id] = {
         fp,
         buf: fs.existsSync(fp) ? fs.readFileSync(fp) : null,
@@ -6043,13 +6220,13 @@ app.post('/api/report-sheet/push', async (req, res) => {
         name = merged.name;
         b2cMerge[id] = merged.summary;
       }
-      const fp = reportSheetFilePath(id);
+      const fp = reportSheetFilePath(id, region);
       fs.writeFileSync(fp, buf);
       fileNames[id] = name;
       slots.push(id);
-      if (B2C_SLOTS[id]) rehomeB2cTracker(id, buf);
+      if (isEsal && B2C_SLOTS[id]) rehomeB2cTracker(id, buf);
 
-      if (id === 'sales') {
+      if (isEsal && id === 'sales') {
         try {
           ytdPushSnapshot = createYtdSnapshot(buf, name, at);
         } catch (snapErr) {
@@ -6058,7 +6235,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
         }
       }
 
-      if (id === 'rtl') {
+      if (isEsal && id === 'rtl') {
         try {
           const vehicles = scanRtlStockBuffer(buf);
           // Live Push always archives as TODAY (Riyadh) only — past schedule days stay on Data Uploader day files.
@@ -6091,7 +6268,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
 
     const remoteUrl = String(process.env.DELIVERY_RTL_SYNC_URL || '').trim();
     const remoteSecret = String(process.env.DELIVERY_RTL_SYNC_SECRET || '').trim();
-    if (deliveryRtl && deliveryRtl.ok && remoteUrl && remoteSecret && filesIn.rtl && filesIn.rtl.base64) {
+    if (isEsal && deliveryRtl && deliveryRtl.ok && remoteUrl && remoteSecret && filesIn.rtl && filesIn.rtl.base64) {
       try {
         const remoteRes = await fetch(remoteUrl, {
           method: 'POST',
@@ -6149,18 +6326,26 @@ app.post('/api/report-sheet/push', async (req, res) => {
       gecControl: pushedControl || prevControl,
       gecControlAt: controlChanged ? at : (Number(prevMeta.gecControlAt) || 0),
       fileNames,
-      viewerAccess: sanitizeViewerAccess(
-        body.viewerAccess != null ? body.viewerAccess : prevMeta.viewerAccess
-      ),
-      viewerAccessAt: Number(prevMeta.viewerAccessAt) || 0
+      region,
+      viewerAccess: sanitizeViewerAccess(esalMeta.viewerAccess),
+      viewerAccessAt: Number(esalMeta.viewerAccessAt) || 0
     };
-    saveReportSheetMeta(meta);
-    broadcastReportSheetUpdate(at);
+    if (isEsal) {
+      meta.viewerAccess = sanitizeViewerAccess(
+        body.viewerAccess != null ? body.viewerAccess : esalMeta.viewerAccess
+      );
+      meta.viewerAccessAt = Number(esalMeta.viewerAccessAt) || 0;
+    } else {
+      delete meta.viewerAccess;
+      delete meta.viewerAccessAt;
+    }
+    saveReportSheetMeta(meta, region);
+    if (region === live) broadcastReportSheetUpdate(at);
     // Do NOT rebuild reserved live VIN rows here (that would wipe statuses/notes).
     // When Back Order is pushed, notify reserved clients so Q1–Q3 recompute from the new BO file.
-    if (slots.includes('backorder')) {
+    if (isEsal && slots.includes('backorder')) {
       try {
-        const boPath = reportSheetFilePath('backorder');
+        const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
         if (boPath && fs.existsSync(boPath)) {
           const hubDir = path.join(PERSISTENT_ROOT, 'bo-data');
           fs.mkdirSync(hubDir, { recursive: true });
@@ -6203,6 +6388,8 @@ app.post('/api/report-sheet/push', async (req, res) => {
       slots,
       hasSales: meta.hasSales,
       hasCancelled: meta.hasCancelled,
+      region,
+      live: region === live,
       lexusB2c: b2cMerge.lexusB2c,
       toyotaB2c: b2cMerge.toyotaB2c,
       ytdSnapshot: ytdPushSnapshot,
@@ -6223,18 +6410,27 @@ app.post('/api/report-sheet/push', async (req, res) => {
   }
 });
 
-app.post('/api/report-sheet/clear', (_req, res) => {
+app.post('/api/report-sheet/clear', (req, res) => {
   try {
-    clearReportSheetFiles();
-    const prev = loadReportSheetMeta();
+    const region = regionFromReq(req);
+    clearReportSheetFiles(region);
+    const prev = loadReportSheetMeta(region);
+    const esal = loadReportSheetMeta(REPORT_MAIN_REGION);
     const meta = defaultReportSheetMeta();
     meta.at = Date.now();
     // GEC CONTROL is configuration, not pushed data — keep it.
     meta.gecControl = sanitizeGecControl(prev.gecControl);
     meta.gecControlAt = Number(prev.gecControlAt) || 0;
-    saveReportSheetMeta(meta);
-    broadcastReportSheetUpdate(meta.at);
-    return res.json({ ok: true, at: meta.at });
+    if (region === REPORT_MAIN_REGION) {
+      meta.viewerAccess = sanitizeViewerAccess(esal.viewerAccess);
+      meta.viewerAccessAt = Number(esal.viewerAccessAt) || 0;
+    } else {
+      delete meta.viewerAccess;
+      delete meta.viewerAccessAt;
+    }
+    saveReportSheetMeta(meta, region);
+    if (region === activeReportRegion()) broadcastReportSheetUpdate(meta.at);
+    return res.json({ ok: true, at: meta.at, region, live: region === activeReportRegion() });
   } catch (err) {
     console.error('[report-sheet/clear]', err);
     return res.status(500).json({ error: err.message || 'Clear failed' });
@@ -9361,7 +9557,7 @@ function seedReportSheetFromGitBackup() {
   const seedFiles = path.join(seedRoot, 'files');
   if (fs.existsSync(seedFiles)) {
     for (const id of REPORT_SLOT_IDS) {
-      const dest = reportSheetFilePath(id);
+      const dest = reportSheetFilePath(id, REPORT_MAIN_REGION);
       const candidates = [
         path.join(seedFiles, id),
         path.join(seedFiles, `${id}.xlsx`),
@@ -9375,10 +9571,10 @@ function seedReportSheetFromGitBackup() {
     }
   }
   const seedMeta = path.join(seedRoot, 'api', 'report-sheet-meta.json');
-  if (fs.existsSync(seedMeta) && !fs.existsSync(REPORT_SHEET_META)) {
+  if (fs.existsSync(seedMeta) && !fs.existsSync(reportSheetMetaPath(REPORT_MAIN_REGION))) {
     try {
       const parsed = JSON.parse(fs.readFileSync(seedMeta, 'utf8'));
-      saveReportSheetMeta({ ...defaultReportSheetMeta(), ...(parsed && typeof parsed === 'object' ? parsed : {}) });
+      saveReportSheetMeta({ ...defaultReportSheetMeta(), ...(parsed && typeof parsed === 'object' ? parsed : {}) }, REPORT_MAIN_REGION);
       copied++;
     } catch {
       /* ignore corrupt seed meta */

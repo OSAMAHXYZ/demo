@@ -7,6 +7,30 @@
   const SESSION_KEY = "report_sheet_session_v1";
   const ACCESS_KEY = "report_sheet_viewer_access_v2";
   const API_ACCESS = "/api/report-sheet/viewer-access";
+  const REGION_KEY = "report_sheet_region_v1";
+  const WORK_REGION_KEY = "report_sheet_work_region_v1";
+  const API_REGION = "/api/report-sheet/region";
+
+  const REGIONS = {
+    esal: {
+      id: "esal",
+      label: "E-Sales",
+      city: "Jeddah",
+      source: "E-Sales Jeddah",
+      image: "../images/regions/jeddah.jpg",
+      ar: "جدة · المملكة العربية السعودية",
+      tag: "E-SALES",
+    },
+    jubail: {
+      id: "jubail",
+      label: "Jubail Center",
+      city: "Jubail",
+      source: "EAST region",
+      image: "../images/regions/jubail.jpg",
+      ar: "الجبيل · المملكة العربية السعودية",
+      tag: "JUBAIL CENTER",
+    },
+  };
 
   const DASHBOARDS = [
     { id: "summary", label: "Summary · Del vs Prof" },
@@ -137,7 +161,124 @@
 
   function logout() {
     clearSession();
+    clearWorkRegion();
     location.replace("login.html");
+  }
+
+  function readRegion() {
+    try {
+      const raw = localStorage.getItem(REGION_KEY) || sessionStorage.getItem(REGION_KEY);
+      const id = String(raw || "").trim().toLowerCase();
+      return REGIONS[id] ? id : "esal";
+    } catch {
+      return "esal";
+    }
+  }
+
+  function writeRegion(region) {
+    const id = REGIONS[region] ? region : "esal";
+    try {
+      localStorage.setItem(REGION_KEY, id);
+      sessionStorage.setItem(REGION_KEY, id);
+    } catch { /* ignore */ }
+    return id;
+  }
+
+  function regionInfo(id) {
+    return REGIONS[id] || REGIONS.esal;
+  }
+
+  async function fetchRegion() {
+    try {
+      const res = await fetch(API_REGION, { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not load region");
+      const data = await res.json();
+      if (data && data.region && REGIONS[data.region]) writeRegion(data.region);
+      return data;
+    } catch {
+      return { region: readRegion(), regions: Object.keys(REGIONS).map((id) => ({ ...REGIONS[id], live: id === readRegion() })) };
+    }
+  }
+
+  async function switchRegion(region, password) {
+    const res = await fetch(API_REGION, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ region, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not switch region");
+    if (data.region) writeRegion(data.region);
+    return data;
+  }
+
+  function readWorkRegion() {
+    try {
+      const raw = sessionStorage.getItem(WORK_REGION_KEY) || localStorage.getItem(WORK_REGION_KEY);
+      const id = String(raw || "").trim().toLowerCase();
+      return REGIONS[id] ? id : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setWorkRegion(region) {
+    const id = REGIONS[region] ? region : "";
+    try {
+      if (id) {
+        sessionStorage.setItem(WORK_REGION_KEY, id);
+        localStorage.setItem(WORK_REGION_KEY, id);
+      } else {
+        sessionStorage.removeItem(WORK_REGION_KEY);
+        localStorage.removeItem(WORK_REGION_KEY);
+      }
+    } catch { /* ignore */ }
+    return id;
+  }
+
+  function clearWorkRegion() {
+    try {
+      sessionStorage.removeItem(WORK_REGION_KEY);
+      localStorage.removeItem(WORK_REGION_KEY);
+    } catch { /* ignore */ }
+  }
+
+  function effectiveRegion() {
+    return readWorkRegion() || readRegion();
+  }
+
+  function paintRegion() {
+    const id = effectiveRegion();
+    const info = regionInfo(id);
+    try { document.body.setAttribute("data-region", id); } catch { /* ignore */ }
+    if (typeof document !== "undefined" && !document.getElementById("rg-chip-style")) {
+      const style = document.createElement("style");
+      style.id = "rg-chip-style";
+      style.textContent = `.rg-chip{appearance:none;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.06);color:inherit;font:700 12px/1 Manrope,system-ui,sans-serif;letter-spacing:.02em;padding:7px 11px;border-radius:999px;white-space:nowrap}`;
+      try { document.head.appendChild(style); } catch { /* ignore */ }
+    }
+    const host = document.querySelector(".app-topbar-actions, .top-actions");
+    if (!host) return;
+    let chip = host.querySelector(".rg-chip");
+    if (!chip) {
+      chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "rg-chip";
+      host.insertBefore(chip, host.firstChild);
+    }
+    chip.textContent = "◉ " + info.label + " · " + info.city;
+    chip.title = info.source;
+    const user = current();
+    if (user && user.role === "admin") {
+      chip.style.cursor = "pointer";
+      chip.onclick = () => {
+        const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
+        location.href = "login.html?pick=1&next=" + next;
+      };
+    } else {
+      chip.style.cursor = "default";
+      chip.onclick = null;
+    }
   }
 
   function homeFor(user) {
@@ -158,6 +299,11 @@
     }
     if (options.pushAllowed && user.role !== "admin" && !canPushAnything(user)) {
       location.replace("index.html");
+      return null;
+    }
+    if (user.role === "admin" && !readWorkRegion() && !options.skipRegion) {
+      const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
+      location.replace("login.html?pick=1&next=" + next);
       return null;
     }
     return user;
@@ -331,9 +477,24 @@
     }
   }
 
+  if (typeof document !== "undefined") {
+    const bootChip = () => {
+      paintRegion();
+      fetchRegion().then(paintRegion).catch(() => {});
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootChip);
+    } else {
+      bootChip();
+    }
+  }
+
   global.ReportSheetAuth = {
     SESSION_KEY,
     ACCESS_KEY,
+    REGION_KEY,
+    WORK_REGION_KEY,
+    REGIONS,
     DASHBOARDS,
     PUSH_AREAS,
     USERS: USERS.map(publicUser),
@@ -344,6 +505,16 @@
     homeFor,
     requireLogin,
     isAdmin,
+    readRegion,
+    writeRegion,
+    regionInfo,
+    fetchRegion,
+    switchRegion,
+    readWorkRegion,
+    setWorkRegion,
+    clearWorkRegion,
+    effectiveRegion,
+    paintRegion,
     canViewPanel,
     canPushArea,
     canPushSlot,

@@ -45,8 +45,26 @@
     return out;
   }
 
+  function withRegion(url, options) {
+    const wr = (global.ReportSheetStore && typeof global.ReportSheetStore.workRegion === "function" && global.ReportSheetStore.workRegion()) || "";
+    if (!wr) return { url, options };
+    const nextUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "region=" + encodeURIComponent(wr);
+    const opts = options ? Object.assign({}, options) : {};
+    if (opts.method && String(opts.method).toUpperCase() === "POST") {
+      try {
+        const body = opts.body ? JSON.parse(opts.body) : {};
+        if (body.region == null) {
+          body.region = wr;
+          opts.body = JSON.stringify(body);
+        }
+      } catch { /* keep */ }
+    }
+    return { url: nextUrl, options: opts };
+  }
+
   async function apiJson(url, options) {
-    const res = await fetch(url, options);
+    const routed = withRegion(url, options);
+    const res = await fetch(routed.url, routed.options);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;

@@ -14,9 +14,9 @@
   <link rel="stylesheet" href="contact-performance.css?v=20261106cp2" />
   <link rel="stylesheet" href="bo-notifications.css?v=20261112boe2" />
   <link rel="stylesheet" href="bo-error-admin.css?v=20261202flow1" />
-  <script src="auth.js?v=20261109nn1"></script>
+  <script src="auth.js?v=20261206reg1"></script>
   <script src="employee-roster.js?v=20260928id1"></script>
-  <script src="data-store.js?v=20261110boe1"></script>
+  <script src="data-store.js?v=20261206reg1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <link rel="stylesheet" href="announcements-admin.css?v=20261202live1" />
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
@@ -74,6 +74,38 @@
     .eom-dialog input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; }
     .eom-dialog .eom-err { color: #e11d48; font-size: 13px; min-height: 18px; }
     .eom-dialog .eom-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .work-region-wrap { display: flex; align-items: center; gap: 8px; margin-left: 18px; font-size: 12px; font-weight: 700; }
+    .work-region-wrap select { height: 34px; border-radius: 10px; border: 1px solid #cbd5e1; padding: 0 10px; font: inherit; font-weight: 700; }
+    .rg-work-banner { display: none; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 13.5px; font-weight: 650; }
+    .rg-work-banner.is-on { display: block; }
+    body.admin-page #panel-region .rg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    body.admin-page #panel-region .rg-card {
+      display: block; width: 100%; text-align: left; cursor: pointer;
+      min-height: 168px; border-radius: 18px; padding: 18px 18px 16px; position: relative;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+    }
+    body.admin-page #panel-region .rg-card[data-region="esal"] {
+      background: linear-gradient(160deg, #3b1d6e 0%, #b45309 55%, #fb923c 100%) !important;
+      color: #fff !important; border: 0 !important;
+    }
+    body.admin-page #panel-region .rg-card[data-region="jubail"] {
+      background: linear-gradient(160deg, #0b1f3a 0%, #123a4a 50%, #0e5a5c 100%) !important;
+      color: #fff !important; border: 0 !important;
+    }
+    body.admin-page #panel-region .rg-card.is-live { outline: 3px solid #34d399; }
+    body.admin-page #panel-region .rg-card .rg-live {
+      position: absolute; top: 12px; right: 12px; font-size: 11px; font-weight: 800;
+      background: rgba(16, 185, 129, .28); padding: 4px 8px; border-radius: 999px;
+    }
+    body.admin-page #panel-region .rg-switch { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    body.admin-page #panel-region .rg-files { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+    body.admin-page #panel-region .rg-file-col { border: 1px solid #dbe3ee; border-radius: 14px; padding: 14px; }
+    body.admin-page #panel-region .rg-file-col ul { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
+    body.admin-page #panel-region .rg-file-col li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eef2f7; }
+    body.admin-page #panel-region .rg-file-col li.is-on span:last-child { color: #047857; font-weight: 700; }
+    @media (max-width: 900px) {
+      body.admin-page #panel-region .rg-pick, body.admin-page #panel-region .rg-files { grid-template-columns: 1fr; }
+    }
 
     body.live-app.admin-page.toyota-theme #allocation-plan-wrap {
       background: #fff;
@@ -928,6 +960,10 @@
           <span class="side-nav-icon" aria-hidden="true">👤</span>
           <span class="side-nav-label">Users &amp; access</span>
         </button>
+        <button type="button" class="tab side-nav-item" data-admin-panel="region" id="tab-region">
+          <span class="side-nav-icon" aria-hidden="true">◎</span>
+          <span class="side-nav-label">Region</span>
+        </button>
       </nav>
       <div class="sidebar-footer">
         <a class="side-nav-item side-nav-link" href="data-uploader.html">
@@ -964,9 +1000,13 @@
       <header class="app-topbar">
         <div class="app-topbar-left">
           <div class="app-topbar-titles">
-            <p class="app-topbar-eyebrow">TOYOTA · ALJ MOTORS</p>
+            <p class="app-topbar-eyebrow" id="admin-eyebrow">TOYOTA · ALJ MOTORS</p>
             <h1 class="app-page-title">Admin Push</h1>
           </div>
+          <label class="work-region-wrap" id="work-region-wrap" hidden>
+            Working in
+            <select id="work-region-select" aria-label="Working in region"></select>
+          </label>
         </div>
         <div class="top-actions app-topbar-actions">
           <span class="status" id="status">Ready</span>
@@ -981,6 +1021,7 @@
 
       <div class="app-content">
   <div class="shell">
+    <div class="rg-work-banner" id="rg-work-banner" hidden></div>
     <div class="pbi-kpis admin-kpis" id="admin-kpis"></div>
 
     <section class="admin-panel" id="panel-uploads">
@@ -1227,6 +1268,41 @@
       </div>
     </section>
 
+    <section class="admin-panel" id="panel-region" hidden>
+      <div class="card admin-section-card">
+        <div class="pbi-viz-head">
+          <h2>Region</h2>
+          <span class="admin-section-tag">Mohammed · Ziyad</span>
+        </div>
+        <p class="admin-lead">
+          Choose which region Mohammed and Ziyad see. You pick your own region when you sign in.
+        </p>
+        <div class="rg-pick">
+          <button type="button" class="rg-card" data-region="esal" id="rg-card-esal">
+            <strong>E-Sales</strong>
+            <div>Jeddah</div>
+            <span class="rg-live" hidden>● Live now</span>
+          </button>
+          <button type="button" class="rg-card" data-region="jubail" id="rg-card-jubail">
+            <strong>Jubail Center</strong>
+            <div>Jubail</div>
+            <span class="rg-live" hidden>● Live now</span>
+          </button>
+        </div>
+        <div class="rg-switch">
+          <input type="password" id="rg-password" placeholder="Admin password" autocomplete="off" />
+          <button type="button" class="btn-primary" id="rg-switch-btn">Switch region</button>
+          <span class="hint" id="rg-switch-note"></span>
+        </div>
+      </div>
+      <div class="card admin-section-card" style="margin-top:18px">
+        <div class="pbi-viz-head">
+          <h2>Files each region reads</h2>
+        </div>
+        <div class="rg-files" id="rg-files"></div>
+      </div>
+    </section>
+
     <footer class="page-foot">Admin only · Push updates all live dashboards · <a href="index.html">Open live report</a></footer>
   </div>
       </div>
@@ -1260,6 +1336,108 @@
   if (logoutBtn) logoutBtn.onclick = () => Auth.logout();
   const isFullAdmin = Auth.isAdmin(currentUser);
 
+  function liveRegionId() {
+    return Auth.readRegion();
+  }
+  function editRegionId() {
+    return isFullAdmin ? (Auth.readWorkRegion() || liveRegionId()) : liveRegionId();
+  }
+  function regionAgo(at) {
+    const n = Number(at) || 0;
+    if (!n) return "no push yet";
+    const mins = Math.max(0, Math.round((Date.now() - n) / 60000));
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min ago";
+    const hrs = Math.round(mins / 60);
+    if (hrs < 48) return hrs + " h ago";
+    return new Date(n).toLocaleDateString("en-GB");
+  }
+  function paintPushButtons() {
+    const id = editRegionId();
+    const live = liveRegionId();
+    const info = Auth.regionInfo(id);
+    const label = id === live ? "Push to live" : ("Push to " + info.label);
+    ["push-btn", "push-btn-2", "push-btn-3"].forEach((key) => {
+      const btn = document.getElementById(key);
+      if (btn) btn.textContent = label;
+    });
+  }
+  function paintAdminRegionChrome() {
+    const liveId = liveRegionId();
+    const workId = editRegionId();
+    const liveInfo = Auth.regionInfo(liveId);
+    const workInfo = Auth.regionInfo(workId);
+    const eyebrow = document.getElementById("admin-eyebrow");
+    if (eyebrow) eyebrow.textContent = "TOYOTA · LIVE: " + liveInfo.label.toUpperCase() + " · " + liveInfo.city.toUpperCase();
+    const wrap = document.getElementById("work-region-wrap");
+    const sel = document.getElementById("work-region-select");
+    if (wrap && sel && isFullAdmin) {
+      wrap.hidden = false;
+      if (!sel.options.length) {
+        sel.innerHTML = '<option value="esal">E-Sales · Jeddah</option><option value="jubail">Jubail Center · EAST region</option>';
+      }
+      sel.value = workId;
+    } else if (wrap) wrap.hidden = true;
+    const banner = document.getElementById("rg-work-banner");
+    if (banner) {
+      if (isFullAdmin && workId !== liveId) {
+        banner.hidden = false;
+        banner.classList.add("is-on");
+        banner.textContent = "You are working in " + workInfo.label + " · your dashboards and pushes use its files only. Mohammed and Ziyad still see " + liveInfo.label + " · make it live for them in Region.";
+      } else {
+        banner.hidden = true;
+        banner.classList.remove("is-on");
+      }
+    }
+    paintPushButtons();
+  }
+  let regionPick = "";
+  function paintRegionPanel(payload) {
+    const liveId = (payload && payload.region) || liveRegionId();
+    document.querySelectorAll("#panel-region .rg-card").forEach((card) => {
+      const id = card.dataset.region;
+      const isLive = id === liveId;
+      card.classList.toggle("is-live", isLive);
+      const badge = card.querySelector(".rg-live");
+      if (badge) badge.hidden = !isLive;
+      if (!regionPick) regionPick = liveId;
+      card.classList.toggle("is-pick", card.dataset.region === regionPick);
+    });
+    const btn = document.getElementById("rg-switch-btn");
+    const info = Auth.regionInfo(regionPick || liveId);
+    if (btn) btn.textContent = "Switch to " + info.label + " · " + info.city;
+    const host = document.getElementById("rg-files");
+    if (!host) return;
+    const rows = (payload && payload.regions) || [];
+    host.innerHTML = ["esal", "jubail"].map((id) => {
+      const pub = Auth.regionInfo(id);
+      const row = rows.find((r) => r.region === id) || pub;
+      const names = row.fileNames || {};
+      const slots = Array.isArray(row.slots) ? row.slots : [];
+      const n = slots.length;
+      const items = SLOT_DEFS.map((d) => {
+        const loaded = slots.includes(d.id);
+        const fname = names[d.id] || (loaded ? d.title : "empty");
+        return `<li class="${loaded ? "is-on" : ""}"><span>${d.title}</span><span>${escapeHtml(fname)}</span></li>`;
+      }).join("");
+      return `<div class="rg-file-col" data-region="${id}">
+        <strong>${pub.label}</strong>
+        <div class="hint">Reads ${pub.source} files · ${n} of 11 loaded · last push ${regionAgo(row.at)}${row.live ? ' · <b>Live</b>' : ""}</div>
+        <ul>${items}</ul>
+        <button type="button" class="btn" data-rg-edit="${id}" style="margin-top:10px">Edit ${pub.label} files</button>
+      </div>`;
+    }).join("");
+  }
+  async function loadRegionPanel() {
+    try {
+      const data = await Auth.fetchRegion();
+      paintAdminRegionChrome();
+      paintRegionPanel(data);
+    } catch {
+      paintRegionPanel({ region: liveRegionId(), regions: [] });
+    }
+  }
+
   function allowedSlots() {
     return SLOT_DEFS.filter((d) => Auth.canPushSlot(d.id, currentUser));
   }
@@ -1267,7 +1445,7 @@
   function applyPushPermissions() {
     document.querySelectorAll("[data-admin-panel]").forEach((btn) => {
       const panel = btn.dataset.adminPanel;
-      if (panel === "access") {
+      if (panel === "access" || panel === "region") {
         btn.hidden = !isFullAdmin;
         return;
       }
@@ -2001,9 +2179,9 @@
   }
 
   function firstAllowedAdminPanel() {
-    const order = ["uploads", "contact", "ytd", "targets", "allocation", "gec", "boerrors", "announcement", "access"];
+    const order = ["uploads", "contact", "ytd", "targets", "allocation", "gec", "boerrors", "announcement", "access", "region"];
     return order.find((id) => {
-      if (id === "access") return isFullAdmin;
+      if (id === "access" || id === "region") return isFullAdmin;
       if (id === "contact" || id === "ytd") return Auth.canPushArea(id, currentUser) || Auth.canPushSection("uploads", currentUser);
       const section = id === "announcement" || id === "boerrors" ? "bonotifications" : id;
       return Auth.canPushSection(section, currentUser);
@@ -2012,9 +2190,9 @@
 
   function showAdminPanel(which) {
     if (which === "notifications" || which === "bonotifications") which = "boerrors";
-    if (which === "access" && !isFullAdmin) which = firstAllowedAdminPanel();
+    if ((which === "access" || which === "region") && !isFullAdmin) which = firstAllowedAdminPanel();
     const permSection = which === "announcement" || which === "boerrors" ? "bonotifications" : (which === "uploads" ? "uploads" : which);
-    if (which !== "access" && which !== "contact" && which !== "ytd" && !Auth.canPushSection(permSection, currentUser)) {
+    if (which !== "access" && which !== "region" && which !== "contact" && which !== "ytd" && !Auth.canPushSection(permSection, currentUser)) {
       which = firstAllowedAdminPanel();
     }
     const uploads = $("#panel-uploads");
@@ -2025,6 +2203,7 @@
     const boErrors = $("#panel-boerrors");
     const announcement = $("#panel-announcement");
     const accessPanel = $("#panel-access");
+    const regionPanel = $("#panel-region");
     const focusContact = which === "contact" && Auth.canPushArea("contact", currentUser);
     const focusYtd = which === "ytd" && Auth.canPushArea("ytd", currentUser);
     if ((which === "contact" || which === "ytd") && Auth.canPushSection("uploads", currentUser)) which = "uploads";
@@ -2037,6 +2216,7 @@
     if (announcement) announcement.hidden = which !== "announcement";
     if (boErrors) boErrors.hidden = which !== "boerrors";
     if (accessPanel) accessPanel.hidden = which !== "access" || !isFullAdmin;
+    if (regionPanel) regionPanel.hidden = which !== "region" || !isFullAdmin;
     const contactCard = document.getElementById("contact-files");
     const ytdCard = document.getElementById("ytd-sales-files");
     if (contactCard) contactCard.hidden = !Auth.canPushArea("contact", currentUser) && !isFullAdmin;
@@ -2052,6 +2232,7 @@
       Auth.fetchAccess().then(paintViewerAccess).catch(paintViewerAccess);
       loadCtrlUsers();
     }
+    if (which === "region" && isFullAdmin) loadRegionPanel();
     document.querySelectorAll("[data-admin-panel]").forEach((btn) => {
       const active = focusContact ? "contact" : (focusYtd ? "ytd" : which);
       btn.classList.toggle("active", btn.dataset.adminPanel === active);
@@ -2422,7 +2603,7 @@
       const pushedGec = gecStaged ? Gec.normalizeControl(gecStaged) : undefined;
       const pushedClear = draftCleared;
       try {
-        if (pushedClear) await Store.clearOnServer();
+        if (pushedClear) await Store.clearOnServer(editRegionId());
         server = await Store.pushToServer({
           targets: employeeTargets,
           accessoriesSettled: settledAmount,
@@ -2434,6 +2615,7 @@
           gecSlaMinutes,
           gecControl: pushedGec,
           filesBySlot,
+          region: editRegionId(),
         });
         serverAt = Number(server.at) || serverAt;
         for (const { id } of B2C_SLOTS) {
@@ -2519,8 +2701,12 @@
       const rtlNote = server && server.rtlDaily
         ? ` · RTL archive ${server.rtlDaily.id || server.rtlDaily.date} (${server.rtlDaily.count} VINs${server.rtlDaily.excelSaved ? " +xlsx" : ""})`
         : "";
+      const destInfo = Auth.regionInfo(editRegionId());
+      const destNote = editRegionId() !== liveRegionId()
+        ? ` · ${destInfo.label} (not live for viewers)`
+        : "";
       const serverNote = server
-        ? ""
+        ? destNote
         : " · server was offline (saved in this browser only)";
       const lexusNote = B2C_SLOTS.map(({ id, label }) => {
         const m = server && server[id];
@@ -2545,9 +2731,11 @@
     }
   }
 
-  async function fetchServerSlot(id) {
+  async function fetchServerSlot(id, region) {
     try {
-      const res = await fetch(`/api/report-sheet/file/${encodeURIComponent(id)}`, { cache: "no-store" });
+      const rid = region || editRegionId();
+      const q = rid ? `?region=${encodeURIComponent(rid)}` : "";
+      const res = await fetch(`/api/report-sheet/file/${encodeURIComponent(id)}${q}`, { cache: "no-store" });
       if (!res.ok) return null;
       const buffer = await res.arrayBuffer();
       let name = `${id}.xlsx`;
@@ -2650,6 +2838,58 @@
   document.querySelectorAll("[data-admin-panel]").forEach((btn) => {
     btn.addEventListener("click", () => showAdminPanel(btn.dataset.adminPanel));
   });
+  const workSel = document.getElementById("work-region-select");
+  if (workSel) {
+    workSel.addEventListener("change", async () => {
+      const pending = draftSlots.size || draftCleared || gecStaged;
+      if (pending && !confirm("Discard pending drafts and pick a region?")) {
+        workSel.value = editRegionId();
+        return;
+      }
+      await discardDraft();
+      location.replace("login.html?pick=1&next=admin.html");
+    });
+  }
+  document.querySelectorAll("#panel-region .rg-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      regionPick = card.dataset.region;
+      document.querySelectorAll("#panel-region .rg-card").forEach((el) => el.classList.toggle("is-pick", el === card));
+      const info = Auth.regionInfo(regionPick);
+      const btn = document.getElementById("rg-switch-btn");
+      if (btn) btn.textContent = "Switch to " + info.label + " · " + info.city;
+    });
+  });
+  const rgSwitch = document.getElementById("rg-switch-btn");
+  if (rgSwitch) {
+    rgSwitch.addEventListener("click", async () => {
+      const note = document.getElementById("rg-switch-note");
+      const password = (document.getElementById("rg-password") || {}).value || "";
+      const target = regionPick || liveRegionId();
+      const info = Auth.regionInfo(target);
+      if (!confirm("Make " + info.label + " · " + info.city + " live for Mohammed and Ziyad?")) return;
+      rgSwitch.disabled = true;
+      if (note) note.textContent = "Switching…";
+      try {
+        await Auth.switchRegion(target, password);
+        await discardDraft();
+        location.reload();
+      } catch (err) {
+        if (note) note.textContent = err.message || "Could not switch region";
+        rgSwitch.disabled = false;
+      }
+    });
+  }
+  const rgFiles = document.getElementById("rg-files");
+  if (rgFiles) {
+    rgFiles.addEventListener("click", async (event) => {
+      const btn = event.target.closest("[data-rg-edit]");
+      if (!btn) return;
+      const pending = draftSlots.size || draftCleared || gecStaged;
+      if (pending && !confirm("Discard pending drafts and pick a region?")) return;
+      await discardDraft();
+      location.replace("login.html?pick=1&next=admin.html");
+    });
+  }
   $("#target-search").addEventListener("input", (e) => {
     targetSearch = e.target.value;
     renderTargetsPanel();
@@ -3071,6 +3311,8 @@
   loadCtrlUsers();
 
   applyPushPermissions();
+  paintAdminRegionChrome();
+  Auth.fetchRegion().then(paintAdminRegionChrome).catch(() => {});
   Auth.fetchAccess().then(() => {
     applyPushPermissions();
     showAdminPanel(firstAllowedAdminPanel());
