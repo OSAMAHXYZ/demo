@@ -535,6 +535,13 @@ function createDeliveryTransformationRouter(opts = {}) {
     }, 150);
   });
 
+  function storeRev() {
+    const vehicles = Object.keys(store.data.vehicles || {}).length;
+    const prints = Array.isArray(store.data.prints) ? store.data.prints.length : 0;
+    const at = (store.data.meta && store.data.meta.updatedAt) || '';
+    return `${at}:${vehicles}:${prints}`;
+  }
+
   router.get('/live-events', auth, (req, res) => {
     res.set({
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -1395,8 +1402,13 @@ function createDeliveryTransformationRouter(opts = {}) {
       const stype = (v.raw && v.raw.salesType) || '(blank)';
       bySalesType[stype] = (bySalesType[stype] || 0) + 1;
     });
+    const rev = storeRev();
+    if (req.query && req.query.rev && String(req.query.rev) === rev) {
+      return res.json({ at: new Date().toISOString(), rev, unchanged: true });
+    }
     res.json({
       at: new Date().toISOString(),
+      rev,
       total: list.length,
       byStatus: isCoordinator ? {} : byStatus,
       byEmployee: isCoordinator ? {} : byEmployee,
@@ -2287,7 +2299,11 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
   });
 
-  router.get('/admin/dashboard', auth, requireRole('admin'), (_req, res) => {
+  router.get('/admin/dashboard', auth, requireRole('admin'), (req, res) => {
+    const rev = storeRev();
+    if (req.query && req.query.rev && String(req.query.rev) === rev) {
+      return res.json({ at: new Date().toISOString(), rev, unchanged: true });
+    }
     const attendance = attendanceRows();
     const vehicles = store.allVehicles();
     const printed = vehicles.filter((v) => (
@@ -2539,6 +2555,7 @@ function createDeliveryTransformationRouter(opts = {}) {
 
     return res.json({
       at: new Date().toISOString(),
+      rev,
       present: companies.reduce((n, c) => n + c.present, 0),
       free: companies.reduce((n, c) => n + c.present, 0),
       left: companies.reduce((n, c) => n + c.left, 0),
@@ -4013,6 +4030,138 @@ function createDeliveryTransformationRouter(opts = {}) {
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
     res.json({ rows: (store.data.audit || []).slice(0, limit) });
   });
+
+  // Keep report-sheet Delivery dashboard live with delivery-operation updates.
+  const liveMirrorEnabled = String(process.env.DT_LIVE_MIRROR || '1') !== '0'
+    && DT_LIVE_ORIGIN
+    && !isSelfLiveOrigin(DT_LIVE_ORIGIN);
+  const liveMirrorPass = String(process.env.DT_LIVE_COLLECTOR_PASSWORD || password || '1234').trim();
+  const liveMirrorMs = Math.max(5000, Number(process.env.DT_LIVE_SYNC_MS) || 10000);
+  let liveMirrorToken = '';
+  let liveMirrorRev = '';
+  let liveMirrorBusy = false;
+
+  async function liveMirrorLogin() {
+    const r = await fetchJson(`${DT_LIVE_ORIGIN}/api/delivery-transformation/auth/collector`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ password: liveMirrorPass, view: 1 }),
+      timeout: 20000,
+    });
+    if (!r.json || !r.json.token) throw new Error(`live mirror auth ${r.status}`);
+    liveMirrorToken = r.json.token;
+    return liveMirrorToken;
+  }
+
+  async function liveMirrorGet(route) {
+    if (!liveMirrorToken) await liveMirrorLogin();
+    let r = await fetchJson(`${DT_LIVE_ORIGIN}/api/delivery-transformation${route}`, {
+      headers: {
+        Accept: 'application/json',
+        'X-Delivery-Transform-Token': liveMirrorToken,
+      },
+      timeout: 60000,
+    });
+    if (r.status === 401) {
+      liveMirrorToken = '';
+      await liveMirrorLogin();
+      r = await fetchJson(`${DT_LIVE_ORIGIN}/api/delivery-transformation${route}`, {
+        headers: {
+          Accept: 'application/json',
+          'X-Delivery-Transform-Token': liveMirrorToken,
+        },
+        timeout: 60000,
+      });
+    }
+    return r;
+  }
+
+  function mirrorFingerprint(live, dash) {
+    if (live && live.rev) return String(live.rev);
+    const hash = crypto.createHash('sha1');
+    (live && Array.isArray(live.rows) ? live.rows : []).forEach((row) => {
+      const ops = (row && row.ops) || {};
+      hash.update(String((row && (row.vin || row.id)) || ''));
+      hash.update('|');
+      hash.update(String(ops.opsStatus || ''));
+      hash.update('|');
+      hash.update(String(ops.assignedEmployeeName || ops.assignedEmployeeId || ''));
+      hash.update('|');
+      hash.update(String(ops.carrier || ''));
+      hash.update('|');
+      hash.update(String(ops.coordinatorPrintedAt || ''));
+      hash.update('|');
+      hash.update(String(ops.notes || ''));
+      hash.update(';');
+    });
+    const prints = (dash && Array.isArray(dash.prints)) ? dash.prints : [];
+    hash.update(`#${prints.length}`);
+    if (prints[0]) hash.update(String(prints[0].id || prints[0].at || ''));
+    return hash.digest('hex');
+  }
+
+  function applyLiveMirrorPayload(live, dash) {
+    const vehicles = {};
+    (live && Array.isArray(live.rows) ? live.rows : []).forEach((row) => {
+      const vin = normVin(row && (row.vin || row.id));
+      if (!vin) return;
+      const rec = {
+        vin,
+        raw: row.raw && typeof row.raw === 'object' ? { ...row.raw } : {},
+        ops: row.ops && typeof row.ops === 'object' ? { ...row.ops } : {},
+      };
+      if (row.createdAt) rec.createdAt = row.createdAt;
+      if (row.createdBy) rec.createdBy = row.createdBy;
+      if (row.rawUpdatedAt) rec.rawUpdatedAt = row.rawUpdatedAt;
+      vehicles[vin] = rec;
+    });
+    store.data.vehicles = vehicles;
+    if (dash && Array.isArray(dash.prints)) store.data.prints = dash.prints;
+    if (!store.data.meta || typeof store.data.meta !== 'object') store.data.meta = {};
+    store.data.meta.liveMirror = {
+      origin: DT_LIVE_ORIGIN,
+      at: new Date().toISOString(),
+      rev: mirrorFingerprint(live, dash),
+      vehicles: Object.keys(vehicles).length,
+      prints: Array.isArray(store.data.prints) ? store.data.prints.length : 0,
+    };
+    store.save();
+  }
+
+  async function syncLiveMirrorOnce() {
+    if (!liveMirrorEnabled || liveMirrorBusy) return;
+    liveMirrorBusy = true;
+    try {
+      const liveRes = await liveMirrorGet('/live-sheet');
+      if (!liveRes.json || liveRes.status >= 400) {
+        throw new Error(`live-sheet ${liveRes.status}`);
+      }
+      const dashRes = await liveMirrorGet('/admin/dashboard');
+      if (!dashRes.json || dashRes.status >= 400) {
+        throw new Error(`dashboard ${dashRes.status}`);
+      }
+      const fp = mirrorFingerprint(liveRes.json, dashRes.json);
+      if (fp && fp === liveMirrorRev) return;
+      applyLiveMirrorPayload(liveRes.json, dashRes.json);
+      liveMirrorRev = fp;
+      console.log(`[delivery-transformation] live mirror synced ${store.data.meta.liveMirror.vehicles} vehicles / ${store.data.meta.liveMirror.prints} prints`);
+    } catch (err) {
+      console.error('[delivery-transformation] live mirror failed:', err && err.message ? err.message : err);
+      liveMirrorToken = '';
+    } finally {
+      liveMirrorBusy = false;
+    }
+  }
+
+  if (liveMirrorEnabled) {
+    console.log(`[delivery-transformation] live mirror → ${DT_LIVE_ORIGIN} every ${liveMirrorMs}ms`);
+    syncLiveMirrorOnce().catch(() => {});
+    setInterval(() => {
+      syncLiveMirrorOnce().catch(() => {});
+    }, liveMirrorMs);
+  } else {
+    console.log('[delivery-transformation] live mirror off');
+  }
 
   return { router, store, syncFromRtlPush, retryRtlSync };
 }

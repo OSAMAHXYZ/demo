@@ -884,6 +884,11 @@
             if (localStorage.getItem('ro-ui-rev') === rev) return false;
             localStorage.setItem('ro-ui-rev', rev);
             localStorage.setItem('ro-orders-view', 'sheet');
+            localStorage.setItem('ro-theme', 'light');
+            // Drop personal column drag order so the admin-submitted layout shows again.
+            Object.keys(localStorage).forEach((key) => {
+                if (key.indexOf('ro-emp-layout-v1:') === 0) localStorage.removeItem(key);
+            });
         } catch (e) { /* storage blocked */ }
         try {
             if (sessionStorage.getItem('ro-ui-rev-reloaded') === rev) return false;
@@ -1018,18 +1023,22 @@
         hidden.delete('Note');
         const fallback = EMP_DEFAULT_COLS.slice();
         const personalOrder = mine && Array.isArray(mine.order) ? mine.order.filter(Boolean) : [];
+        // Prefer admin-submitted sheet layout over the built-in employee default.
+        const adminOrder = Array.isArray(sheetLayout.order) ? sheetLayout.order.filter(Boolean) : [];
         const saved = personalOrder.length >= 5
             ? personalOrder
-            : (Array.isArray(sheetLayout.order) ? sheetLayout.order.filter(Boolean) : []);
+            : (adminOrder.length >= 5 ? adminOrder : []);
         // Incomplete saved layouts (e.g. only Q1/Q2) must not hide the rest of the sheet.
         const base = saved.length >= 5 ? saved : fallback;
-        const queueTail = ['Queue 1', 'Queue 2', 'Queue 3'];
-        const rest = base.filter((label) => !queueTail.includes(label));
+        const queueCols = ['Queue 1', 'Queue 2', 'Queue 3'];
+        const ordered = base.slice();
         // Keep Status / Note / Leader note visible for the employee update flow.
         ['Status', 'Note', 'Leader note'].forEach((label) => {
-            if (!rest.includes(label) && !queueTail.includes(label)) rest.push(label);
+            if (!ordered.includes(label)) ordered.push(label);
         });
-        const ordered = rest.concat(queueTail.filter((label) => !rest.includes(label)));
+        queueCols.forEach((label) => {
+            if (!ordered.includes(label)) ordered.push(label);
+        });
         // Keep any known columns the user hasn't listed yet (append, do not drop data columns).
         fallback.forEach((label) => {
             if (!ordered.includes(label) && !hidden.has(label)) ordered.push(label);

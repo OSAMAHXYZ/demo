@@ -1890,7 +1890,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       margin: 0 !important;
       display: flex !important;
       flex-direction: column !important;
-      background: #070d18;
+      background: #f4f7fb;
     }
     html body.live-app.toyota-theme.delivery-mode.sidebar-collapsed #panel-delivery {
       left: var(--sidebar-w-collapsed, 76px) !important;
@@ -2078,7 +2078,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       <div class="panel-section" id="panel-contact" style="display:none"><div id="contact-performance-host"></div></div>
       <div class="panel-section" id="panel-evaluation" style="display:none"><div id="evaluation-host"></div></div>
 
-      <!-- PANEL: Delivery · live delivery-operation-production collector admin -->
+      <!-- PANEL: Delivery · same-origin collector (tracks this deploy, not a separate host) -->
       <div class="panel-section" id="panel-delivery" style="display:none">
         <iframe id="delivery-view-frame" class="delivery-view-frame" title="Delivery" src="about:blank" allow="fullscreen" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
       </div>
@@ -7751,12 +7751,17 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       const n = rows && rows.length ? rows.length : 0;
       return `${n}:${slot && slot.name || ""}:${rows || ""}`;
     };
+    // Date filter must be part of the stamp — otherwise rebuildSalesReport()/Apply
+    // returns the cached pack built for "today" and KPIs stay at 0 after changing range.
+    const df = globalDateFilter || {};
+    const dateBit = `${df.preset || "today"}:${df.from || ""}:${df.to || ""}`;
     return [
       bit(slots.backorder),
       bit(slots.rtl),
       bit(slots.central),
       bit(slots.sales),
       bit(slots.cancelled),
+      dateBit,
     ].join("|");
   }
   function data() {
@@ -10057,9 +10062,14 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         dash.style.display = "";
       }
       if (wait) wait.style.display = "none";
+      // Auto-collapse report-sheet left nav so Delivery fills the screen.
+      document.body.classList.add("sidebar-collapsed");
       const frame = document.getElementById("delivery-view-frame");
-      if (frame && (!frame.getAttribute("src") || frame.getAttribute("src") === "about:blank")) {
-        frame.setAttribute("src", "https://delivery-operation-production.up.railway.app/delivery-transformation/admin.html?view=1");
+      if (frame) {
+        // Same-origin collector (live-mirrored from delivery-operation).
+        const nextSrc = "/delivery-transformation/admin.html?view=1&v=20261203insights";
+        const cur = frame.getAttribute("src") || "";
+        if (cur !== nextSrc) frame.setAttribute("src", nextSrc);
       }
     } else if (leavingDelivery && !window._data) {
       const dash = $("#dashboard");
@@ -11145,6 +11155,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
   function rebuildSalesReport() {
     if (!window._data || !hasSalesReportInputs()) return;
+    _dataPack = null;
+    _dataPackStamp = "";
     const fresh = data();
     window._data = fresh;
     window._srRowsByKey = Object.fromEntries((fresh.salesReport.rows || []).map((r) => [r._key, r]));

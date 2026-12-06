@@ -4,19 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Delivery Transformation — Data collector</title>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261105lay3" />
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=20261010d" />
-  <link rel="stylesheet" href="admin-layout.css?v=20261109emb2" />
-  <link rel="stylesheet" href="live-excel.css?v=20261105xl2" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="admin.css?v=20261202e" />
+  <link rel="stylesheet" href="admin-layout.css?v=20261202e" />
+  <link rel="stylesheet" href="ui-theme.css?v=20261202e" />
   <script>
     if (/(?:^|[?&])view=1(?:&|$)/.test(location.search)) document.documentElement.classList.add("dt-embed");
+    // Hide left menu before first paint (same as pressing the top-left control).
+    document.documentElement.classList.add("lx-nav-boot-off");
   </script>
+  <style>
+    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) #lx-side,
+    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) .topnav { display: none !important; }
+    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) .lx-app:not(.hidden),
+    html.lx-nav-boot-off body.lx.vsnd-screen:not(.lx-nav-ready) .lx-app:not(.hidden) {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+  </style>
 </head>
-<body>
-  <div class="collector-gate auth" id="collector-gate">
-    <section class="auth-brand">
+<body class="lx dt-ui lx-nav-off">
+  <div class="collector-gate" id="collector-gate">
+    <div class="login-card">
       <div class="brand">
         <div class="brand-mark">T</div>
         <div>
@@ -24,71 +33,77 @@
           <span>Delivery Transformation</span>
         </div>
       </div>
-      <div class="auth-copy">
-        <h1>Data collector</h1>
-        <p>The VSND dashboard, SLA control, assignments and every Excel export for the delivery team, in one place.</p>
-        <ul class="auth-points">
-          <li><i aria-hidden="true">&#9636;</i>Live VSND schedule and alerts</li>
-          <li><i aria-hidden="true">&#9881;</i>SLA, KPI weights and auto assign</li>
-          <li><i aria-hidden="true">&#8681;</i>Excel exports and backups</li>
-        </ul>
+      <h1>Data collector</h1>
+      <p>Password only · no user login · live attendance and delivery-note totals</p>
+      <div class="field">
+        <label for="collector-pass">Password</label>
+        <input id="collector-pass" type="password" value="1234" autocomplete="current-password" />
       </div>
-      <p class="auth-foot">Toyota · Delivery Transformation</p>
-    </section>
-    <section class="auth-panel">
-      <div class="login-card">
-        <h1>Open collector</h1>
-        <p>Password only · no user login</p>
-        <div class="field">
-          <label for="collector-pass">Password</label>
-          <input id="collector-pass" type="password" value="1234" autocomplete="current-password" />
-        </div>
-        <button type="button" class="btn-primary" id="collector-btn" style="width:100%">Open collector</button>
-        <div class="login-error" id="collector-error"></div>
-      </div>
-    </section>
+      <button type="button" class="btn-primary" id="collector-btn">Open collector</button>
+      <div class="login-error" id="collector-error"></div>
+    </div>
   </div>
 
-  <div class="collector-app hidden" id="collector-app">
-  <aside class="dt-side">
-    <div class="brand">
-      <div class="brand-mark">T</div>
-      <div><strong>TOYOTA</strong><span>Data collector</span></div>
+  <div class="collector-app lx-app hidden" id="collector-app">
+  <header class="topnav" id="lx-side">
+    <div class="lx-side-head">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <div><strong>TOYOTA</strong><span>Delivery Transformation</span></div>
+      </div>
+      <button type="button" class="lx-nav-hide" id="lx-nav-hide" title="Hide menu" aria-label="Hide menu">‹</button>
     </div>
-    <nav class="dt-nav" aria-label="Collector sections">
-      <p class="dt-nav-label">Dashboard</p>
-      <button type="button" class="tab-btn active" data-tab="dash"><i aria-hidden="true">&#9636;</i><span>VSND</span></button>
-      <button type="button" class="tab-btn" data-tab="ops"><i aria-hidden="true">&#9673;</i><span>Operations</span></button>
-      <p class="dt-nav-label">Setup</p>
-      <button type="button" class="tab-btn" data-tab="schedule"><i aria-hidden="true">&#9201;</i><span>SLA</span></button>
-      <button type="button" class="tab-btn" data-tab="weights"><i aria-hidden="true">&#9878;</i><span>KPI weights</span></button>
-      <button type="button" class="tab-btn" data-tab="assign"><i aria-hidden="true">&#8644;</i><span>Auto assign</span></button>
-      <button type="button" class="tab-btn" data-tab="give"><i aria-hidden="true">&#10010;</i><span>Assignment</span></button>
-      <button type="button" class="tab-btn" data-tab="vins"><i aria-hidden="true">&#9638;</i><span>VIN tools</span></button>
-      <button type="button" class="tab-btn" data-tab="org"><i aria-hidden="true">&#8962;</i><span>Cities &amp; Companies</span></button>
-      <p class="dt-nav-label">Pages</p>
-      <a href="coordinator.html"><i aria-hidden="true">&#8599;</i><span>Coordinator</span></a>
-      <a href="employee.html"><i aria-hidden="true">&#8599;</i><span>Employee</span></a>
-      <a href="inventory-managment.html"><i aria-hidden="true">&#8599;</i><span>Inventory</span></a>
-      <a href="attendance.html" target="_blank" rel="noopener"><i aria-hidden="true">&#8599;</i><span>Attendance</span></a>
+    <nav class="nav-links">
+      <p class="lx-nav-label">Dashboards</p>
+      <button type="button" class="tab-btn active" data-tab="dash">VSND</button>
+      <button type="button" class="tab-btn" data-tab="ops">Ops</button>
+      <button type="button" class="tab-btn" data-tab="archive">Archive</button>
+      <p class="lx-nav-label">Work</p>
+      <button type="button" class="tab-btn" data-tab="give">Assignment</button>
+      <button type="button" class="tab-btn" data-tab="vins">VIN tools</button>
+      <button type="button" class="tab-btn" data-tab="org">Cities & Companies</button>
+      <p class="lx-nav-label">Rules</p>
+      <button type="button" class="tab-btn" data-tab="schedule">SLA</button>
+      <button type="button" class="tab-btn" data-tab="assign">Auto assign</button>
+      <button type="button" class="tab-btn" data-tab="weights">KPI weights</button>
+      <button type="button" class="tab-btn" data-tab="passwords">Passwords</button>
+      <p class="lx-nav-label">Other pages</p>
+      <a href="coordinator.html">Coordinator</a>
+      <a href="employee.html">Employee</a>
     </nav>
-    <details class="dt-tools">
-      <summary><i aria-hidden="true">&#8681;</i><span>Excel tools</span></summary>
-      <div class="dt-tools-list">
-        <button type="button" class="btn" id="xls-live">Extract printed + sheet + assignments</button>
-        <button type="button" class="btn" id="xls-admin">Extract admin Excel</button>
-        <button type="button" class="btn" id="xls-all">Extract all data</button>
-        <button type="button" class="btn" id="xls-all-upload">Upload all data</button>
-      </div>
-    </details>
-    <div class="dt-side-foot">
-      <span class="live-clock" id="live-clock">—</span>
-      <div class="dt-user">
-        <span id="who" class="badge">—</span>
-        <button type="button" class="btn-ghost" id="logout-btn">Logout</button>
-      </div>
+    <div class="lx-side-foot">
+      <span id="who" class="badge">—</span>
+      <button type="button" class="btn-ghost" id="logout-btn">Logout</button>
     </div>
-  </aside>
+  </header>
+
+  <div class="lx-main">
+  <div class="top-right">
+    <div class="lx-crumb-wrap">
+      <button type="button" class="lx-nav-show" id="lx-nav-show" title="Hide menu" aria-label="Toggle menu" aria-expanded="true">☰</button>
+      <span class="lx-crumb">Data collector</span>
+    </div>
+    <div class="lx-top-tools">
+      <div class="lx-month-global" title="Every collector page shows this month only">
+        <button type="button" class="vsnd-nav-btn" id="lx-month-prev" title="Previous month">‹</button>
+        <label class="vsnd-month-pick">
+          <span class="vsnd-cal-ico" aria-hidden="true">📅</span>
+          <input type="month" id="lx-month" />
+        </label>
+        <button type="button" class="vsnd-nav-btn" id="lx-month-next" title="Next month">›</button>
+      </div>
+      <span class="live-clock" id="live-clock">—</span>
+      <details class="lx-excel" id="lx-excel">
+        <summary>Excel ▾</summary>
+        <div class="lx-excel-menu">
+          <button type="button" class="btn" id="xls-live">Extract charts, coordinator, Live Sheet</button>
+          <button type="button" class="btn" id="xls-admin">Extract admin Excel</button>
+          <button type="button" class="btn" id="xls-all">Extract all data</button>
+          <button type="button" class="btn" id="xls-all-upload">Upload all data</button>
+        </div>
+      </details>
+    </div>
+  </div>
 
   <main class="wrap admin-wrap">
     <section class="panel-tab active vsnd-board" id="tab-dash">
@@ -97,84 +112,81 @@
           <h1>VSND Dashboard</h1>
           <p id="vsnd-month-label">—</p>
         </div>
-        <div class="vsnd-controls">
-          <label class="vsnd-month-pick">
-            <span class="vsnd-cal-ico" aria-hidden="true">📅</span>
-            <input type="month" id="sla-month" />
-          </label>
-          <div class="vsnd-nav">
-            <button type="button" class="vsnd-nav-btn" id="vsnd-prev" title="Previous month">‹</button>
-            <button type="button" class="vsnd-nav-btn" id="vsnd-next" title="Next month">›</button>
+        <div class="lx-dash-tools">
+          <div class="vsnd-controls">
+            <label class="vsnd-month-pick">
+              <span class="vsnd-cal-ico" aria-hidden="true">📅</span>
+              <input type="month" id="sla-month" />
+            </label>
+            <div class="vsnd-nav">
+              <button type="button" class="vsnd-nav-btn" id="vsnd-prev" title="Previous month">‹</button>
+              <button type="button" class="vsnd-nav-btn" id="vsnd-next" title="Next month">›</button>
+            </div>
           </div>
-        </div>
-        <div class="vsnd-dash-actions">
-          <span class="vsnd-updated">Last Update <b id="vsnd-updated">—</b></span>
-          <button type="button" class="btn vsnd-refresh" id="vsnd-refresh">↻ Refresh</button>
+          <div class="vsnd-dash-actions">
+            <span class="vsnd-updated">Last Update <b id="vsnd-updated">—</b></span>
+            <button type="button" class="btn vsnd-refresh" id="vsnd-refresh">↻ Refresh</button>
+          </div>
         </div>
       </header>
 
       <div class="vsnd-top-row">
-        <div class="vsnd-pill vsnd-pill-ok" id="vsnd-kpi-delivered"></div>
-        <div class="vsnd-pill vsnd-pill-bad" id="vsnd-kpi-vsnd"></div>
-        <div class="vsnd-panel" id="vsnd-by-status">
-          <h3>
-            VSND by Status
-            <button type="button" class="btn inv-more vsnd-wide-btn" id="vsnd-status-wide" title="Open wide chart">Wide chart</button>
-          </h3>
-          <div class="vsnd-panel-body vsnd-status-compact" id="vsnd-by-status-body"></div>
-        </div>
-        <div class="vsnd-panel" id="vsnd-inventory">
-          <h3>
-            Stock In / Out
-            <button type="button" class="btn inv-more vsnd-wide-btn" id="inv-wide-btn" title="Open wide chart">Wide chart</button>
-          </h3>
-          <div class="vsnd-panel-body vsnd-inv-compact" id="vsnd-last7-body"></div>
-        </div>
-        <div class="vsnd-panel" id="vsnd-accuracy">
-          <h3>Entry Accuracy <span class="hint" style="font-weight:600">· /100 · audit + missing fields</span></h3>
-          <div class="vsnd-panel-body" id="vsnd-aging-body"></div>
+        <div class="lx-pills">
+          <div class="vsnd-pill vsnd-pill-ok" id="vsnd-kpi-delivered"></div>
+          <div class="vsnd-pill vsnd-pill-bad" id="vsnd-kpi-vsnd"></div>
         </div>
       </div>
 
-      <div class="card vsnd-card vsnd-schedule-card" id="vsnd-card">
-        <div class="vsnd-sched-head">
-          <div>
-            <h2 id="vsnd-sched-title">VSND Schedule</h2>
-            <p class="hint">Unique VINs by Proforma date × current status · cell colour from live SLA conditions</p>
+      <div class="lx-board">
+        <div class="card vsnd-card vsnd-schedule-card lx-b-sched" id="vsnd-card" data-wide-title="VSND Schedule" data-wide-sub="Unique VINs by Proforma date × current status · cell colour from live SLA conditions">
+          <div class="vsnd-sched-head">
+            <div>
+              <h2 id="vsnd-sched-title">VSND Schedule</h2>
+              <p class="hint">Unique VINs by Proforma date × current status · cell colour from live SLA conditions</p>
+            </div>
+            <div class="vsnd-legend">
+              <span><i class="lg-ok"></i> On track</span>
+              <span><i class="lg-due"></i> At risk</span>
+              <span title="Breached / Late / No movement"><i class="lg-late"></i> Late</span>
+            </div>
+            <button type="button" class="ix-wide-btn" data-wide-open="vsnd-card" title="Open wide">⤢ Wide</button>
           </div>
-          <div class="vsnd-legend">
-            <span><i class="lg-ok"></i> On Track</span>
-            <span><i class="lg-due"></i> At Risk / Due</span>
-            <span><i class="lg-late"></i> Breached / Late / No Movement</span>
+          <div class="vsnd-scroll" data-wide-body>
+            <div id="sla-chart" class="vsnd-grid-host" aria-label="VSND Schedule"></div>
           </div>
         </div>
-        <div class="kpi-row sla-kpi-row" id="vsnd-sla-kpis" style="margin-bottom:10px"></div>
-        <div class="vsnd-scroll">
-          <div id="sla-chart" class="vsnd-grid-host" aria-label="VSND Schedule"></div>
-        </div>
-      </div>
 
-      <div class="vsnd-bottom-row">
-        <div class="vsnd-panel" id="vsnd-fleet">
-          <h3>Schedule alerts <span class="hint" id="vsnd-alerts-meta" style="font-weight:600">· live SLA</span></h3>
-          <div class="vsnd-panel-body" id="vsnd-alerts-body">
-            <p class="chart-empty">No schedule alerts</p>
-          </div>
-        </div>
-        <div class="vsnd-panel" id="vsnd-days-sales">
+        <div class="vsnd-panel ix-panel lx-b-cc" id="vsnd-company-city" data-wide-title="Printed this month" data-wide-sub="Delivery notes by time and who · company and city · click a row or a cell for its VINs">
           <h3>
-            Company / city <span class="hint" style="font-weight:600">· coordinator prints</span>
-            <button type="button" class="btn vsnd-wide-btn" id="vsnd-city-more" title="Open company cities">More</button>
+            Printed <span class="hint" id="ix-company-city-meta" style="font-weight:600">· time and who</span>
+            <button type="button" class="ix-wide-btn" data-wide-open="vsnd-company-city" title="Open wide">⤢ Wide</button>
           </h3>
-          <div class="vsnd-panel-body" id="vsnd-aging-dist-body"></div>
+          <div class="vsnd-panel-body ix-body" id="ix-company-city-body" data-wide-body></div>
         </div>
-        <div class="vsnd-panel" id="vsnd-display">
-          <h3>Display Counter <span class="hint" style="font-weight:600">· Ruba inventory</span></h3>
-          <div class="vsnd-panel-body" id="vsnd-emp-body"></div>
+
+        <div class="vsnd-panel ix-panel lx-b-ct" id="vsnd-carrier-time" data-wide-title="الناقل delivery time" data-wide-sub="Time between the invoice date in Sales Raw and the delivery note · click a company for its VINs">
+          <h3>الناقل delivery time <span class="hint" id="ix-carrier-time-meta" style="font-weight:600">· invoice date ↔ delivery note</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier-time" title="Open wide">⤢ Wide</button></h3>
+          <div class="vsnd-panel-body ix-body" id="ix-carrier-time-body" data-wide-body></div>
         </div>
-        <div class="vsnd-panel" id="vsnd-carrier">
-          <h3>الناقل <span class="hint" style="font-weight:600">· كل ما تم تسجيله لكل شركة</span></h3>
-          <div class="vsnd-panel-body" id="vsnd-region-body"></div>
+
+        <div class="vsnd-panel ix-panel lx-b-stock" id="vsnd-inventory" data-wide-title="Stock In / Out · location 7022" data-wide-sub="In = Live Sheet location 7022 · Out = delivery note or invoice date in Sales Raw">
+          <h3>Stock In / Out <span class="hint" style="font-weight:600">· 7022</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-inventory" title="Open wide">⤢ Wide</button></h3>
+          <div class="vsnd-panel-body ix-body" id="vsnd-last7-body" data-wide-body></div>
+        </div>
+
+        <div class="vsnd-panel lx-b-status" id="vsnd-by-status" data-wide-title="VSND by Status">
+          <h3>VSND by Status<button type="button" class="ix-wide-btn" data-wide-open="vsnd-by-status" title="Open wide">⤢ Wide</button></h3>
+          <div class="vsnd-panel-body vsnd-status-compact" id="vsnd-by-status-body" data-wide-body></div>
+        </div>
+
+        <div class="vsnd-panel lx-b-carrier" id="vsnd-carrier" data-wide-title="الناقل" data-wide-sub="VINs for the month in the top bar · لكل شركة">
+          <h3>الناقل <span class="hint" id="ix-carrier-meta" style="font-weight:600">· لكل شركة</span><button type="button" class="ix-wide-btn" data-wide-open="vsnd-carrier" title="Open wide">⤢ Wide</button></h3>
+          <div class="vsnd-panel-body" id="vsnd-region-body" data-wide-body></div>
+        </div>
+
+        <div class="vsnd-panel lx-b-acc" id="vsnd-accuracy" data-wide-title="Entry Accuracy" data-wide-sub="/100 · audit + missing fields">
+          <h3>Entry Accuracy<button type="button" class="ix-wide-btn" data-wide-open="vsnd-accuracy" title="Open wide">⤢ Wide</button></h3>
+          <div class="vsnd-panel-body" id="vsnd-aging-body" data-wide-body></div>
         </div>
       </div>
     </section>
@@ -182,60 +194,26 @@
     <section class="panel-tab" id="tab-ops">
       <section class="hero">
         <h1>Operations</h1>
-        <p>Attendance, delivery notes, employee performance, and backup — kept off the VSND one-screen board.</p>
+        <p>Attendance, delivery notes, employee performance, and backup for the month selected in the top bar — each month is shown alone.</p>
       </section>
 
       <div class="kpi-row" id="dash-kpis"></div>
       <p class="sync-line">Live · last sync <span id="dash-sync">—</span></p>
 
-      <div class="card backup-card" id="backup-card">
-        <h2>Data backup — all program data</h2>
-        <p class="hint">A full snapshot is saved automatically every 10 minutes: Live Sheet, assignments, coordinator prints, attendance, audit, and settings. Download keeps that saved copy. Restore puts that copy back on employee.html and coordinator.html.</p>
-        <div class="backup-meta" id="backup-meta">Last saved — · next scan —</div>
-        <div class="toolbar" style="margin-top:10px">
-          <button type="button" class="btn" id="backup-save">Save snapshot now</button>
-          <button type="button" class="btn" id="backup-download">Download saved snapshot</button>
-          <button type="button" class="btn-primary" id="backup-restore">Restore last data</button>
-          <span class="hint" id="backup-hint"></span>
+      <div class="lx-split">
+        <div class="card">
+          <h2>1 · Company attendance</h2>
+          <p class="hint">Check-in count updates live. Each delivery note PDF assigns its VIN to the selected company. Click a company for arrive / leave times.</p>
+          <div id="attend-chart" class="chart-list"></div>
         </div>
-      </div>
-
-      <div class="card" id="full-excel-card" style="margin-bottom:14px">
-        <h2>Excel — printed VINs, Live Sheet, assignments</h2>
-        <p class="hint">
-          Extract three sheets Excel can open: printed VIN details from the coordinator, the Live Sheet, and assignments
-          (who has each VIN, plus VINs still pending). Extract all data saves every record.
-          Upload either file and the system reads it. A blank cell does not clear a saved value.
-        </p>
-        <div class="toolbar" style="margin-top:10px">
-          <button type="button" class="btn-primary" id="xls-data">Extract printed + sheet + assignments</button>
-          <button type="button" class="btn" id="xls-all-card">Extract all data</button>
-          <button type="button" class="btn" id="xls-all-pick">Upload Excel</button>
-          <input type="file" id="xls-all-file" accept=".xlsx,.xls" hidden />
-          <span class="hint" id="xls-all-hint"></span>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:14px">
-        <h2>1 · Company attendance</h2>
-        <p class="hint">Check-in count updates live. Each delivery note PDF assigns its VIN to the selected company. Click a company for arrive / leave times.</p>
-        <div id="attend-chart" class="chart-list"></div>
-      </div>
-
-      <div class="grid-2" style="margin-bottom:14px">
         <div class="card">
           <h2>2 · Delivery notes by user</h2>
-          <p class="hint">How many delivery notes each coordinator created in total.</p>
+          <p class="hint">How many delivery notes each coordinator created in the selected month.</p>
           <div id="user-chart" class="chart-list"></div>
-        </div>
-        <div class="card">
-          <h2>3 · Companies by city</h2>
-          <p class="hint">Company name + total cars. Click to see the city split and VINs.</p>
-          <div id="city-chart" class="chart-list"></div>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:14px" id="emp-card">
+      <div class="card" id="emp-card">
         <div id="emp-list-view">
           <h2>4 · Delivery Employee Performance</h2>
           <p class="hint">Green = MTD VINs toward target · Red = still needed to hit target · Ach% = MTD ÷ target (can exceed 100%). Click an employee for Overall KPI.</p>
@@ -244,8 +222,9 @@
             <span class="hint" id="emp-month-hint"></span>
           </div>
           <div class="kpi-row" id="emp-kpis"></div>
+          <div class="lx-emp-split">
           <div id="emp-chart" class="chart-list" aria-label="Delivery Employee Performance chart"></div>
-          <div class="table-wrap" style="margin-top:12px">
+          <div class="table-wrap">
             <table class="data" id="emp-table">
               <thead>
                 <tr>
@@ -258,6 +237,7 @@
               </thead>
               <tbody id="emp-table-body"></tbody>
             </table>
+          </div>
           </div>
         </div>
         <div id="emp-kpi-view" hidden>
@@ -283,6 +263,41 @@
           <div class="ekpi-detail" id="ekpi-detail" hidden></div>
         </div>
       </div>
+
+      <div class="card">
+        <h2>3 · Companies by city</h2>
+        <p class="hint">Company name + cars printed in the selected month. Click to see the city split and VINs.</p>
+        <div id="city-chart" class="chart-list"></div>
+      </div>
+
+      <div class="lx-split">
+        <div class="card" id="full-excel-card">
+          <h2>Excel — printed VINs, Live Sheet, assignments</h2>
+          <p class="hint">
+            Extract one sheet for each chart, plus the coordinator prints and the Live Sheet, for the month in the top bar
+            (who has each VIN, plus VINs still pending). Extract all data saves every record.
+            Upload adds missing records only. Existing entries stay as they are and are never deleted.
+          </p>
+          <div class="toolbar" style="margin-top:10px">
+            <button type="button" class="btn-primary" id="xls-data">Extract charts, coordinator, Live Sheet</button>
+            <button type="button" class="btn" id="xls-all-card">Extract all data</button>
+            <button type="button" class="btn" id="xls-all-pick">Upload Excel</button>
+            <input type="file" id="xls-all-file" accept=".xlsx,.xls" hidden />
+            <span class="hint" id="xls-all-hint"></span>
+          </div>
+        </div>
+        <div class="card backup-card" id="backup-card">
+          <h2>Data backup — all program data</h2>
+          <p class="hint">Every update is saved at once. A snapshot is written with each save. Restore fills missing records from that copy — live entries are not changed or deleted.</p>
+          <div class="backup-meta" id="backup-meta">Last saved — · next scan —</div>
+          <div class="toolbar" style="margin-top:10px">
+            <button type="button" class="btn" id="backup-save">Save snapshot now</button>
+            <button type="button" class="btn" id="backup-download">Download saved snapshot</button>
+            <button type="button" class="btn-primary" id="backup-restore">Restore last data</button>
+            <span class="hint" id="backup-hint"></span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="panel-tab" id="tab-assign">
@@ -290,7 +305,8 @@
         <h1>Auto assign</h1>
         <p>Sales advisor rules run first. A sales advisor that is not listed goes only to Hanouf. Bank orders stay off the employees you block. Hanouf is not in the even split.</p>
       </section>
-      <div class="card" style="margin-bottom:14px">
+      <div class="lx-cards">
+      <div class="card">
         <h2>Who can receive auto assign</h2>
         <p class="hint">Only checked employees are used when VINs are split evenly. A sales advisor rule can still send VINs to someone who is not checked. Ruba stays off the even split and only receives the sales advisors listed below.</p>
         <div id="aa-employees" class="aa-checks"></div>
@@ -345,7 +361,8 @@
           <select id="aa-fallback"></select>
         </div>
       </div>
-      <div class="toolbar">
+      </div>
+      <div class="toolbar lx-savebar">
         <button type="button" class="btn-primary" id="aa-save">Save auto assign</button>
         <span class="hint" id="aa-hint"></span>
       </div>
@@ -410,7 +427,8 @@
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:14px">
+      <div class="lx-pair">
+      <div class="card">
         <h2>Delivery 5-day SLA</h2>
         <p class="hint">Default: Proforma + target days · delivered status = تم التسليم · historical COMPLETED ON TIME / LATE is preserved.</p>
         <div class="kpi-row" id="sla-delivery-form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:0"></div>
@@ -428,6 +446,7 @@
           <span class="hint" id="sla-hint">Only admin can edit · managers can view.</span>
         </div>
       </div>
+      </div>
 
       <div class="card">
         <h2>SLA Change History</h2>
@@ -444,9 +463,10 @@
     <section class="panel-tab" id="tab-give">
       <section class="hero">
         <h1>Assignment</h1>
-        <p>Type VIN numbers, choose an employee, and they are assigned immediately. Product, customer, sales type, and the other Sales Raw fields are copied onto the VIN, including one that is already assigned.</p>
+        <p>The waiting list is the month in the top bar only. You can still type a VIN from another month to assign it — that VIN then belongs to the selected month.</p>
       </section>
-      <div class="card" style="margin-bottom:14px">
+      <div class="lx-assign">
+      <div class="card">
         <h2>Assign VINs</h2>
         <form id="give-form" class="give-form">
           <div class="field">
@@ -471,12 +491,13 @@
           </table>
         </div>
       </div>
+      </div>
     </section>
 
     <section class="panel-tab" id="tab-vins">
       <section class="hero">
         <h1>All delivery details</h1>
-        <p>Every VIN with vehicle, customer, and delivery employee entries. Click a VIN to edit or reassign.</p>
+        <p>Live Sheet VINs for the selected month only. Change the month in the top bar to open another month.</p>
       </section>
 
       <div class="kpi-row" id="kpis"></div>
@@ -487,9 +508,10 @@
         <div class="card"><h2>By الناقل</h2><div id="by-carrier"></div></div>
       </div>
 
-      <div class="card" style="margin-bottom:14px">
-        <h2>Add VIN to Live Sheet</h2>
-        <p class="hint">New VINs appear for the coordinator and the assigned employee. A last-month proforma date can be assigned here, and the VIN stays on the sheet.</p>
+      <details class="card lx-fold">
+        <summary class="lx-fold-sum"><h2>Add VIN to Live Sheet</h2></summary>
+        <div class="lx-fold-body">
+        <p class="hint">New VINs appear for the coordinator and the assigned employee. The Live Sheet below shows only the month in the top bar.</p>
         <form id="add-form" class="kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:0">
           <div class="field"><label>VIN *</label><input name="vin" required /></div>
           <div class="field"><label>Product</label><input name="product" /></div>
@@ -500,17 +522,18 @@
           <div class="field"><label>Phone</label><input name="phone" /></div>
           <div class="field"><label>GT Loc</label><input name="gtLocation" /></div>
           <div class="field"><label>Veh Loc</label><input name="vehicleLocation" /></div>
-          <div class="field"><label>Proforma date</label><input name="proformaDate" type="date" title="Use last month’s date when the VIN is from last month" /></div>
+          <div class="field"><label>Proforma date</label><input name="proformaDate" type="date" title="The VIN appears in the month of this date" /></div>
           <div class="field"><label>Employee</label><select name="assignedEmployeeId" id="add-employee"></select></div>
           <div class="field" style="align-self:end"><button type="submit" class="btn-primary" style="width:100%">Add VIN</button></div>
         </form>
-      </div>
+        </div>
+      </details>
 
-      <div class="card" style="margin-bottom:14px">
+      <div class="card">
         <h2>Live Sheet — full details</h2>
         <div class="toolbar">
           <input type="search" id="search" placeholder="Search VIN / order / product / employee…" />
-          <label class="month-filter-label">Month <input type="month" id="vin-month" title="Leave empty for every month, including last month" /></label>
+          <label class="month-filter-label">Month <input type="month" id="vin-month" title="This month only — same as the top bar" /></label>
           <div class="multi-filter" id="vin-employee-filter">
             <button type="button" class="multi-filter-btn" data-empty="All employees">All employees</button>
             <div class="multi-filter-menu" hidden></div>
@@ -522,102 +545,154 @@
           <button type="button" class="btn" id="refresh-btn">Refresh</button>
           <span class="hint" id="live-meta"></span>
         </div>
-        <div class="table-wrap"><table class="data" id="live-table"></table></div>
+        <div class="table-wrap lx-sheet"><table class="data" id="live-table"></table></div>
       </div>
 
-      <div class="card">
-        <h2>Audit log</h2>
-        <div class="table-wrap" style="max-height:360px"><table class="data" id="audit-table"></table></div>
-      </div>
+      <details class="card lx-fold">
+        <summary class="lx-fold-sum"><h2>Audit log</h2></summary>
+        <div class="lx-fold-body">
+          <div class="table-wrap" style="max-height:360px"><table class="data" id="audit-table"></table></div>
+        </div>
+      </details>
     </section>
 
     <section class="panel-tab" id="tab-org">
       <section class="hero">
-        <h1>Cities &amp; Companies</h1>
-        <p>Organizational records only. Adding a city or company does not make a VIN eligible for Stock In.</p>
+        <h1>Cities & Companies</h1>
+        <p class="hint" id="org-hint">These records are organization names only. Adding a city or company does not put a VIN in stock.</p>
       </section>
-      <p class="hint" id="org-msg"></p>
-      <div class="org-grid">
-        <form class="card" id="org-city-form">
+      <div class="lx-org">
+      <div class="grid-2 lx-org-forms">
+        <form id="org-city-form" class="card">
           <h2>City</h2>
           <input type="hidden" name="id" />
-          <div class="field"><label>City name</label><input name="name" required /></div>
-          <div class="field"><label>Country</label><input name="country" value="Saudi Arabia" /></div>
-          <div class="field"><label>Status</label>
-            <select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select>
-          </div>
+          <label>City name<input name="name" required /></label>
+          <label>Country<input name="country" value="Saudi Arabia" /></label>
+          <label>Status
+            <select name="active"><option value="true">Active</option><option value="false">Inactive</option></select>
+          </label>
           <button type="submit" class="btn-primary">Save city</button>
         </form>
-        <form class="card" id="org-company-form">
+        <form id="org-company-form" class="card">
           <h2>Company</h2>
           <input type="hidden" name="id" />
-          <div class="field"><label>Company name</label><input name="name" required /></div>
-          <div class="field"><label>Company code</label><input name="code" /></div>
-          <div class="field"><label>City</label><select name="cityId"><option value="">No city</option></select></div>
-          <div class="field"><label>Status</label>
-            <select name="status"><option value="active">Active</option><option value="inactive">Inactive</option></select>
-          </div>
+          <label>Company name<input name="name" required /></label>
+          <label>Company code<input name="code" /></label>
+          <label>City<select name="cityId" id="org-city-select"><option value="">No city</option></select></label>
+          <label>Status
+            <select name="active"><option value="true">Active</option><option value="false">Inactive</option></select>
+          </label>
           <button type="submit" class="btn-primary">Save company</button>
         </form>
       </div>
-      <div class="toolbar" style="margin-top:12px">
-        <input type="search" id="org-q" placeholder="Search cities and companies" />
+      <div class="lx-org-main">
+      <div class="toolbar">
+        <input type="search" id="org-search" placeholder="Search city or company" />
         <select id="org-status">
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
         </select>
-        <button type="button" class="btn" id="org-refresh">Refresh</button>
+        <button type="button" class="btn" id="org-retry">Retry last RTL sync</button>
       </div>
-      <div class="card">
-        <h2>Cities</h2>
-        <div class="table-wrap"><table class="data" id="org-cities"></table></div>
+      <div class="table-wrap"><table class="data" id="org-cities"></table></div>
+      <div class="table-wrap"><table class="data" id="org-companies"></table></div>
       </div>
+      </div>
+    </section>
+
+    <section class="panel-tab" id="tab-archive">
+      <section class="hero">
+        <h1>Archive</h1>
+        <p>PDF copies for the selected month. Original prints stay forever. When a coordinator makes an urgent edit, the new copy and the old copy both stay here.</p>
+      </section>
+
+      <div class="kpi-row" id="arch-kpis"></div>
+
       <div class="card">
-        <h2>Companies</h2>
-        <div class="table-wrap"><table class="data" id="org-companies"></table></div>
+        <div class="arch-head">
+          <div>
+            <h2>PDF copies</h2>
+            <p class="hint" id="arch-meta">Kept forever · original and edited copies</p>
+          </div>
+          <div class="arch-actions">
+            <input type="search" id="pdf-search" placeholder="Search VIN / company / city / invoice…" />
+            <button type="button" class="btn" id="pdf-extract-all">Extract PDF</button>
+            <button type="button" class="btn-primary" id="arch-excel">Extract Excel of this month</button>
+          </div>
+        </div>
+        <div class="table-wrap arch-table-wrap">
+          <table class="data" id="pdf-list"></table>
+        </div>
+      </div>
+
+      <div class="lx-pair">
+        <div class="card">
+          <h2>Companies</h2>
+          <p class="hint">New names appear on attendance and coordinator print. They are not deleted from this archive.</p>
+          <form id="add-company-form" class="add-row">
+            <input name="name" placeholder="New company…" required />
+            <button type="submit" class="btn-primary">Add company</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Cities</h2>
+          <p class="hint">New cities appear on coordinator print. They are not deleted from this archive.</p>
+          <form id="add-city-form" class="add-row">
+            <input name="name" placeholder="New city…" required />
+            <button type="submit" class="btn">Add city</button>
+          </form>
+        </div>
+      </div>
+      <p class="hint" id="list-hint">Only the collector can add or edit these lists.</p>
+    </section>
+
+    <section class="panel-tab" id="tab-passwords">
+      <section class="hero">
+        <h1>Passwords</h1>
+        <p>Set the sign-in password for any page. The collector password opens this admin page. Each other password is the one that person types on the employee page, the coordinator page, or both.</p>
+      </section>
+      <div class="card" style="max-width:560px">
+        <h2>Change a password</h2>
+        <p class="hint" id="pw-hint">Choose who should get a new password.</p>
+        <div class="toolbar" style="margin-top:12px">
+          <label class="month-filter-label">User
+            <select id="pw-user"></select>
+          </label>
+          <label class="month-filter-label">New password
+            <input id="pw-value" type="text" autocomplete="off" placeholder="At least 4 characters" />
+          </label>
+          <button type="button" class="btn-primary" id="pw-save">Save password</button>
+        </div>
       </div>
     </section>
   </main>
-
-  <aside class="pdf-win is-min" id="pdf-win">
-    <header class="pdf-win-bar">
-      <strong>Cars PDF copy</strong>
-      <div>
-        <button type="button" class="btn-ghost" id="pdf-min" title="Minimize">—</button>
-      </div>
-    </header>
-    <div class="pdf-win-body" id="pdf-win-body">
-      <div class="pdf-tools">
-        <input type="search" id="pdf-search" placeholder="Search VIN / company / city / invoice…" />
-        <button type="button" class="btn-primary" id="pdf-extract-all">Extract PDF</button>
-      </div>
-      <div class="pdf-list" id="pdf-list"></div>
-      <div class="pdf-add">
-        <h3>Add to the list</h3>
-        <form id="add-company-form" class="add-row">
-          <input name="name" placeholder="New company…" required />
-          <button type="submit" class="btn-primary">Add company</button>
-        </form>
-        <form id="add-city-form" class="add-row">
-          <input name="name" placeholder="New city…" required />
-          <button type="submit" class="btn">Add city</button>
-        </form>
-        <p class="hint" id="list-hint">New names appear on attendance and coordinator print.</p>
-      </div>
-    </div>
-  </aside>
+  </div>
 
   <div class="drawer-back" id="detail-back">
     <div class="drawer wide" id="detail-drawer"></div>
   </div>
   </div>
 
+  <script>
+    (function () {
+      var box = document.getElementById('lx-excel');
+      if (!box) return;
+      box.addEventListener('click', function (e) {
+        var btn = e.target.closest && e.target.closest('button');
+        if (btn && box.contains(btn)) box.open = false;
+      });
+      document.addEventListener('click', function (e) {
+        if (!box.open || box.contains(e.target)) return;
+        box.open = false;
+      });
+    }());
+  </script>
   <script src="../scripts/muthakara-field-layout.js"></script>
   <script src="../scripts/check-note-field-layout.js"></script>
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="live.js?v=20261010a"></script>
-  <script src="live-excel.js?v=20261105xl2"></script>
-  <script src="admin.js?v=20261109emb2"></script>
+  <script src="live.js?v=20261130i"></script>
+  <script src="admin-insights.js?v=20261203a"></script>
+  <script src="admin.js?v=20261203a"></script>
 </body>
-</html>
+<

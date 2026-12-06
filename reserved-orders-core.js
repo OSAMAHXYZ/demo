@@ -1933,25 +1933,27 @@ function attachReservedOrders(app, options) {
     loadStatuses();
 
     function sanitizeSheetLayout(raw) {
-        const queueTail = ['Queue 1', 'Queue 2', 'Queue 3'];
+        const queueCols = ['Queue 1', 'Queue 2', 'Queue 3'];
         let order = Array.isArray(raw && raw.order)
             ? raw.order.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 80)
             : [];
         let hidden = Array.isArray(raw && raw.hidden)
             ? raw.hidden.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 80)
             : [];
-        hidden = hidden.filter((label) => !queueTail.includes(label) && label !== 'Queue position');
-        // Empty order means "use the client default columns". Do not collapse to Q1/Q2/Q3 only.
-        // Queue columns stay visible and pinned as the last three.
+        hidden = hidden.filter((label) => !queueCols.includes(label) && label !== 'Queue position');
+        // Keep the admin-submitted column order. Only append any missing queue columns.
         if (order.length) {
-            const rest = [];
             const seen = new Set();
+            const next = [];
             order.forEach((label) => {
-                if (queueTail.includes(label) || seen.has(label)) return;
+                if (seen.has(label)) return;
                 seen.add(label);
-                rest.push(label);
+                next.push(label);
             });
-            order = rest.concat(queueTail);
+            queueCols.forEach((label) => {
+                if (!seen.has(label)) next.push(label);
+            });
+            order = next;
         }
         return { order, hidden, updatedAt: raw && raw.updatedAt ? String(raw.updatedAt) : '' };
     }
@@ -2819,7 +2821,7 @@ function attachReservedOrders(app, options) {
         res.json({ ok: true });
     });
     // Bump when employee UI must hard-refresh (sheet default, password notice, etc.). Does not touch order data.
-    const EMPLOYEE_UI_REV = '20261119excel1';
+    const EMPLOYEE_UI_REV = '20261203restore1';
     app.get('/api/reserved-orders/live', (req, res) => {
         const live = loadLive();
         const orders = withColorQueue((live.orders || []).map(ensureOrderExpiry), loadQueueBoTable());

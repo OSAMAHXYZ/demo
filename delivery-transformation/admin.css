@@ -89,11 +89,6 @@
 .aa-checks label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .panel-tab { display: none; }
 .panel-tab.active { display: block; }
-.org-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.org-grid .field { margin-bottom: 8px; }
-.org-grid input, .org-grid select, #org-q, #org-status {
-  width: 100%; border: 1px solid #d5deea; border-radius: 10px; padding: 8px 10px;
-}
 .sync-line {
   margin: -6px 0 14px;
   color: var(--muted);
@@ -846,12 +841,6 @@ body.vsnd-screen .pdf-win {
 .vsnd-row.tone-traffic .vsnd-total { background: #d3ebf8; }
 .vsnd-row.tone-traffic .vsnd-total-btn { color: #0369a1; }
 
-.vsnd-row.tone-traffic-return .vsnd-status,
-.vsnd-row.tone-traffic-return .vsnd-cell.zone-ok { background: #eef0ff; }
-.vsnd-row.tone-traffic-return .vsnd-ico { background: #d9defa; color: #4338ca; }
-.vsnd-row.tone-traffic-return .vsnd-total { background: #e0e4fb; }
-.vsnd-row.tone-traffic-return .vsnd-total-btn { color: #4338ca; }
-
 .vsnd-row.tone-card .vsnd-status,
 .vsnd-row.tone-card .vsnd-cell.zone-ok { background: #fdecef; }
 .vsnd-row.tone-card .vsnd-ico { background: #f8c9d1; color: #be123c; }
@@ -988,9 +977,7 @@ body.vsnd-screen #tab-vins {
 }
 
 .vsnd-top-row {
-  display: grid;
-  grid-template-columns: 0.85fr 0.85fr 1.35fr 1.35fr 1.35fr;
-  gap: 8px;
+  display: block;
   min-height: 0;
 }
 .vsnd-bottom-row {
@@ -1563,10 +1550,10 @@ body.vsnd-screen .vsnd-total-btn {
   font-size: 0.62rem;
 }
 
-.vsnd-cell.zone-ok { background: #dcfce7 !important; }
-.vsnd-cell.zone-due { background: #fef3c7 !important; }
-.vsnd-cell.zone-late { background: #fee2e2 !important; }
-.vsnd-cell.zone-future { background: #f8fafc !important; }
+.vsnd-cell.zone-ok { background: var(--zone-ok, #dcfce7) !important; }
+.vsnd-cell.zone-due { background: var(--zone-due, #fef3c7) !important; }
+.vsnd-cell.zone-late { background: var(--zone-late, #fee2e2) !important; }
+.vsnd-cell.zone-future { background: var(--soft, #f8fafc) !important; }
 .vsnd-day.is-due { background: #fef3c7; }
 
 @media (max-width: 1200px) {
@@ -1711,79 +1698,8 @@ body.vsnd-screen .vsnd-total-btn {
 .sla-warn { color: #ca8a04; font-weight: 700; }
 .sla-bad { color: #eb0a1e; font-weight: 700; }
 
-/* Schedule alerts from VSND calendar */
-.vsnd-alerts {
-  margin-top: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-}
-.vsnd-alerts-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.vsnd-alerts-head h3 {
-  margin: 0;
-  font-size: 0.92rem;
-  color: var(--navy);
-}
-#vsnd-fleet .vsnd-panel-body { overflow: auto; }
-#vsnd-fleet .vsnd-alert-list { max-height: 260px; }
-#vsnd-fleet .vsnd-alert-row { min-width: 520px; }
 .board-city-track { display: flex; overflow: hidden; }
 .board-city-track i { display: block; height: 100%; }
-.vsnd-alert-list {
-  display: grid;
-  gap: 6px;
-  max-height: 180px;
-  overflow: auto;
-}
-.vsnd-alert-row {
-  display: grid;
-  grid-template-columns: 140px 120px 1fr 110px 56px 90px;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 7px 10px;
-  background: #fff;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.78rem;
-}
-.vsnd-alert-row:hover { border-color: #94a3b8; }
-.vsnd-alert-row.tone-crit {
-  background: #fff5f5;
-  border-color: #fecaca;
-}
-.vsnd-alert-row.tone-warn {
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-.vsnd-alert-row.tone-info {
-  background: #f8fafc;
-}
-.vsnd-alert-badge {
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #991b1b;
-}
-.tone-warn .vsnd-alert-badge { color: #a16207; }
-.tone-info .vsnd-alert-badge { color: #475569; }
-.vsnd-alert-vin { font-family: ui-monospace, monospace; }
-.vsnd-alert-model, .vsnd-alert-status, .vsnd-alert-pro { color: var(--muted); }
-.vsnd-alert-age { font-weight: 800; color: var(--navy); }
-@media (max-width: 900px) {
-  .vsnd-alert-row {
-    grid-template-columns: 1fr 1fr;
-  }
-}
 
 /* Stock In/Out compact horizontal bars */
 .vsnd-inv-compact {
@@ -1899,6 +1815,19 @@ body.vsnd-screen .vsnd-total-btn {
   white-space: nowrap;
 }
 .multi-filter-btn.is-on { border-color: #2563eb; background: #eff6ff; }
+#tab-org .card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+#tab-org label { display: grid; gap: 4px; font-size: 0.85rem; }
+#tab-org input, #tab-org select { width: 100%; }
+#tab-org .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+#tab-org .table-wrap { margin-bottom: 14px; }
+
 .multi-filter-menu {
   position: absolute;
   z-index: 30;
