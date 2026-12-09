@@ -49,6 +49,8 @@
     { id: "plantracker", label: "Plan Tracker" },
     { id: "zonetracker", label: "Zone Tracker" },
     { id: "reservedvehicles", label: "Reserved Vehicles Tracker" },
+    { id: "dailytracker-jeddah", label: "Daily Tracker · Jeddah" },
+    { id: "dailytracker-jubail", label: "Daily Tracker · Jubail" },
   ];
 
   /** Admin Push areas Khayri can grant. Excel slots are individual file uploads. */

@@ -6579,6 +6579,23 @@ app.post('/api/report-sheet/push', async (req, res) => {
     if (region === 'jubail' && (filesIn.backorder || filesIn.reserved || filesIn.rtl)) {
       broadcastReservedJubailUpdate(at);
     }
+    try {
+      const month = reservedOrdersApi.localStamp(new Date()).slice(0, 7);
+      const snap = {
+        region,
+        month,
+        workingDays: Math.max(1, Number(meta.workingDays) || 22),
+        employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
+          name: String((e && e.name) || ''),
+          target: Math.max(0, Number(e && e.target) || 0),
+          vacation: !!(e && e.vacation)
+        })) : []
+      };
+      const hub = region === 'jubail' ? reservedOrdersJubailHub : reservedOrdersHub;
+      if (hub && typeof hub.freezeDailyTrackerMonth === 'function') hub.freezeDailyTrackerMonth(snap, false);
+    } catch (freezeErr) {
+      console.error('[daily-tracker] freeze on push failed', freezeErr.message || freezeErr);
+    }
     return res.json({
       ok: true,
       at,
@@ -9620,6 +9637,17 @@ reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
   onSourceFiles(files) {
     return saveReservedFilesToReportSheet(files || {});
   },
+  readTargetsSnapshot() {
+    const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
+    return {
+      workingDays: Math.max(1, Number(meta.workingDays) || 22),
+      employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
+        name: String((e && e.name) || ''),
+        target: Math.max(0, Number(e && e.target) || 0),
+        vacation: !!(e && e.vacation)
+      })) : []
+    };
+  },
   readAnalysisBackOrder() {
     const hub = readBoHubToyota();
     if (hub) return hub;
@@ -9687,6 +9715,17 @@ try {
     },
     onSourceFiles(files) {
       return saveReservedFilesToReportSheet(files || {}, 'jubail');
+    },
+    readTargetsSnapshot() {
+      const meta = loadReportSheetMeta('jubail');
+      return {
+        workingDays: Math.max(1, Number(meta.workingDays) || 22),
+        employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
+          name: String((e && e.name) || ''),
+          target: Math.max(0, Number(e && e.target) || 0),
+          vacation: !!(e && e.vacation)
+        })) : []
+      };
     },
     readAnalysisBackOrder() {
       const boPath = reportSheetFilePath('backorder', 'jubail');

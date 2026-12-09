@@ -435,6 +435,32 @@
     }
   }
 
+  const regionSettingsCache = Object.create(null);
+
+  async function fetchRegionSettings(region) {
+    const id = region === "jubail" ? "jubail" : "esal";
+    const meta = await fetchServerMeta(id);
+    const targets = Array.isArray(meta && meta.targets) ? meta.targets : [];
+    const workingDays = Math.max(1, Number(meta && meta.workingDays) || 22);
+    regionSettingsCache[id] = {
+      targets,
+      workingDays,
+      at: Number((meta && (meta.targetsAt || meta.at)) || 0),
+      meta,
+    };
+    return regionSettingsCache[id];
+  }
+
+  async function readTargetsForRegion(region) {
+    const row = await fetchRegionSettings(region);
+    return (row && row.targets) || [];
+  }
+
+  async function readWorkingDaysForRegion(region) {
+    const row = await fetchRegionSettings(region);
+    return (row && row.workingDays) || 22;
+  }
+
   async function fetchServerMeta(region) {
     const q = regionQuery(region === undefined ? workRegion() : region);
     const res = await fetch(q ? `${API_META}?${q}` : API_META, { cache: "no-store" });
@@ -735,6 +761,8 @@
     readDataPushStamp,
     broadcast,
     fetchServerMeta,
+    readTargetsForRegion,
+    readWorkingDaysForRegion,
     fetchRegionSnapshot,
     syncFromServer,
     pushToServer,

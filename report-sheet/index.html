@@ -24,8 +24,8 @@
     }
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
-  <script src="auth.js?v=20261206usr1"></script>
-  <script src="data-store.js?v=20261206reg1"></script>
+  <script src="auth.js?v=20261209dt1"></script>
+  <script src="data-store.js?v=20261209dt1"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
@@ -37,6 +37,9 @@
   <script src="lib/bo-order-lookup.js?v=20261111q1"></script>
   <script src="plan-tracker.js?v=20261119ptcolor1"></script>
   <script src="zone-tracker.js?v=20261119ptcolor1"></script>
+  <script src="jubail-centers.js?v=20261209dt1"></script>
+  <script src="daily-tracker-calc.js?v=20261209dt1"></script>
+  <script src="daily-tracker.js?v=20261209dt2"></script>
   <script src="rv-dashboard-ops.js?v=20261118fit1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
   <script src="evaluation-data.js?v=20261031ev2"></script>
@@ -1774,6 +1777,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="bo-dashboard-fit.css?v=20261103bf1" />
   <link rel="stylesheet" href="matched-vehicles.css?v=20261105mv1" />
   <link rel="stylesheet" href="zone-tracker.css?v=20261111ztfs1" />
+  <link rel="stylesheet" href="daily-tracker.css?v=20261209dt2" />
   <style id="executive-skin-late">
     /* Wins over unified-design / BO fit: slate hover, no red decoration, 20% Cars slot. */
     body.live-app :is(.btn, .btn-ghost, .ghost, .gec-btn, .pt-btn, .bo-btn, .cp-btn):not(.btn-primary):not(.is-primary):hover:not(:disabled) {
@@ -1987,7 +1991,6 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       }
     }
   </style>
-
 </head>
 <body class="live-app toyota-theme">
   <div class="app-frame">
@@ -3111,6 +3114,15 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- PANEL: Daily Tracker · Jeddah -->
+      <div class="panel-section" id="panel-dailytracker-jeddah" style="display:none">
+        <div id="daily-tracker-jeddah-host"></div>
+      </div>
+      <!-- PANEL: Daily Tracker · Jubail -->
+      <div class="panel-section" id="panel-dailytracker-jubail" style="display:none">
+        <div id="daily-tracker-jubail-host"></div>
       </div>
 
       <!-- PANEL: Plan Tracker · RES Allocation Control Tower -->
@@ -4490,6 +4502,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
   function applyLiveTargets(reason) {
     refreshTargetsFromAdmin();
+    if (window.DailyTracker && typeof window.DailyTracker.refreshAll === "function") {
+      window.DailyTracker.refreshAll();
+    }
     if (!window._data) return false;
     let updated = false;
     if (hasSalesReportInputs()) {
@@ -9219,6 +9234,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     { id: "boallocstock", label: "Allocation" },
     { id: "stockdashboard", label: "Stock Dashboard" },
     { id: "reservedvehicles", label: "Reserved Vehicles Tracker" },
+    { id: "dailytracker-jeddah", label: "Daily Tracker · Jeddah" },
+    { id: "dailytracker-jubail", label: "Daily Tracker · Jubail" },
     { id: "dashboard", label: "Stock & BO Dashboard" },
   ];
   const GEC_VIEW_SLOTS = new Set(["gec", "gecVisitors", "sales", "backorder"]);
@@ -9265,6 +9282,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (Auth && !Auth.canViewPanel(p.id, currentUser)) return false;
       if (p.id === "salesreport" || p.id === "summary") return true;
       if (p.id === "reservedvehicles") return true;
+      if (p.id === "dailytracker-jeddah" || p.id === "dailytracker-jubail") return true;
       if (p.id === "plantracker") return true;
       if (p.id === "zonetracker") return true;
       if (p.id === "gec") return true;
@@ -10022,6 +10040,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       zonetracker: "⌖",
       stockdashboard: "◈",
       reservedvehicles: "◎",
+      "dailytracker-jeddah": "◔",
+      "dailytracker-jubail": "◑",
       dashboard: "◉",
     };
     $("#panel-tabs").innerHTML = panels.map((p) =>
@@ -10123,6 +10143,17 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       });
     }
     if (panelId === "reservedvehicles") renderReservedVehiclesTracker();
+    if (panelId === "dailytracker-jeddah" || panelId === "dailytracker-jubail") {
+      const dash = $("#dashboard");
+      const wait = $("#wait-section");
+      if (dash) { dash.classList.add("show"); dash.style.display = ""; }
+      if (wait) wait.style.display = "none";
+      renderDailyTrackerPanel(panelId);
+    }
+    if (window.DailyTracker) {
+      window.DailyTracker.setVisible(document.getElementById("daily-tracker-jeddah-host"), panelId === "dailytracker-jeddah");
+      window.DailyTracker.setVisible(document.getElementById("daily-tracker-jubail-host"), panelId === "dailytracker-jubail");
+    }
     if (panelId === "plantracker") renderPlanTrackerPanel();
     if (panelId === "zonetracker") {
       const dash = $("#dashboard");
@@ -23909,6 +23940,19 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (meta) meta.textContent = rvBoardOrders._error;
     }
     paintRvLiveSheet(search ? search.value : "");
+  }
+
+  function renderDailyTrackerPanel(panelId) {
+    if (!window.DailyTracker) return;
+    const jeddah = panelId === "dailytracker-jeddah";
+    const host = document.getElementById(jeddah ? "daily-tracker-jeddah-host" : "daily-tracker-jubail-host");
+    if (!host) return;
+    window.DailyTracker.mount(host, {
+      region: jeddah ? "esal" : "jubail",
+      api: jeddah ? "/api/reserved-orders" : "/api/reserved-orders-jubail",
+      label: jeddah ? "Jeddah · E-Sales" : "Jubail Center",
+      resolveIdentity: typeof resolveEmployeeIdentity === "function" ? resolveEmployeeIdentity : null,
+    });
   }
 
   function renderReservedVehiclesTracker() {

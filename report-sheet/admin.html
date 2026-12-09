@@ -14,9 +14,9 @@
   <link rel="stylesheet" href="contact-performance.css?v=20261106cp2" />
   <link rel="stylesheet" href="bo-notifications.css?v=20261112boe2" />
   <link rel="stylesheet" href="bo-error-admin.css?v=20261202flow1" />
-  <script src="auth.js?v=20261206usr1"></script>
+  <script src="auth.js?v=20261209dt1"></script>
   <script src="employee-roster.js?v=20260928id1"></script>
-  <script src="data-store.js?v=20261206reg1"></script>
+  <script src="data-store.js?v=20261209dt1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <link rel="stylesheet" href="announcements-admin.css?v=20261202live1" />
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
@@ -2142,7 +2142,12 @@
 
   function dashboardChecks(userId, region, selected) {
     const set = new Set(selected || []);
-    return Auth.DASHBOARDS.map((dash) => `
+    const dashes = (Auth.DASHBOARDS || []).filter((dash) => {
+      if (region === "esal" && dash.id === "dailytracker-jubail") return false;
+      if (region === "jubail" && dash.id === "dailytracker-jeddah") return false;
+      return true;
+    });
+    return dashes.map((dash) => `
       <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(148,163,184,0.1);font-weight:600">
         <input type="checkbox" data-viewer="${escapeHtml(userId)}" data-kind="view" data-region="${escapeHtml(region)}" data-id="${escapeHtml(dash.id)}" ${set.has(dash.id) ? "checked" : ""} />
         <span>${escapeHtml(dash.label)}</span>

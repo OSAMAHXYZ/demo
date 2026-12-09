@@ -634,7 +634,12 @@ function classifyRemovedOrder(order, rtlMap, salesMap) {
         salesDescription: sales ? sales.description : '',
         invoiceDate: sales ? sales.invoiceDisplay : '',
         proformaDate: sales ? sales.proformaDate : '',
-        salesRow: sales ? sales.fields : []
+        salesRow: sales ? sales.fields : [],
+        history: Array.isArray(order.history) ? order.history.slice() : [],
+        statusNote: order.statusNote || '',
+        statusNoteBy: order.statusNoteBy || '',
+        statusChangedAt: order.statusChangedAt || '',
+        statusChangedBy: order.statusChangedBy || ''
     };
 }
 
@@ -1999,7 +2004,10 @@ function attachReservedOrders(app, options) {
             const prev = byVin.get(vin) || {};
             byVin.set(vin, Object.assign({}, prev, item, {
                 firstRemovedAt: prev.firstRemovedAt || prev.removedAt || item.removedAt,
-                firstRemovedDisplay: prev.firstRemovedDisplay || prev.removedDisplay || item.removedDisplay
+                firstRemovedDisplay: prev.firstRemovedDisplay || prev.removedDisplay || item.removedDisplay,
+                history: Array.isArray(item.history) && item.history.length
+                    ? item.history
+                    : (Array.isArray(prev.history) ? prev.history : [])
             }));
         });
         return Array.from(byVin.values()).sort((a, b) => String(b.removedAt || '').localeCompare(String(a.removedAt || '')));
@@ -3852,9 +3860,168 @@ function attachReservedOrders(app, options) {
         });
     });
 
+    const trackerRegion = /jubail/i.test(API) ? 'jubail' : 'esal';
+    const trackerMonthsDir = path.join(options.storeDir, 'daily-tracker-months');
+    function trackerMonthPath(month) {
+        return path.join(trackerMonthsDir, `${trackerRegion}-${month}.json`);
+    }
+    function currentSaudiMonth() {
+        return localStamp(new Date()).slice(0, 7);
+    }
+    function previousSaudiMonth() {
+        const cur = currentSaudiMonth();
+        const parts = cur.split('-').map(Number);
+        const dt = new Date(Date.UTC(parts[0], parts[1] - 2, 1));
+        return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}`;
+    }
+    function loadTrackerFreeze(month) {
+        try {
+            const fp = trackerMonthPath(month);
+            if (!fs.existsSync(fp)) return null;
+            return JSON.parse(fs.readFileSync(fp, 'utf8'));
+        } catch {
+            return null;
+        }
+    }
+    function writeTrackerFreeze(payload, force) {
+        const month = String((payload && payload.month) || '');
+        if (!/^\d{4}-\d{2}$/.test(month)) return false;
+        const cur = currentSaudiMonth();
+        const fp = trackerMonthPath(month);
+        if (month !== cur && fs.existsSync(fp) && !force) return false;
+        fs.mkdirSync(trackerMonthsDir, { recursive: true });
+        const body = {
+            region: trackerRegion,
+            month,
+            workingDays: Math.max(1, Number(payload.workingDays) || 22),
+            employees: Array.isArray(payload.employees) ? payload.employees.map((e) => ({
+                name: String((e && e.name) || ''),
+                target: Math.max(0, Number(e && e.target) || 0),
+                vacation: !!(e && e.vacation)
+            })) : [],
+            frozenAt: localStamp(new Date())
+        };
+        fs.writeFileSync(fp, JSON.stringify(body, null, 2), 'utf8');
+        return true;
+    }
+    function snapshotTargets() {
+        if (typeof options.readTargetsSnapshot !== 'function') return null;
+        try { return options.readTargetsSnapshot() || null; } catch (e) { return null; }
+    }
+    function ensureClosedMonthFreeze() {
+        const prev = previousSaudiMonth();
+        if (loadTrackerFreeze(prev)) return;
+        const snap = snapshotTargets();
+        if (!snap) return;
+        writeTrackerFreeze({ month: prev, workingDays: snap.workingDays, employees: snap.employees }, false);
+    }
+    function collectOrderEvents(order, months, out) {
+        const advisor = responsibleAdvisor(order) || order.salesAdvisor || '';
+        const hist = Array.isArray(order.history) ? order.history : [];
+        hist.forEach((h) => {
+            const at = String((h && h.changedAt) || '');
+            const month = at.slice(0, 7);
+            if (months && months.size && !months.has(month)) return;
+            out.push({
+                key: order.key || '',
+                vin: order.vin || '',
+                orderNumber: order.orderNumber || '',
+                salesAdvisor: advisor,
+                status: (h && h.status) || '',
+                oldStatus: (h && h.oldStatus) || '',
+                changedAt: at,
+                changedBy: (h && h.changedBy) || '',
+                recordId: (h && h.recordId) || '',
+                source: (h && h.source) || '',
+                note: (h && h.note) || ''
+            });
+        });
+    }
+    function loadArchiveEvents(months) {
+        const out = [];
+        try {
+            archiveIndex().slice(-48).forEach((item) => {
+                const saved = loadArchiveVersion(item.version);
+                if (!saved || !Array.isArray(saved.orders)) return;
+                saved.orders.forEach((order) => collectOrderEvents(order, months, out));
+            });
+        } catch (e) { /* ignore */ }
+        return out;
+    }
+    function uniqueEvents(list) {
+        const seen = new Set();
+        const out = [];
+        (list || []).forEach((e) => {
+            const id = `${e.vin}|${e.key}|${e.changedAt}|${e.status}|${e.oldStatus}`;
+            if (seen.has(id)) return;
+            seen.add(id);
+            out.push(e);
+        });
+        return out;
+    }
+    function freezeDailyTrackerMonth(payload, force) {
+        return writeTrackerFreeze(payload || {}, !!force);
+    }
+    app.get(API + '/tracker', (req, res) => {
+        try {
+            const now = localStamp(new Date());
+            const cur = now.slice(0, 7);
+            const prev = previousSaudiMonth();
+            const wanted = String(req.query.month || '').trim();
+            const month = /^\d{4}-\d{2}$/.test(wanted) ? wanted : '';
+            const months = new Set(month ? [month] : [cur, prev]);
+            ensureClosedMonthFreeze();
+            const live = loadLive();
+            const sold = loadSold();
+            const events = [];
+            (live.orders || []).forEach((order) => collectOrderEvents(order, months, events));
+            (sold || []).forEach((order) => collectOrderEvents(order, months, events));
+            if (month) loadArchiveEvents(months).forEach((row) => events.push(row));
+            const advisorsMap = new Map();
+            const employeeStatuses = new Set(['payment', 'in progress', 'cancelled']);
+            (live.orders || []).forEach((order) => {
+                const name = responsibleAdvisor(order) || order.salesAdvisor || '';
+                if (!name) return;
+                const row = advisorsMap.get(name) || { salesAdvisor: name, assigned: 0, notUpdated: 0, byStatus: {} };
+                row.assigned += 1;
+                const st = String(order.status || '').trim();
+                if (!employeeStatuses.has(st.toLowerCase())) row.notUpdated += 1;
+                else row.byStatus[st] = (row.byStatus[st] || 0) + 1;
+                advisorsMap.set(name, row);
+            });
+            res.json({
+                region: trackerRegion,
+                updatedAt: live.updatedAt || '',
+                now,
+                month: month || cur,
+                freeze: loadTrackerFreeze(month || cur),
+                advisors: Array.from(advisorsMap.values()),
+                events: uniqueEvents(events),
+                staff: loadStaff().filter((person) => person.active !== false).map((person) => Object.assign({}, publicStaff(person), {
+                    center: String(person.center || person.jubailCenter || '').trim()
+                }))
+            });
+        } catch (err) {
+            res.status(500).json({ error: err.message || 'tracker failed' });
+        }
+    });
+    app.post(API + '/tracker/refreeze', (req, res) => {
+        if (!requireAdmin(req, res)) return;
+        const month = String((req.body && req.body.month) || '').trim();
+        if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'Send month as YYYY-MM.' });
+        const snap = snapshotTargets() || {};
+        writeTrackerFreeze({
+            month,
+            workingDays: req.body.workingDays != null ? req.body.workingDays : snap.workingDays,
+            employees: Array.isArray(req.body.employees) ? req.body.employees : snap.employees
+        }, true);
+        res.json({ ok: true, freeze: loadTrackerFreeze(month) });
+    });
+
     return {
         sessionUser,
         staffEditNames,
+        freezeDailyTrackerMonth,
         refreshFromBuffers(esalesBuffer, boBuffer, names) {
             if (!esalesBuffer || !esalesBuffer.length) {
                 if (boRulesApi) boRulesApi.reanalyzeActive((names && names.req) || null, 'BO_FILE_UPDATED');
