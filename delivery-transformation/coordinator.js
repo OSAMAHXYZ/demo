@@ -18,8 +18,9 @@
   let collapsedCarriers = new Set();
   let viewTab = 'fleet';
   let sheetRows = [];
-  let fleetFp = '';
   let sheetFp = '';
+  let sheetRev = '';
+  let fleetFp = '';
   let wsBusy = false;
   let sheetBusy = false;
   let poll = null;
@@ -39,6 +40,9 @@
   let salesRawLoading = false;
   let vinCarrier = {};
   let lastLock = '';
+  let editingPrintId = '';
+  let printedMemos = [];
+  let printedMemoQuery = '';
   const fieldEls = {};
 
   function showView(name) {
@@ -156,16 +160,18 @@
   }
 
   function setViewTab(tab) {
-    viewTab = tab === 'live' ? 'live' : 'fleet';
+    viewTab = tab === 'live' ? 'live' : tab === 'prints' ? 'prints' : 'fleet';
     const live = viewTab === 'live';
-    [['tabFleet', !live], ['tabLiveSheet', live]].forEach(([id, on]) => {
+    const prints = viewTab === 'prints';
+    [['tabFleet', viewTab === 'fleet'], ['tabLiveSheet', live], ['tabPrints', prints]].forEach(([id, on]) => {
       const el = $(id);
       if (!el) return;
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    $('coFleetSection').classList.toggle('hidden', live);
-    $('coLiveSheetSection').classList.toggle('hidden', !live);
+    if ($('coFleetSection')) $('coFleetSection').classList.toggle('hidden', viewTab !== 'fleet');
+    if ($('coLiveSheetSection')) $('coLiveSheetSection').classList.toggle('hidden', !live);
+    if ($('coPrintsSection')) $('coPrintsSection').classList.toggle('hidden', !prints);
     try { sessionStorage.setItem('dt_co_view', viewTab); } catch (_) { /* ignore */ }
     if (live) {
       loadLiveSheetView().catch((e) => {
@@ -173,17 +179,104 @@
         if (hint) hint.textContent = e.message || 'تعذر تحميل Live Sheet';
       });
     }
+    if (prints) loadPrintedMemos().catch((e) => alert(e.message));
+  }
+
+  function printKindAr(p) {
+    if (!p) return 'مذكرة';
+    if (p.kind === 'warehouse') return 'مستودع';
+    if (p.kind === 'display') return p.label === 'داخلي' ? 'داخلي' : 'صالة عرض';
+    return 'مذكرة ترحيل';
+  }
+
+  function printVersionLabel(p) {
+    if (p && p.editedFrom) return `تعديل ${p.revision || 2}`;
+    if (p && p.supersededBy) return 'أصلية';
+    return 'أصلية';
+  }
+
+  function fmtPrintWhen(iso) {
+    const s = String(iso || '').trim();
+    if (!s) return '—';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      const [y, m, d] = s.split('-');
+      return `${d}/${m}/${y}`;
+    }
+    const when = new Date(s);
+    if (Number.isNaN(when.getTime())) return s.slice(0, 16);
+    return when.toLocaleString('en-GB', {
+      timeZone: 'Asia/Riyadh',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  async function loadPrintedMemos() {
+    const data = await api('/prints');
+    printedMemos = data.prints || [];
+    if ($('tabPrintsCount')) $('tabPrintsCount').textContent = String(printedMemos.length);
+    renderPrintedMemos();
+  }
+
+  function renderPrintedMemos() {
+    const host = $('printedMemoBody');
+    if (!host) return;
+    const q = printedMemoQuery.trim().toLowerCase();
+    const rows = printedMemos.filter((p) => {
+      if (!q) return true;
+      const vins = (p.vins || []).map((v) => v.vin || v).join(' ');
+      return [p.invoiceNumber, p.company, p.city, p.printedBy, p.editedBy, p.kind, vins, printKindAr(p)].join(' ').toLowerCase().includes(q);
+    });
+    if ($('printedMemoCount')) $('printedMemoCount').textContent = `${rows.length} مذكرة`;
+    if (!printedMemos.length) {
+      host.innerHTML = '<tr><td colspan="9">لا توجد مذكرات مطبوعة بعد</td></tr>';
+      return;
+    }
+    if (!rows.length) {
+      host.innerHTML = `<tr><td colspan="9">لا نتائج لـ “${esc(printedMemoQuery)}”</td></tr>`;
+      return;
+    }
+    host.innerHTML = rows.map((p) => {
+      const vins = (p.vins || []).map((v) => v.vin || v).filter(Boolean).join(' · ') || '—';
+      const edited = !!p.editedFrom;
+      const old = !!p.supersededBy && !edited;
+      const who = edited ? (p.editedBy || p.printedBy || '—') : (p.printedBy || '—');
+      return `<tr class="${old ? 'is-old' : ''}" data-print-id="${esc(p.id)}">
+        <td>${esc(fmtPrintWhen(p.at))}</td>
+        <td><span class="co-ver ${edited ? 'co-ver--edit' : 'co-ver--old'}">${esc(printVersionLabel(p))}</span></td>
+        <td>${esc(p.invoiceNumber || '—')}</td>
+        <td>${esc(printKindAr(p))}</td>
+        <td>${esc(p.company || '—')}</td>
+        <td>${esc(p.city || '—')}</td>
+        <td class="vin-ltr">${esc(vins)}</td>
+        <td>${esc(who)}</td>
+        <td><button type="button" class="btn-ghost" data-edit-print="${esc(p.id)}">تعديل عاجل</button></td>
+      </tr>`;
+    }).join('');
+    host.querySelectorAll('[data-edit-print]').forEach((b) => {
+      b.addEventListener('click', () => openPrintedMemo(b.dataset.editPrint).catch((e) => alert(e.message)));
+    });
   }
 
   function carrierOf(r) {
     return String((r && r.ops && r.ops.carrier) || '').trim();
   }
 
+  function isWarehouseCarrier(name) {
+    return String(name || '').trim() === 'المستودع';
+  }
+
+  function carrierLabel(name) {
+    return isWarehouseCarrier(name) ? 'التسليم في المستودع' : name;
+  }
+
   function carrierChangeBadge(ops) {
     const from = String((ops && ops.carrierChangedFrom) || '').trim();
     const to = String((ops && ops.carrier) || '').trim();
     if (!from || from === to) return '';
-    return `<span class="co-changed" title="غيّره المنسق">تغيّر من ${esc(from)} ← ${esc(to)}</span>`;
+    return `<span class="co-changed" title="تم تغيير الناقل">تم تغييره من ${esc(from)} الى ${esc(to)}</span>`;
   }
 
   function fleetCard(r) {
@@ -226,7 +319,7 @@
       const changed = items.filter((r) => carrierChangeBadge(r.ops)).length;
       return `<div class="fleet-company-group co-carrier-group${open ? ' is-expanded' : ''}" data-type="${esc(company)}">
         <button type="button" class="fleet-company-head" data-fold-type="${esc(company)}" aria-expanded="${open ? 'true' : 'false'}">
-          <span class="fleet-company-name"><span class="co-carrier-ico" aria-hidden="true">🚚</span>${esc(company)}${changed ? `<span class="co-carrier-changed">${changed} تغيّر</span>` : ''}</span>
+          <span class="fleet-company-name"><span class="co-carrier-ico" aria-hidden="true">${isWarehouseCarrier(company) ? '🏭' : '🚚'}</span>${esc(carrierLabel(company))}${changed ? `<span class="co-carrier-changed">${changed} تغيّر</span>` : ''}</span>
           <span class="fleet-fold-meta">
             <span class="fleet-company-count">${items.length} سيارة</span>
             <span class="fleet-chevron" aria-hidden="true"></span>
@@ -325,7 +418,8 @@
     sheetBusy = true;
     let data;
     try {
-      data = await api('/live-sheet?view=sheet');
+      const revQs = sheetRev ? `&rev=${encodeURIComponent(sheetRev)}` : '';
+      data = await api(`/live-sheet?view=sheet${revQs}`);
     } finally {
       sheetBusy = false;
       if (sheetAgain) {
@@ -335,6 +429,12 @@
         }, 0);
       }
     }
+    if (data && data.unchanged) {
+      const hint = $('liveSheetHint');
+      if (hint) hint.textContent = `${sheetRows.length} شاسيه · ${pushOn ? 'تحديث فوري مع employee.html' : 'يتحدّث تلقائياً'} · آخر تحديث ${syncTime(new Date().toISOString())}`;
+      return;
+    }
+    sheetRev = data.rev || '';
     sheetRows = data.rows || [];
     $('livePill').classList.remove('off');
     if ($('tabLiveCount')) $('tabLiveCount').textContent = String(sheetRows.length);
@@ -611,15 +711,21 @@ Average: ${avg == null ? '—' : avg + ' days'}">
       ['Order', (r) => esc(na(r.raw.salesOrder))],
       ['Product', (r) => esc(na(r.raw.product))],
       ['Sales Type', (r) => esc(na(r.raw.salesType))],
-      ['Customer', (r) => esc(na(r.raw.userName))],
-      ['Phone', (r) => (r.raw.phone ? `<a class="phone-link" href="tel:${esc(r.raw.phone)}">${esc(r.raw.phone)}</a>` : '—')],
       ['S/A', (r) => esc(na(r.raw.salesAdvisor))],
       ['GT Loc', (r) => esc(na(r.raw.gtLocation))],
       ['Veh Loc', (r) => esc(na(r.raw.vehicleLocation))],
       ['مدينة الترحيل', (r) => esc(na(o(r).transferCity))],
       ['الناقل', (r) => `${carrierOf(r) ? `<b>${esc(carrierOf(r))}</b>` : '—'}${carrierChangeBadge(o(r))}`],
       ['المنسق', (r) => printedCell(o(r))],
-      ['ملاحظات', (r) => esc(na(o(r).notes))],
+      ['ملاحظات', (r) => `${esc(na(o(r).notes))}${o(r).noteChangedFrom ? `<div class="co-changed" dir="rtl">تم تغييره من ${esc(o(r).noteChangedFrom)} الى ${esc(o(r).notes || '—')}</div>` : ''}`],
+      ['الصفحة', (r) => {
+        const printed = String(o(r).printPageId || '').trim();
+        const changed = String(o(r).changedPageId || '').trim();
+        const href = (id) => `print-view.html?id=${encodeURIComponent(id)}`;
+        if (printed && changed) return `<div dir="rtl">تم تغييره من <a href="${href(printed)}" target="_blank" rel="noopener">المطبوع</a> الى <a href="${href(changed)}" target="_blank" rel="noopener">التعديل</a></div>`;
+        if (printed || changed) return `<a href="${href(printed || changed)}" target="_blank" rel="noopener">المطبوع</a>`;
+        return '—';
+      }],
       ['Updated', (r) => esc(String(o(r).updatedAt || '').replace('T', ' ').slice(0, 16) || '—')],
       ['By', (r) => esc(na(o(r).updatedBy))],
     ];
@@ -815,7 +921,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     hint.classList.remove('is-missing');
     hint.classList.toggle('is-changed', Boolean(original && original !== assigned));
     if (original && original !== assigned) {
-      hint.textContent = `✓ تم تغيير الناقل في Live Sheet: ${original} ← ${assigned}`;
+      hint.textContent = `تم تغييره من ${original} الى ${assigned}`;
     } else if (chosen && chosen !== assigned) {
       hint.textContent = `سيتم تغيير الناقل في Live Sheet: ${assigned} ← ${chosen}`;
     } else {
@@ -874,7 +980,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     sheetFp = '';
     renderCompanyLockHint();
     if (changed.length) {
-      setPrintStatus(`تم تحديث الناقل في Live Sheet: ${changed.map((c) => `${c.from} ← ${c.to}`).filter((s, i, a) => a.indexOf(s) === i).join(' · ')}`, 'ok');
+      setPrintStatus(`تم تغييره من ${changed.map((c) => c.from).filter((s, i, a) => a.indexOf(s) === i).join(' · ')} الى ${changed.map((c) => c.to).filter((s, i, a) => a.indexOf(s) === i).join(' · ')}`, 'ok');
     }
   }
 
@@ -901,7 +1007,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     return String($('branch_to').value || '').trim();
   }
 
-  /** Every company with how many cars it took — independent of attendance.html check-ins. */
+  /** Every company with how many cars it took. */
   async function loadAttendanceOptions() {
     if (isWarehouse()) return;
     lastLock = assignedCarrier();
@@ -1278,7 +1384,9 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     if (!validatePrintFields()) return;
     const printedVins = getSelectedVins();
     let invoiceNumber = '';
-    if (!isWarehouse()) {
+    if (editingPrintId) {
+      invoiceNumber = String(($('invoice_number') && $('invoice_number').value) || '').trim();
+    } else if (!isWarehouse()) {
       try {
         const issued = await api('/print-invoice', { method: 'POST', json: { vin: printedVins[0] || '' } });
         invoiceNumber = String(issued.invoiceNumber || '');
@@ -1303,6 +1411,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
           city: isWarehouse() ? '' : attendanceCity(),
           invoiceNumber,
           snapshot,
+          editOf: editingPrintId || undefined,
         },
       });
       if (!isWarehouse()) claimedAttendanceId = '';
@@ -1328,6 +1437,7 @@ Average: ${avg == null ? '—' : avg + ' days'}">
       copiesContainer.appendChild(clone);
     }
     document.body.insertBefore(copiesContainer, document.body.firstChild);
+    const wasEdit = !!editingPrintId;
     const finish = () => {
       cleanupPrintCopies();
       window.removeEventListener('afterprint', finish);
@@ -1337,7 +1447,8 @@ Average: ${avg == null ? '—' : avg + ' days'}">
       const search = $('availableVinSearch');
       if (search) search.value = '';
       showView('workspace');
-      refreshWorkspace();
+      if (wasEdit) setViewTab('prints');
+      else refreshWorkspace();
     };
     const waitImages = Promise.all([...copiesContainer.querySelectorAll('img')].map((img) => (
       img.complete ? Promise.resolve() : new Promise((done) => {
@@ -1429,6 +1540,12 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     vinCarrier = {};
     lastLock = '';
     memoSource = 'live';
+    editingPrintId = '';
+    const banner = $('printUrgentBanner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+    }
     $('company_rep').disabled = false;
     $('company_rep').classList.remove('is-locked');
     renderCompanyLockHint();
@@ -1779,8 +1896,86 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     $('company_rep').focus();
   }
 
+  async function openPrintedMemo(id) {
+    const data = await api(`/prints/${encodeURIComponent(id)}`);
+    const print = data.print;
+    if (!print) throw new Error('المذكرة غير موجودة');
+    resetPrintForm();
+    editingPrintId = print.id;
+    const mode = print.kind === 'warehouse' ? 'warehouse' : print.kind === 'display' ? 'display' : 'sheet';
+    setPrintMode(mode);
+    const snap = print.snapshot || {};
+    fill('doc_date', snap.doc_date || (print.at || '').slice(0, 10) || fillTodayTimes());
+    fill('invoice_number', print.invoiceNumber || snap.invoice_number || '');
+    fill('dep_hour', snap.dep_hour || '');
+    fill('dep_minute', snap.dep_minute || '');
+    fill('company_rep', snap.company_rep || print.company || '');
+    fill('customer_name', snap.customer_name || '');
+    fill('transfer_date', snap.transfer_date || '');
+    fill('corresponding_date', snap.corresponding_date || '');
+    fill('day_name', snap.day_name || '');
+    fill('trailer_number', snap.trailer_number || '');
+    fill('branch_to', snap.branch_to || print.city || '');
+    fill('attachments', snap.attachments || '');
+    setBranchEditable(mode !== 'sheet' || !String(snap.branch_to || print.city || '').trim());
+    claimedAttendanceId = '';
+    const form = $('deliveryForm');
+    (snap.cars || print.vins || []).forEach((c, i) => {
+      if (i >= AR_NUMS.length) return;
+      const model = form.querySelector(`[name="car_model_${i}"]`);
+      const chassis = form.querySelector(`[name="car_chassis_${i}"]`);
+      const plate = form.querySelector(`[name="car_plate_${i}"]`);
+      const remarks = form.querySelector(`[name="car_remarks_${i}"]`);
+      if (model) model.value = (c && (c.model || c.product)) || '';
+      if (chassis) {
+        chassis.value = (c && (c.chassis || c.vin)) || '';
+        if (mode === 'sheet') chassis.readOnly = true;
+      }
+      if (plate) plate.value = (c && c.plate) || '';
+      if (remarks) remarks.value = (c && c.remarks) || '';
+      const vin = String((c && (c.chassis || c.vin)) || '').trim().toUpperCase();
+      if (vin) vinCarrier[vin] = String(print.company || snap.company_rep || '').trim();
+    });
+    if (mode === 'display' && snap.attachments) {
+      document.querySelectorAll('input[name="display_opt"]').forEach((el) => {
+        el.checked = el.value === snap.attachments || (snap.attachments === 'عرض' && el.value === 'صالة عرض');
+      });
+    }
+    if (mode === 'manual' && snap.attachments) {
+      document.querySelectorAll('input[name="attach_opt"]').forEach((el) => {
+        el.checked = el.value === snap.attachments;
+      });
+    }
+    const wh = snap.warehouse || {};
+    fill('wh_owner_name', wh.owner_name || '');
+    fill('wh_user_name', wh.user_name || '');
+    fill('wh_user_phone', wh.user_phone || '');
+    fill('wh_user_id', wh.user_id || '');
+    fill('wh_print_date', wh.print_date || '');
+    fill('wh_print_time', wh.print_time || '');
+    await loadAttendanceOptions();
+    if (snap.company_rep || print.company) fill('company_rep', snap.company_rep || print.company || '');
+    if (snap.customer_name) fill('customer_name', snap.customer_name);
+    syncCarCount();
+    if (!overlayReady) buildOverlay();
+    updatePreview();
+    const banner = $('printUrgentBanner');
+    if (banner) {
+      banner.classList.remove('hidden');
+      banner.textContent = `تعديل عاجل للمذكرة ${print.invoiceNumber || ''} — النسخة الأصلية تبقى في الأرشيف`;
+    }
+    $('btnPrint').textContent = '🖨 طباعة التعديل العاجل';
+    $('btnPrint2').textContent = '🖨 طباعة التعديل العاجل';
+    showView('detail');
+    window.scrollTo(0, 0);
+  }
+
   async function openDetail(vin) {
     const { vehicle: v } = await api(`/vehicles/${encodeURIComponent(vin)}`);
+    if (isWarehouseCarrier(v.ops && v.ops.carrier)) {
+      await openWarehouseDetail(vin);
+      return;
+    }
     resetPrintForm();
     setPrintMode('sheet');
     const today = fillTodayTimes();
@@ -1895,6 +2090,16 @@ Average: ${avg == null ? '—' : avg + ' days'}">
     });
     $('tabFleet').addEventListener('click', () => setViewTab('fleet'));
     $('tabLiveSheet').addEventListener('click', () => setViewTab('live'));
+    if ($('tabPrints')) $('tabPrints').addEventListener('click', () => setViewTab('prints'));
+    if ($('btnPrintedMemos')) {
+      $('btnPrintedMemos').addEventListener('click', () => setViewTab('prints'));
+    }
+    if ($('printedMemoSearch')) {
+      $('printedMemoSearch').addEventListener('input', () => {
+        printedMemoQuery = $('printedMemoSearch').value;
+        renderPrintedMemos();
+      });
+    }
     $('liveSheetSearch').addEventListener('input', filterLiveSheet);
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('.multi-filter-btn');

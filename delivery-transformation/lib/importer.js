@@ -7,7 +7,6 @@ const {
   OPS_HEADER_MAP,
   RAW_COL,
 } = require('./constants');
-const { selectSalesRawItems } = require('./rtl-inventory');
 
 /** Date columns match headers exactly — "date" must not grab "Delivery Date" / "Proforma-Reg". */
 const EXACT_ONLY = new Set(['date', 'proformaDate']);
@@ -144,6 +143,44 @@ function looksLikeVin(v) {
   return s.length >= 10 && /[A-Z]/.test(s) && /\d/.test(s);
 }
 
+function columnLetter(index) {
+  let n = index;
+  let s = '';
+  do {
+    s = String.fromCharCode(65 + (n % 26)) + s;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return s;
+}
+
+function displayCell(value, header) {
+  if (value == null || value === '') return '';
+  const h = normalizeHeader(header);
+  if (typeof value === 'number' && /date|تاريخ/.test(h)) {
+    const iso = normalizeDate(value);
+    if (iso) return iso;
+  }
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return cellString(value);
+}
+
+/** Every Excel column on the row, including blanks. */
+function sheetColumns(header, row) {
+  const head = Array.isArray(header) ? header : [];
+  const cells = Array.isArray(row) ? row : [];
+  let last = Math.max(head.length, cells.length) - 1;
+  while (last >= 0 && !cellString(head[last]) && (cells[last] == null || cells[last] === '')) last -= 1;
+  const cols = [];
+  for (let i = 0; i <= last; i += 1) {
+    cols.push({
+      letter: columnLetter(i),
+      label: cellString(head[i]) || columnLetter(i),
+      value: displayCell(cells[i], head[i]),
+    });
+  }
+  return cols;
+}
+
 /** Sales Raw letter layout: column A is S/A, column C holds the VIN. */
 function isSalesRawLetterLayout(rows) {
   const head = (rows[0] || []).map(normalizeHeader);
@@ -194,7 +231,6 @@ function parseDeliverySheet(buffer) {
   let liveSheet = null;
   readSheets(buffer).forEach(({ name, rows }) => {
     if (/^(printed vins|assignments)$/i.test(String(name || '').trim())) return;
-    if (isCoordinatorSheetName(name)) return;
     const h = findHeaderRow(rows);
     if (h === -1) return;
     const headers = rows[h].map(cellString);
@@ -216,6 +252,32 @@ function parseDeliverySheet(buffer) {
 }
 
 /** Sales Raw → [{ vin, raw }] (header aliases, or the fixed A/B/C/K/N letter layout). */
+function chooseSalesRawDuplicates(items) {
+  const groups = new Map();
+  (items || []).forEach((item, index) => {
+    const list = groups.get(item.vin) || [];
+    list.push({ item, index });
+    groups.set(item.vin, list);
+  });
+  const unique = [];
+  let duplicates = 0;
+  let invalidDates = 0;
+  groups.forEach((list) => {
+    if (list.length > 1) duplicates += list.length - 1;
+    const valid = list.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(String(row.item.raw && row.item.raw.proformaDate || '')));
+    if (list.length > 1) invalidDates += list.length - valid.length;
+    const pool = valid.length ? valid : list;
+    pool.sort((a, b) => {
+      const da = String(a.item.raw && a.item.raw.proformaDate || '');
+      const db = String(b.item.raw && b.item.raw.proformaDate || '');
+      if (da !== db) return da < db ? -1 : 1;
+      return a.index - b.index;
+    });
+    unique.push(pool[pool.length - 1].item);
+  });
+  return { unique, duplicates, invalidDates };
+}
+
 function parseSalesRaw(buffer) {
   let best = { sheet: '', layout: '', items: [], duplicates: 0 };
   readSheets(buffer).forEach(({ name, rows }) => {
@@ -224,6 +286,7 @@ function parseSalesRaw(buffer) {
     let layout = '';
     if (isSalesRawLetterLayout(rows)) {
       layout = 'letters';
+      const header = rows[0] || [];
       rows.slice(1).forEach((row) => {
         if (!Array.isArray(row)) return;
         const vin = normVin(row[RAW_COL.vin]);
@@ -232,14 +295,11 @@ function parseSalesRaw(buffer) {
         Object.entries(RAW_COL).forEach(([field, col]) => {
           if (field === 'vin') return;
           if (field === 'phone') raw[field] = normalizePhone(row[col]);
-          else if (field === 'proformaDate' || field === 'invoiceDate') {
-            raw[field] = normalizeDate(row[col]);
-            if (field === 'proformaDate') raw.proformaInvalid = cellString(row[col]) !== '' && !raw[field];
-          }
+          else if (field === 'proformaDate' || field === 'invoiceDate') raw[field] = normalizeDate(row[col]);
           else if (field === 'leadTime') raw[field] = parseLeadTime(row[col]);
           else raw[field] = cellString(row[col]);
         });
-        items.push({ vin, raw });
+        items.push({ vin, raw, columns: sheetColumns(header, row) });
       });
     } else {
       const h = findHeaderRow(rows);
@@ -247,98 +307,23 @@ function parseSalesRaw(buffer) {
       const idx = buildColumnIndex(rows[h].map(cellString), HEADER_MAP);
       if (idx.vin == null) return;
       layout = 'headers';
+      const header = rows[h] || [];
       rows.slice(h + 1).forEach((row) => {
         if (!Array.isArray(row)) return;
         const vin = normVin(row[idx.vin]);
         if (!looksLikeVin(vin)) return;
         const raw = rawFromRow(row, idx, HEADER_MAP);
         delete raw.pic;
-        if (idx.proformaDate != null) {
-          raw.proformaInvalid = cellString(row[idx.proformaDate]) !== '' && !raw.proformaDate;
-        }
-        if (idx.proformaDate == null) {
-          raw.proformaDate = normalizeDate(row[RAW_COL.proformaDate]);
-          raw.proformaInvalid = cellString(row[RAW_COL.proformaDate]) !== '' && !raw.proformaDate;
-        }
+        if (idx.proformaDate == null) raw.proformaDate = normalizeDate(row[RAW_COL.proformaDate]);
         if (idx.invoiceDate == null) raw.invoiceDate = normalizeDate(row[RAW_COL.invoiceDate]);
         if (idx.leadTime == null) raw.leadTime = parseLeadTime(row[RAW_COL.leadTime]);
-        items.push({ vin, raw });
+        items.push({ vin, raw, columns: sheetColumns(header, row) });
       });
     }
-    const picked = selectSalesRawItems(items);
-    if (picked.items.length > best.items.length) {
-      best = {
-        sheet: name,
-        layout,
-        items: picked.items,
-        duplicates: picked.duplicates,
-        duplicatePicks: picked.duplicatePicks,
-        invalidDates: picked.invalid,
-      };
+    const picked = chooseSalesRawDuplicates(items);
+    if (picked.unique.length > best.items.length) {
+      best = { sheet: name, layout, items: picked.unique, duplicates: picked.duplicates, invalidDates: picked.invalidDates };
     }
-  });
-  return best;
-}
-
-function isCoordinatorSheetName(name) {
-  return /coordinator|delivery\s*note|printed copies|مذكر/i.test(String(name || '').trim());
-}
-
-const COORDINATOR_HEADERS = Object.freeze({
-  vin: HEADER_MAP.vin,
-  company: ['company', 'company name', 'الناقل', 'الشركة', 'carrier', 'transporter'],
-  city: ['city', 'المدينة', 'مدينة', 'branch', 'الفرع'],
-  invoice: ['invoice', 'invoice number', 'رقم الفاتورة', 'مذكرة', 'memo'],
-  product: ['product', 'model', 'المنتج', 'السيارة'],
-  customer: ['customer', 'customer name', 'العميل', 'اسم العميل'],
-  printedAt: ['at', 'printed at', 'print date', 'تاريخ الطباعة', 'التاريخ'],
-  printedBy: ['printed by', 'coordinator', 'المنسق', 'طبع بواسطة'],
-  note: ['note', 'notes', 'remarks', 'ملاحظات', 'الملاحظات'],
-});
-
-/**
- * Coordinator worksheet inside Hanouf's upload.
- * Each row is a delivery note: the VIN is delivered and belongs to a company.
- */
-function parseCoordinatorSheet(buffer) {
-  const empty = { sheet: '', notes: [] };
-  if (!buffer || !buffer.length) return empty;
-  let sheets;
-  try {
-    sheets = readSheets(buffer);
-  } catch {
-    return empty;
-  }
-  const namedSheets = sheets.filter((sheet) => isCoordinatorSheetName(sheet.name));
-  const pool = namedSheets.length ? namedSheets : sheets.slice(1);
-  let best = empty;
-  pool.forEach(({ name, rows }) => {
-    const h = findHeaderRow(rows);
-    if (h === -1) return;
-    const headers = rows[h].map(cellString);
-    const idx = buildColumnIndex(headers, COORDINATOR_HEADERS);
-    if (idx.vin == null || idx.company == null) return;
-    if (!namedSheets.length && idx.invoice == null && idx.printedBy == null && idx.printedAt == null) return;
-    const notes = [];
-    rows.slice(h + 1).forEach((row) => {
-      if (!Array.isArray(row)) return;
-      const vin = normVin(row[idx.vin]);
-      if (!looksLikeVin(vin)) return;
-      const company = idx.company == null ? '' : cellString(row[idx.company]);
-      if (!company) return;
-      notes.push({
-        vin,
-        company,
-        city: idx.city == null ? '' : cellString(row[idx.city]),
-        invoice: idx.invoice == null ? '' : cellString(row[idx.invoice]),
-        product: idx.product == null ? '' : cellString(row[idx.product]),
-        customer: idx.customer == null ? '' : cellString(row[idx.customer]),
-        printedAt: idx.printedAt == null ? '' : (normalizeDate(row[idx.printedAt]) || cellString(row[idx.printedAt])),
-        printedBy: idx.printedBy == null ? '' : cellString(row[idx.printedBy]),
-        note: idx.note == null ? '' : cellString(row[idx.note]),
-      });
-    });
-    if (notes.length > best.notes.length) best = { sheet: name, notes };
   });
   return best;
 }
@@ -348,6 +333,63 @@ function readNamedSheet(wb, re) {
   if (!name) return null;
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false });
   return rows.filter((row) => Object.values(row).some((v) => String(v == null ? '' : v).trim() !== ''));
+}
+
+function coordinatorCell(row, names) {
+  const keys = Object.keys(row || {});
+  const want = names.map((name) => normalizeHeader(name));
+  const hit = keys.find((key) => want.includes(normalizeHeader(key)));
+  return hit ? row[hit] : '';
+}
+
+/** Keep the clock on a coordinator print. A date-only cell stays a date. */
+function coordinatorPrintStamp(value) {
+  const s = cellString(value);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s;
+  return normalizeDate(value) || s;
+}
+
+/** Coordinator / printed delivery-note sheet inside Hanouf's upload. */
+function parseCoordinatorNotes(buffer) {
+  if (!buffer || !buffer.length) return [];
+  let wb;
+  try {
+    wb = XLSX.read(buffer, { type: 'buffer', cellDates: false });
+  } catch {
+    return [];
+  }
+  const notes = [];
+  const seen = new Set();
+  (wb.SheetNames || []).forEach((name) => {
+    if (!/printed\s*vins|coordinator|companies by city|delivery note|مذكرة/i.test(String(name || '').trim())) return;
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false });
+    rows.forEach((row) => {
+      const vin = normVin(coordinatorCell(row, ['VIN', 'Chassis', 'Chassis No']));
+      if (!looksLikeVin(vin)) return;
+      const company = cellString(coordinatorCell(row, ['Company', 'الناقل', 'Carrier']));
+      const city = cellString(coordinatorCell(row, ['City', 'مدينة', 'مدينة الترحيل']));
+      const invoice = cellString(coordinatorCell(row, ['Invoice', 'Invoice Number', 'رقم']));
+      const identity = `${vin}|${company}|${invoice}`;
+      if (seen.has(identity)) return;
+      seen.add(identity);
+      const kind = cellString(coordinatorCell(row, ['Kind']));
+      if (/warehouse/i.test(kind)) return;
+      notes.push({
+        vin,
+        company,
+        city,
+        invoice,
+        product: cellString(coordinatorCell(row, ['Product', 'Model'])),
+        customer: cellString(coordinatorCell(row, ['Customer'])),
+        plate: cellString(coordinatorCell(row, ['Plate'])),
+        remarks: cellString(coordinatorCell(row, ['Remarks', 'Note'])),
+        printedBy: cellString(coordinatorCell(row, ['Printed by'])),
+        printedAt: coordinatorPrintStamp(coordinatorCell(row, ['At', 'Printed at'])),
+        printId: cellString(coordinatorCell(row, ['Print id'])),
+      });
+    });
+  });
+  return notes;
 }
 
 /** Printed VINs + Live Sheet + Assignments extract. Null when this is the full-data file. */
@@ -374,6 +416,7 @@ module.exports = {
   parseLeadTime,
   parseDeliverySheet,
   parseSalesRaw,
-  parseCoordinatorSheet,
   parseReadableWorkbook,
+  parseCoordinatorNotes,
+  chooseSalesRawDuplicates,
 };

@@ -20,20 +20,13 @@ const DATA_FILE = path.join(PERSISTENT_ROOT, 'delivery-inventory-data.json');
 const REPORT_SHEET_DIR = path.join(PERSISTENT_ROOT, 'report-sheet-data');
 const REPORT_SHEET_META = path.join(REPORT_SHEET_DIR, 'meta.json');
 const REPORT_SHEET_FILES = path.join(REPORT_SHEET_DIR, 'files');
-const REPORT_MAIN_REGION = 'esal';
-const REPORT_REGIONS = Object.freeze({
-  esal: { id: 'esal', label: 'E-Sales', city: 'Jeddah', source: 'E-Sales Jeddah' },
-  jubail: { id: 'jubail', label: 'Jubail Center', city: 'Jubail', source: 'EAST region' }
-});
-const REPORT_REGION_FILE = path.join(REPORT_SHEET_DIR, 'region.json');
-let liveReportRegionCache = null;
 /** Append-only RTL historical archive — never cleared by live Push/clear. */
 const RTL_DAILY_DIR = path.join(REPORT_SHEET_DIR, 'rtl-daily');
 const RTL_DAILY_FILES_DIR = path.join(RTL_DAILY_DIR, 'excel');
 const RTL_DAILY_INDEX = path.join(RTL_DAILY_DIR, 'index.json');
 const LEGACY_RTL_DAILY_DIR = path.join(ROOT, 'report-sheet-data', 'rtl-daily');
 const REPORT_SLOT_IDS = Object.freeze([
-  'backorder', 'rtl', 'central', 'reserved', 'sales', 'cancelled', 'accessories', 'gec', 'gecVisitors', 'lexusB2c', 'toyotaB2c'
+  'backorder', 'rtl', 'central', 'sales', 'cancelled', 'accessories', 'gec', 'gecVisitors', 'lexusB2c', 'toyotaB2c'
 ]);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Timestamped snapshot id: 2026-09-09T14-30-05-123-ab12 (or legacy YYYY-MM-DD). */
@@ -45,11 +38,63 @@ const DELIVERY_CHECK_PREVIEW_IMAGE = path.join(ROOT, 'images', 'delivery-check-n
 const PORT = Number(process.env.PORT) || 3000;
 const DELIVERY_TEAM_PASSWORD = process.env.DELIVERY_TEAM_PASSWORD || process.env.DELIVERY_AGENT_PASSWORD || '1234';
 const DELIVERY_TEAM_DATA = path.join(PERSISTENT_ROOT, 'delivery-team-data.json');
-const {
-  mapCarrierToCoordinatorCompany,
-  mapCoordinatorCompanyToCarrier,
-} = require('./deliveryteam/lib/constants');
-/** Late-bound hooks — filled after hub store helpers exist (router is created early). */
+/**
+ * Delivery Team was removed. Keep الناقل → coordinator company mapping so
+ * existing hub boards still resolve names. The store stays null so sync no-ops.
+ */
+const CARRIER_TO_COORDINATOR_COMPANY = Object.freeze({
+  'طريق الراسي': 'الطريق الراسي',
+  'درب الرياض': 'شركه درب الرياض',
+  'ذكاء جميل': 'ذكاء جميل',
+  'الحسناء': 'شركه الحسناء',
+  'البستان الجميل': 'البستان الجميل',
+  'سعيد البسامي': 'شركه سعيد محي البسامي',
+  'اريكو': 'شركه اريكو ( شركه طارق محمد العريفي )',
+  'وسم الثريا': 'وسم الثريا',
+  'احد الفرسان': 'احد الفرسان',
+});
+const LEGACY_CARRIERS = Object.freeze(Object.keys(CARRIER_TO_COORDINATOR_COMPANY));
+
+function mapCarrierToCoordinatorCompany(carrier) {
+  const key = String(carrier || '').trim();
+  if (!key) return '';
+  return CARRIER_TO_COORDINATOR_COMPANY[key] || key;
+}
+
+function carrierCompanyKey(name) {
+  return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function mapCoordinatorCompanyToCarrier(company) {
+  const key = String(company || '').trim();
+  if (!key) return '';
+  const kk = carrierCompanyKey(key);
+  if (
+    kk === 'بدون شركة'
+    || kk === 'بدون الشركه'
+    || kk === 'unassigned'
+    || kk === 'no company'
+    || kk === 'none'
+    || kk === '-'
+  ) {
+    return '';
+  }
+  if (kk.includes('مستودع') || kk.includes('عرض الصالة') || kk.includes('showroom')) {
+    return '';
+  }
+  for (const [carrier, full] of Object.entries(CARRIER_TO_COORDINATOR_COMPANY)) {
+    if (carrierCompanyKey(full) === kk || carrierCompanyKey(carrier) === kk) return carrier;
+  }
+  const stripped = kk.replace(/^شركة\s+|^شركه\s+/, '');
+  for (const carrier of LEGACY_CARRIERS) {
+    const ck = carrierCompanyKey(carrier);
+    if (kk === ck || stripped === ck) return carrier;
+    if (kk.includes(ck) || stripped.includes(ck) || ck.includes(stripped)) return carrier;
+  }
+  return key;
+}
+
+/** Late-bound hooks — left in place so hub sync assignments below stay valid. */
 const deliveryTeamHooks = {
   onCarrierAssigned: null,
   onRawUploaded: null,
@@ -60,55 +105,16 @@ const deliveryTeamHooks = {
   getHubTransferStats: null,
   getHubVehicle: null,
 };
-const { createDeliveryTeamRouter } = require('./deliveryteam/lib/routes');
-const deliveryTeam = createDeliveryTeamRouter({
-  filePath: DELIVERY_TEAM_DATA,
-  password: DELIVERY_TEAM_PASSWORD,
-  onCarrierAssigned: (items) => (
-    typeof deliveryTeamHooks.onCarrierAssigned === 'function'
-      ? deliveryTeamHooks.onCarrierAssigned(items)
-      : null
-  ),
-  onRawUploaded: (payload) => (
-    typeof deliveryTeamHooks.onRawUploaded === 'function'
-      ? deliveryTeamHooks.onRawUploaded(payload)
-      : null
-  ),
-  onEnsureDraftCarriers: () => (
-    typeof deliveryTeamHooks.onEnsureDraftCarriers === 'function'
-      ? deliveryTeamHooks.onEnsureDraftCarriers()
-      : null
-  ),
-  onEnsureHubRawOnLiveSheet: () => (
-    typeof deliveryTeamHooks.onEnsureHubRawOnLiveSheet === 'function'
-      ? deliveryTeamHooks.onEnsureHubRawOnLiveSheet()
-      : null
-  ),
-  onSalesRawUpload: (payload) => (
-    typeof deliveryTeamHooks.onSalesRawUpload === 'function'
-      ? deliveryTeamHooks.onSalesRawUpload(payload)
-      : null
-  ),
-  getHubRawStatus: () => (
-    typeof deliveryTeamHooks.getHubRawStatus === 'function'
-      ? deliveryTeamHooks.getHubRawStatus()
-      : null
-  ),
-  getHubTransferStats: () => (
-    typeof deliveryTeamHooks.getHubTransferStats === 'function'
-      ? deliveryTeamHooks.getHubTransferStats()
-      : null
-  ),
-  getHubVehicle: (vin) => (
-    typeof deliveryTeamHooks.getHubVehicle === 'function'
-      ? deliveryTeamHooks.getHubVehicle(vin)
-      : null
-  ),
-});
-const deliveryTeamRouter = deliveryTeam.router;
-const deliveryTeamUpload = deliveryTeam.uploadHandler;
-const deliveryTeamSalesRawUpload = deliveryTeam.salesRawUploadHandler;
-const deliveryTeamStore = deliveryTeam.store;
+const deliveryTeamStore = null;
+function retiredDeliveryTeam(_req, res) {
+  res.status(410).json({
+    error: 'Delivery Team moved to /delivery-transformation/',
+  });
+}
+const deliveryTeamRouter = express.Router();
+deliveryTeamRouter.use(retiredDeliveryTeam);
+const deliveryTeamUpload = retiredDeliveryTeam;
+const deliveryTeamSalesRawUpload = retiredDeliveryTeam;
 
 const AGENTS = new Set(['ياسين', 'الفاضل', 'البراء', 'مستودع', 'warehouse', 'showroom admin', 'سيارات العرض']);
 const AGENT_PASSWORD = process.env.DELIVERY_AGENT_PASSWORD || '1234';
@@ -141,12 +147,17 @@ const WAREHOUSE_ZONE_CONFIG = Object.freeze({
 const WAREHOUSE_ZONES = Object.freeze(Object.keys(WAREHOUSE_ZONE_CONFIG));
 const MAX_DRAFTS = 2000;
 
-const {
-  MUTHAKARA_BRANCH_OPTIONS: DEFAULT_CITIES
-} = require('./scripts/muthakara-branch-options.js');
-const {
-  MUTHAKARA_CUSTOMER_OPTIONS: DEFAULT_COMPANIES
-} = require('./scripts/muthakara-customer-options.js');
+function loadOptionList(rel, exportName) {
+  try {
+    const mod = require(rel);
+    return Array.isArray(mod[exportName]) ? mod[exportName] : [];
+  } catch (err) {
+    console.error('[boot] optional list missing', rel, err && err.message);
+    return [];
+  }
+}
+const DEFAULT_CITIES = loadOptionList('./scripts/muthakara-branch-options.js', 'MUTHAKARA_BRANCH_OPTIONS');
+const DEFAULT_COMPANIES = loadOptionList('./scripts/muthakara-customer-options.js', 'MUTHAKARA_CUSTOMER_OPTIONS');
 
 function normalizeOptionName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ');
@@ -344,338 +355,11 @@ function broadcastHubUpdate() {
 function ensureReportSheetDirs() {
   if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
   if (!fs.existsSync(REPORT_SHEET_FILES)) fs.mkdirSync(REPORT_SHEET_FILES, { recursive: true });
-  const liveFiles = reportSheetFilesDir(activeReportRegion());
-  if (liveFiles && !fs.existsSync(liveFiles)) fs.mkdirSync(liveFiles, { recursive: true });
-}
-
-function normReportRegion(id) {
-  const key = String(id == null ? '' : id).trim().toLowerCase();
-  return REPORT_REGIONS[key] ? key : '';
-}
-
-function isMainReportRegion(id) {
-  return (normReportRegion(id) || REPORT_MAIN_REGION) === REPORT_MAIN_REGION;
-}
-
-function publicReportRegion(id) {
-  const key = normReportRegion(id) || REPORT_MAIN_REGION;
-  const row = REPORT_REGIONS[key];
-  return { region: row.id, label: row.label, city: row.city, source: row.source };
-}
-
-function activeReportRegion() {
-  if (liveReportRegionCache && REPORT_REGIONS[liveReportRegionCache]) return liveReportRegionCache;
-  try {
-    if (fs.existsSync(REPORT_REGION_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(REPORT_REGION_FILE, 'utf8'));
-      const id = normReportRegion(parsed && parsed.region);
-      if (id) {
-        liveReportRegionCache = id;
-        return id;
-      }
-    }
-  } catch {
-    /* keep default */
-  }
-  liveReportRegionCache = REPORT_MAIN_REGION;
-  return REPORT_MAIN_REGION;
-}
-
-function writeLiveReportRegion(id) {
-  const region = normReportRegion(id);
-  if (!region) return false;
-  if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-  const tmp = `${REPORT_REGION_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ region }, null, 2), 'utf8');
-  fs.renameSync(tmp, REPORT_REGION_FILE);
-  liveReportRegionCache = region;
-  return true;
-}
-
-function reportSheetMetaPath(region) {
-  const id = normReportRegion(region) || activeReportRegion();
-  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_META;
-  return path.join(REPORT_SHEET_DIR, 'regions', id, 'meta.json');
-}
-
-function reportSheetFilesDir(region) {
-  const id = normReportRegion(region) || activeReportRegion();
-  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_FILES;
-  return path.join(REPORT_SHEET_DIR, 'regions', id, 'files');
-}
-
-function reportRegionDir(region) {
-  const id = normReportRegion(region) || activeReportRegion();
-  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_DIR;
-  return path.join(REPORT_SHEET_DIR, 'regions', id);
-}
-
-function regionFromReq(req) {
-  const body = req && req.body && req.body.region;
-  const query = req && req.query && req.query.region;
-  return normReportRegion(body || query) || activeReportRegion();
-}
-
-function sanitizeAllocationSuffixes(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
-  const out = {};
-  Object.keys(input).forEach((key) => {
-    const id = String(key || '').trim().slice(0, 80);
-    const name = String(input[key] == null ? '' : input[key]).trim().slice(0, 40);
-    if (!id || !name) return;
-    out[id] = name;
-  });
-  return out;
-}
-
-function sanitizeAllocationCatalog(input) {
-  if (!Array.isArray(input)) return null;
-  const buckets = { PC: [], CV: [], SUV: [] };
-  input.forEach((segment) => {
-    const key = String(segment && segment.seg ? segment.seg : '').toUpperCase();
-    if (!buckets[key]) return;
-    const seen = new Set();
-    const products = Array.isArray(segment.products) ? segment.products : [];
-    products.slice(0, 40).forEach((prod) => {
-      const name = String(prod && prod.name ? prod.name : '').trim().slice(0, 40);
-      if (!name) return;
-      const nameKey = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      if (!nameKey || seen.has(nameKey)) return;
-      seen.add(nameKey);
-      const sfxSeen = new Set();
-      const items = [];
-      (Array.isArray(prod.items) ? prod.items : []).slice(0, 40).forEach((item) => {
-        const sfx = String(item && item.sfx ? item.sfx : '').trim().slice(0, 40);
-        const sfxKey = sfx.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        if (!sfx || !sfxKey || sfxSeen.has(sfxKey)) return;
-        sfxSeen.add(sfxKey);
-        items.push({
-          sfx,
-          defaultVal: Math.max(0, Math.round(Number(item.defaultVal) || 0)),
-        });
-      });
-      buckets[key].push({
-        name,
-        items: items.length ? items : [{ sfx: 'AA', defaultVal: 0 }],
-      });
-    });
-  });
-  return [
-    { seg: 'PC', products: buckets.PC },
-    { seg: 'CV', products: buckets.CV },
-    { seg: 'SUV', products: buckets.SUV },
-  ];
 }
 
 function positiveOr(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-const CHANNEL_TARGET_IDS = ['lexus', 'telesales', 'b2c', 'guest'];
-
-function sanitizeChannelTargets(input) {
-  const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const out = {};
-  CHANNEL_TARGET_IDS.forEach((id) => {
-    const n = Math.round(Number(src[id]) || 0);
-    out[id] = Number.isFinite(n) && n > 0 ? n : 0;
-  });
-  return out;
-}
-
-const REPORT_VIEWER_IDS = ['mohammed', 'ziyad'];
-const REPORT_VIEWER_DASHBOARDS = [
-  'summary', 'salesreport', 'ytdsales', 'gec', 'contact', 'evaluation', 'delivery', 'lexus', 'b2c',
-  'bodashboard', 'boerrors', 'boallocstock', 'plantracker', 'zonetracker', 'reservedvehicles'
-];
-const REPORT_VIEWER_PUSH_AREAS = [
-  'backorder', 'rtl', 'central', 'sales', 'cancelled', 'accessories', 'gec-file', 'gecVisitors',
-  'lexusB2c', 'toyotaB2c', 'reserved', 'contact', 'ytd', 'targets', 'allocation', 'gec',
-  'bonotifications'
-];
-const REPORT_USERS_FILE = path.join(REPORT_SHEET_DIR, 'users.json');
-const REPORT_BUILTIN_ADMIN = Object.freeze({
-  id: 'khayri',
-  username: 'khayri',
-  password: 'khayri',
-  name: 'Khayri',
-  role: 'admin',
-  title: 'Admin · Full access',
-  initial: 'K',
-  active: true
-});
-const DEFAULT_REPORT_VIEWERS = Object.freeze([
-  {
-    id: 'mohammed', username: 'mohammed', password: 'mohammed',
-    name: 'Mohammed Alghamdi', role: 'viewer', title: 'Viewer', initial: 'M', active: true
-  },
-  {
-    id: 'ziyad', username: 'ziyad', password: 'ziyad',
-    name: 'Ziyad Al Ghamdi', role: 'viewer', title: 'Viewer', initial: 'Z', active: true
-  }
-]);
-
-function uniqueAllowedList(list, allowed) {
-  const seen = new Set();
-  return (Array.isArray(list) ? list : [])
-    .map((x) => String(x || '').trim())
-    .filter((x) => allowed.has(x) && !seen.has(x) && (seen.add(x) || true));
-}
-
-function reportUserSlug(name, used) {
-  let base = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'user';
-  if (base === 'khayri') base = 'viewer';
-  let id = base;
-  let n = 2;
-  while (used.has(id)) {
-    id = `${base}-${n}`;
-    n += 1;
-  }
-  used.add(id);
-  return id;
-}
-
-function sanitizeReportViewer(raw, used, fallback) {
-  const name = String((raw && (raw.name || raw.username)) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (!name) return null;
-  let username = String((raw && raw.username) || name).trim().toLowerCase().replace(/\s+/g, '').slice(0, 40);
-  if (!username || username === 'khayri') return null;
-  const prevPass = fallback && fallback.password ? String(fallback.password) : '';
-  const password = String((raw && raw.password) || prevPass || '').slice(0, 80);
-  if (!password) return null;
-  let id = String((raw && raw.id) || '').trim().toLowerCase().slice(0, 80);
-  if (!id || used.has(id) || id === 'khayri') id = reportUserSlug(username, used);
-  else used.add(id);
-  const initial = String((raw && raw.initial) || name).trim().slice(0, 1).toUpperCase() || 'U';
-  return {
-    id,
-    username,
-    password,
-    name,
-    role: 'viewer',
-    title: 'Viewer',
-    initial,
-    active: raw && raw.active === false ? false : true
-  };
-}
-
-function sanitizeReportViewers(rawList) {
-  const used = new Set(['khayri']);
-  const seenUser = new Set(['khayri']);
-  const out = [];
-  const list = Array.isArray(rawList) ? rawList : [];
-  const fallbackById = new Map(DEFAULT_REPORT_VIEWERS.map((u) => [u.id, u]));
-  list.forEach((item) => {
-    const user = sanitizeReportViewer(item, used, fallbackById.get(String((item && item.id) || '')));
-    if (!user) return;
-    if (seenUser.has(user.username)) return;
-    seenUser.add(user.username);
-    out.push(user);
-  });
-  return out;
-}
-
-function loadReportViewers() {
-  try {
-    if (fs.existsSync(REPORT_USERS_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(REPORT_USERS_FILE, 'utf8'));
-      const list = Array.isArray(parsed) ? parsed : (parsed && parsed.users);
-      const next = sanitizeReportViewers(list);
-      if (next.length) return next;
-    }
-  } catch { /* seed defaults */ }
-  return saveReportViewers(DEFAULT_REPORT_VIEWERS);
-}
-
-function saveReportViewers(list) {
-  ensureReportSheetDirs();
-  const next = sanitizeReportViewers(list);
-  const tmp = `${REPORT_USERS_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ users: next }, null, 2), 'utf8');
-  fs.renameSync(tmp, REPORT_USERS_FILE);
-  return next;
-}
-
-function reportViewerIds() {
-  const ids = loadReportViewers().filter((u) => u.active !== false).map((u) => u.id);
-  return ids.length ? ids : REPORT_VIEWER_IDS.slice();
-}
-
-function publicReportUser(user) {
-  if (!user) return null;
-  return {
-    id: user.id,
-    username: user.username,
-    name: user.name,
-    role: user.role,
-    title: user.title,
-    initial: user.initial
-  };
-}
-
-function findReportUser(username) {
-  const key = String(username || '').trim().toLowerCase();
-  if (!key) return null;
-  if (key === REPORT_BUILTIN_ADMIN.username || key === REPORT_BUILTIN_ADMIN.id) return REPORT_BUILTIN_ADMIN;
-  return loadReportViewers().find((u) => u.active !== false && (u.username === key || u.id === key)) || null;
-}
-
-function sanitizeAccessBlock(raw, viewAllowed, pushAllowed) {
-  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  return {
-    view: uniqueAllowedList(row.view != null ? row.view : row.dashboards, viewAllowed),
-    push: uniqueAllowedList(row.push, pushAllowed)
-  };
-}
-
-function sanitizeUserAccessRow(raw) {
-  const viewAllowed = new Set(REPORT_VIEWER_DASHBOARDS);
-  const pushAllowed = new Set(REPORT_VIEWER_PUSH_AREAS);
-  const regionAllowed = new Set(Object.keys(REPORT_REGIONS));
-  if (Array.isArray(raw)) {
-    const view = uniqueAllowedList(raw, viewAllowed);
-    const block = { view, push: [] };
-    return { regions: ['esal', 'jubail'], view, push: [], esal: { ...block, view: view.slice() }, jubail: { ...block, view: view.slice() } };
-  }
-  const row = raw && typeof raw === 'object' ? raw : {};
-  const view = uniqueAllowedList(row.view != null ? row.view : row.dashboards, viewAllowed);
-  const push = uniqueAllowedList(row.push, pushAllowed);
-  const esal = sanitizeAccessBlock(row.esal, viewAllowed, pushAllowed);
-  const jubail = sanitizeAccessBlock(row.jubail, viewAllowed, pushAllowed);
-  const hasLegacy = view.length || push.length;
-  if (!row.esal && hasLegacy) {
-    esal.view = view.slice();
-    esal.push = push.slice();
-  }
-  if (!row.jubail && hasLegacy) {
-    jubail.view = view.slice();
-    jubail.push = push.slice();
-  }
-  let regions = uniqueAllowedList(row.regions, regionAllowed);
-  if (!regions.length) {
-    if (esal.view.length || esal.push.length) regions.push('esal');
-    if (jubail.view.length || jubail.push.length) regions.push('jubail');
-    if (!regions.length && hasLegacy) regions = ['esal', 'jubail'];
-  }
-  return { regions, view, push, esal, jubail };
-}
-
-function sanitizeViewerAccess(input, ids) {
-  const out = {};
-  const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const explicit = Array.isArray(ids) && ids.length;
-  const viewerIds = new Set(explicit ? ids : reportViewerIds());
-  if (!explicit) {
-    Object.keys(src).forEach((id) => {
-      const key = String(id || '').trim();
-      if (key && key !== 'khayri') viewerIds.add(key);
-    });
-  }
-  viewerIds.forEach((id) => {
-    out[id] = sanitizeUserAccessRow(src[id]);
-  });
-  return out;
 }
 
 function defaultReportSheetMeta() {
@@ -688,24 +372,17 @@ function defaultReportSheetMeta() {
     targets: [],
     accessoriesSettled: 0,
     workingDays: 22,
-    channelTargets: sanitizeChannelTargets(null),
     allocationValues: {},
-    allocationSuffixes: {},
-    allocationCatalog: null,
     gecSlaMinutes: 5,
     gecControl: null,
     gecControlAt: 0,
-    boErrorRules: [],
-    boErrorRulesAt: 0,
-    fileNames: {},
-    viewerAccess: sanitizeViewerAccess(null),
-    viewerAccessAt: 0
+    fileNames: {}
   };
 }
 
 const GEC_CONTROL_GROUPS = ['visitor', 'lead', 'conversion'];
 
-/** Admin → GEC CONTROL rules: { visitor, lead, conversion: [{ name, enabled }], callOperator } or null when invalid. */
+/** Admin → GEC CONTROL rules: { visitor, lead, conversion: [{ name, enabled }] } or null when invalid. */
 function sanitizeGecControl(input) {
   if (!input || typeof input !== 'object') return null;
   if (!GEC_CONTROL_GROUPS.some((g) => Array.isArray(input[g]))) return null;
@@ -724,8 +401,6 @@ function sanitizeGecControl(input) {
       })
       .slice(0, 80);
   }
-  const callOp = String(input.callOperator == null ? '' : input.callOperator).replace(/\s+/g, ' ').trim().slice(0, 80);
-  out.callOperator = callOp || 'Ghadeer';
   return out;
 }
 
@@ -742,25 +417,22 @@ function broadcastGecControlUpdate(at) {
   }
 }
 
-function loadReportSheetMeta(region) {
+function loadReportSheetMeta() {
   ensureReportSheetDirs();
-  const fp = reportSheetMetaPath(region);
   try {
-    if (!fs.existsSync(fp)) return defaultReportSheetMeta();
-    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (!fs.existsSync(REPORT_SHEET_META)) return defaultReportSheetMeta();
+    const parsed = JSON.parse(fs.readFileSync(REPORT_SHEET_META, 'utf8'));
     return { ...defaultReportSheetMeta(), ...(parsed && typeof parsed === 'object' ? parsed : {}) };
   } catch {
     return defaultReportSheetMeta();
   }
 }
 
-function saveReportSheetMeta(meta, region) {
-  const id = normReportRegion(region) || (meta && meta.region && normReportRegion(meta.region)) || activeReportRegion();
-  const fp = reportSheetMetaPath(id);
-  fs.mkdirSync(path.dirname(fp), { recursive: true });
-  const tmp = `${fp}.${process.pid}.tmp`;
+function saveReportSheetMeta(meta) {
+  ensureReportSheetDirs();
+  const tmp = `${REPORT_SHEET_META}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(meta, null, 2), 'utf8');
-  fs.renameSync(tmp, fp);
+  fs.renameSync(tmp, REPORT_SHEET_META);
 }
 
 function reportSlotId(slot) {
@@ -768,100 +440,10 @@ function reportSlotId(slot) {
   return REPORT_SLOT_IDS.find((id) => id.toLowerCase() === key) || null;
 }
 
-function reportSheetFilePath(slot, region) {
+function reportSheetFilePath(slot) {
   const id = reportSlotId(slot);
   if (!id) return null;
-  const dir = reportSheetFilesDir(region);
-  fs.mkdirSync(dir, { recursive: true });
-  return path.join(dir, id);
-}
-
-const reservedOrdersApi = require('./reserved-orders-core');
-let reservedOrdersHub = null;
-let reservedOrdersJubailHub = null;
-function broadcastReservedOrdersUpdate(updatedAt) {
-  const payload = JSON.stringify({ type: 'reserved_orders_updated', updatedAt: updatedAt || '' });
-  for (const client of wsClients) {
-    if (client.readyState === 1) {
-      try { client.send(payload); } catch { /* ignore */ }
-    }
-  }
-}
-function broadcastReservedJubailUpdate(updatedAt) {
-  const payload = JSON.stringify({ type: 'reserved_orders_updated', region: 'jubail', updatedAt: updatedAt || '' });
-  for (const client of wsClients) {
-    if (client.readyState === 1) {
-      try { client.send(payload); } catch { /* ignore */ }
-    }
-  }
-}
-function broadcastAnnouncementUpdate() {
-  const payload = JSON.stringify({ type: 'announcement_updated', at: Date.now() });
-  for (const client of wsClients) {
-    if (client.readyState === 1) {
-      try { client.send(payload); } catch { /* ignore */ }
-    }
-  }
-}
-function saveReservedFilesToReportSheet(files, region = REPORT_MAIN_REGION) {
-  const { esalesBuffer, esalesName, boBuffer, boName, reservedBuffer, reservedName } = files || {};
-  ensureReportSheetDirs();
-  const id = normReportRegion(region) || REPORT_MAIN_REGION;
-  fs.mkdirSync(reportSheetFilesDir(id), { recursive: true });
-  const meta = loadReportSheetMeta(id);
-  const fileNames = { ...(meta.fileNames || {}) };
-  const slots = new Set(Array.isArray(meta.slots) ? meta.slots : []);
-  if (esalesBuffer && esalesBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('central', id), esalesBuffer);
-    fileNames.central = String(esalesName || fileNames.central || 'Stock E-Sales');
-    slots.add('central');
-  }
-  if (boBuffer && boBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('backorder', id), boBuffer);
-    fileNames.backorder = String(boName || fileNames.backorder || 'Back Order');
-    slots.add('backorder');
-  }
-  if (reservedBuffer && reservedBuffer.length) {
-    fs.writeFileSync(reportSheetFilePath('reserved', id), reservedBuffer);
-    fileNames.reserved = String(reservedName || fileNames.reserved || 'Reserved File');
-    slots.add('reserved');
-  }
-  const at = Date.now();
-  const next = {
-    ...meta,
-    at,
-    slots: REPORT_SLOT_IDS.filter((slot) => slots.has(slot)),
-    hasSales: slots.has('sales'),
-    hasCancelled: slots.has('cancelled'),
-    fileNames
-  };
-  saveReportSheetMeta(next, id);
-  if (id === activeReportRegion()) broadcastReportSheetUpdate(at);
-  return { at, central: fileNames.central || '', backorder: fileNames.backorder || '', reserved: fileNames.reserved || '' };
-}
-
-function refreshReservedOrdersFromAdminPush(fileNames) {
-  if (!reservedOrdersHub) return null;
-  const esalesPath = reportSheetFilePath('central', REPORT_MAIN_REGION);
-  if (!esalesPath || !fs.existsSync(esalesPath)) return null;
-  const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
-  const rtlPath = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
-  const reservedPath = reportSheetFilePath('reserved', REPORT_MAIN_REGION);
-  const names = fileNames || {};
-  const salesPath = reportSheetFilePath('sales', REPORT_MAIN_REGION);
-  return reservedOrdersHub.refreshFromBuffers(
-    fs.readFileSync(esalesPath),
-    boPath && fs.existsSync(boPath) ? fs.readFileSync(boPath) : null,
-    {
-      esalesName: names.central || 'E-Sales',
-      boName: names.backorder || 'Back Order',
-      rtlBuffer: rtlPath && fs.existsSync(rtlPath) ? fs.readFileSync(rtlPath) : null,
-      salesBuffer: salesPath && fs.existsSync(salesPath) ? fs.readFileSync(salesPath) : null,
-      reservedBuffer: reservedPath && fs.existsSync(reservedPath) ? fs.readFileSync(reservedPath) : null,
-      source: 'report-sheet-admin',
-      actor: { name: 'Admin · Report Sheet' }
-    }
-  );
+  return path.join(REPORT_SHEET_FILES, id);
 }
 
 function broadcastReportSheetUpdate(at) {
@@ -877,76 +459,13 @@ function broadcastReportSheetUpdate(at) {
   }
 }
 
-function clearReportSheetFiles(region) {
+function clearReportSheetFiles() {
   ensureReportSheetDirs();
-  // Slot files only — NEVER touch RTL_DAILY_DIR historical archive.
+  // Live slot files only — NEVER touch RTL_DAILY_DIR historical archive.
   for (const id of REPORT_SLOT_IDS) {
-    const fp = reportSheetFilePath(id, region);
+    const fp = reportSheetFilePath(id);
     if (fp && fs.existsSync(fp)) fs.unlinkSync(fp);
   }
-}
-
-function broadcastReportSheetRegionChanged(region) {
-  const payload = JSON.stringify({ type: 'report_sheet_region_changed', region: normReportRegion(region) || activeReportRegion() });
-  for (const client of wsClients) {
-    if (client.readyState === 1) {
-      try {
-        client.send(payload);
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-}
-
-function decorateReportSheetMeta(meta, region) {
-  const id = normReportRegion(region) || activeReportRegion();
-  const live = activeReportRegion();
-  const pub = publicReportRegion(id);
-  const esal = loadReportSheetMeta(REPORT_MAIN_REGION);
-  return {
-    at: meta.at || 0,
-    targetsAt: meta.targetsAt || meta.at || 0,
-    slots: Array.isArray(meta.slots) ? meta.slots : [],
-    hasSales: !!meta.hasSales,
-    hasCancelled: !!meta.hasCancelled,
-    targets: Array.isArray(meta.targets) ? meta.targets : [],
-    accessoriesSettled: Number(meta.accessoriesSettled) || 0,
-    workingDays: Math.max(1, Number(meta.workingDays) || 22),
-    channelTargets: sanitizeChannelTargets(meta.channelTargets),
-    allocationValues: meta.allocationValues && typeof meta.allocationValues === 'object'
-      ? meta.allocationValues
-      : {},
-    allocationSuffixes: sanitizeAllocationSuffixes(meta.allocationSuffixes),
-    allocationCatalog: sanitizeAllocationCatalog(meta.allocationCatalog),
-    gecSlaMinutes: positiveOr(meta.gecSlaMinutes, 5),
-    gecControl: sanitizeGecControl(meta.gecControl),
-    gecControlAt: Number(meta.gecControlAt) || 0,
-    boErrorRules: Array.isArray(meta.boErrorRules) ? meta.boErrorRules : [],
-    boErrorRulesAt: Number(meta.boErrorRulesAt) || 0,
-    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {},
-    viewerAccess: sanitizeViewerAccess(esal.viewerAccess),
-    viewerAccessAt: Number(esal.viewerAccessAt) || 0,
-    region: pub.region,
-    label: pub.label,
-    city: pub.city,
-    source: pub.source,
-    live: id === live,
-    liveRegion: live
-  };
-}
-
-function regionStatusRow(id) {
-  const pub = publicReportRegion(id);
-  const meta = loadReportSheetMeta(id);
-  const live = activeReportRegion();
-  return {
-    ...pub,
-    live: id === live,
-    at: Number(meta.at) || 0,
-    slots: Array.isArray(meta.slots) ? meta.slots : [],
-    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {}
-  };
 }
 
 /** RTL daily snapshots — isolated from live dashboard push (never clears with report-sheet). */
@@ -1049,7 +568,7 @@ function rehydrateRtlFromByDayMirrors() {
     }
     try {
       const buf = fs.readFileSync(xfp);
-      const vehicles = scanRtlStockBuffer(buf, { firstSheetOnly: true });
+      const vehicles = scanRtlStockBuffer(buf);
       if (!vehicles.length) continue;
       persistRtlDailySnapshot({
         dateKey,
@@ -1409,20 +928,6 @@ function setRtlActiveSnapshot(idOrDate, dateOverride) {
   };
 }
 
-/** Prefer the full-text "Sharing Level" column (capital L). Never use "Sharing level" codes (AE/RA/RC). */
-function rtlSharingLevelFromDetails(detailsIn) {
-  if (!detailsIn || typeof detailsIn !== 'object') return '';
-  const exact = detailsIn['Sharing Level'];
-  if (exact != null && String(exact).trim()) return String(exact).trim();
-  for (const [k, v] of Object.entries(detailsIn)) {
-    if (String(k || '').trim() === 'Sharing Level') {
-      const val = String(v ?? '').trim();
-      if (val) return val;
-    }
-  }
-  return '';
-}
-
 function sanitizeRtlVehicle(raw) {
   const vin = String(raw?.vin || '')
     .trim()
@@ -1431,53 +936,16 @@ function sanitizeRtlVehicle(raw) {
   if (!vin || vin.length < 11) return null;
   const detailsIn = raw?.details && typeof raw.details === 'object' ? raw.details : null;
   const details = {};
-  const keepName = (key) => {
-    const n = String(key || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_\-./\\]+/g, ' ');
-    return (
-      n.includes('sharing')
-      || n.includes('share level')
-      || n.includes('search area')
-      || n.includes('vehicle search')
-      || n.includes('secondary status')
-      || n.includes('allocation date')
-      || n.includes('supplier model')
-      || n.includes('exterior')
-      || n.includes('interior')
-      || n === 'current location'
-      || n === 'usage'
-      || n.includes('usage desc')
-    );
-  };
   if (detailsIn) {
-    // Always keep share / search / status columns first so Plan Tracker swapped-in can see them.
     for (const [k, v] of Object.entries(detailsIn)) {
       const key = String(k || '').trim();
-      if (!key || key.length > 80 || !keepName(key)) continue;
+      if (!key || key.length > 80) continue;
       const val = String(v ?? '').trim();
       if (!val) continue;
       details[key] = val.slice(0, 240);
-    }
-    for (const [k, v] of Object.entries(detailsIn)) {
-      const key = String(k || '').trim();
-      if (!key || key.length > 80 || details[key]) continue;
-      const val = String(v ?? '').trim();
-      if (!val) continue;
-      details[key] = val.slice(0, 240);
-      if (Object.keys(details).length >= 80) break;
+      if (Object.keys(details).length >= 40) break;
     }
   }
-  const shareFromDetails = rtlSharingLevelFromDetails(detailsIn) || rtlSharingLevelFromDetails(details);
-  const sharingLevel = String(raw?.sharingLevel || raw?.shareLevel || shareFromDetails || '').trim();
-  const allocationDate = String(
-    raw?.allocationDate
-    || raw?.allocDate
-    || details['Allocation date']
-    || details['Allocation Date']
-    || ''
-  ).trim();
   return {
     vin,
     product: String(raw?.product || '').trim(),
@@ -1486,64 +954,14 @@ function sanitizeRtlVehicle(raw) {
     ext: String(raw?.ext || '').trim(),
     int: String(raw?.int || '').trim(),
     age: String(raw?.age ?? raw?.ageing ?? '').trim(),
-    allocationDate,
     usage: String(raw?.usage || '').trim(),
     status: String(raw?.status || '').trim(),
     secondaryStatus: String(raw?.secondaryStatus || '').trim(),
     location: String(raw?.location || '').trim(),
     vehicleSearchArea: String(raw?.vehicleSearchArea || raw?.searchAreaDesc || '').trim(),
-    sharingLevel,
-    shareLevel: sharingLevel,
+    allocationDate: String(raw?.allocationDate || '').trim(),
     details
   };
-}
-
-/** Sort key from RTL_<day>.<month>[_seq].xlsx — never upload/mtime order. */
-function rtlFileChronology(fileName, dateKey, at) {
-  const name = String(fileName || '');
-  let day = 0;
-  let month = 0;
-  let seq = 1;
-  const m = name.match(/(?:^|[^0-9])(\d{1,2})[.\-/](\d{1,2})(?:_(\d+))?(?=[^0-9]|$)/i)
-    || name.match(/(\d{1,2})[.\-/](\d{1,2})(?:_(\d+))?/i);
-  if (m) {
-    day = Number(m[1]) || 0;
-    month = Number(m[2]) || 0;
-    seq = m[3] ? (Number(m[3]) || 1) : 1;
-  } else {
-    const dk = normalizeDateKey(dateKey);
-    if (dk) {
-      month = Number(dk.slice(5, 7)) || 0;
-      day = Number(dk.slice(8, 10)) || 0;
-    }
-  }
-  return {
-    month,
-    day,
-    seq: Math.max(1, seq || 1),
-    at: Number(at) || 0,
-    name: name.toLowerCase()
-  };
-}
-
-function compareRtlFileChronology(a, b) {
-  const ca = rtlFileChronology(a && a.fileName, a && a.date, a && a.at);
-  const cb = rtlFileChronology(b && b.fileName, b && b.date, b && b.at);
-  if (ca.month !== cb.month) return ca.month - cb.month;
-  if (ca.day !== cb.day) return ca.day - cb.day;
-  if (ca.seq !== cb.seq) return ca.seq - cb.seq;
-  if (ca.at !== cb.at) return ca.at - cb.at;
-  return ca.name.localeCompare(cb.name);
-}
-
-function rtlDisplayDayMonth(fileName, dateKey) {
-  const c = rtlFileChronology(fileName, dateKey, 0);
-  if (c.day && c.month) {
-    return c.seq > 1 ? `${c.day}.${c.month}_${c.seq}` : `${c.day}.${c.month}`;
-  }
-  const dk = normalizeDateKey(dateKey);
-  if (dk) return `${Number(dk.slice(8, 10))}.${Number(dk.slice(5, 7))}`;
-  return String(dateKey || fileName || '');
 }
 
 function rtlNormHeader(value) {
@@ -1582,7 +1000,7 @@ function rtlResolveCol(headers, tests, fallbackLetter) {
 }
 
 /** Scan RTL workbook buffer → unique VIN rows with location + vehicle search area. */
-function scanRtlStockBuffer(buffer, opts) {
+function scanRtlStockBuffer(buffer) {
   if (!buffer || !buffer.length) return [];
   let wb;
   try {
@@ -1592,13 +1010,10 @@ function scanRtlStockBuffer(buffer, opts) {
   }
   const names = wb.SheetNames || [];
   if (!names.length) return [];
-  // Prefer RawData (same rows as Format). Fall back to Format / first sheet.
-  const firstOnly = !!(opts && opts.firstSheetOnly);
-  const sheetName = names.find((n) => /^rawdata$/i.test(String(n || '').replace(/\s+/g, '')))
-    || names.find((n) => /raw\s*data/i.test(String(n || '')))
-    || (!firstOnly && names.find((n) => /rtl/i.test(String(n || ''))))
-    || (!firstOnly && names.find((n) => /stock|مخزون|retail/i.test(String(n || ''))))
-    || names.find((n) => /^format$/i.test(String(n || '')))
+  // Prefer an RTL / stock sheet when workbooks include cover tabs.
+  const sheetName =
+    names.find((n) => /rtl/i.test(String(n || '')))
+    || names.find((n) => /stock|مخزون|retail/i.test(String(n || '')))
     || names[0];
   const sheet = wb.Sheets[sheetName];
   const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
@@ -1615,7 +1030,6 @@ function scanRtlStockBuffer(buffer, opts) {
       if (n === 'vin' || n.includes('vin') || n.includes('chassis')) hits += 2;
       if (n === 'product' || n.includes('product')) hits += 1;
       if (n === 'suffix' || n.includes('suffix') || n.includes('sfx')) hits += 1;
-      if (n === 'sharing level' || n.includes('sharing level')) hits += 2;
       if (n.includes('search area') || n.includes('vehicle search')) hits += 1;
       if (n.includes('location') || n.includes('allocated')) hits += 1;
     }
@@ -1627,98 +1041,72 @@ function scanRtlStockBuffer(buffer, opts) {
   }
 
   const headerRow = matrix[headerIdx] || [];
-  const width = Math.max(headerRow.length, rtlColLetterToIndex('AI') + 1, 12);
+  const width = Math.max(headerRow.length, rtlColLetterToIndex('Q') + 1, 12);
   const headers = [];
   for (let i = 0; i < width; i += 1) {
     headers.push(rtlCellToString(headerRow[i]) || `Column ${i + 1}`);
   }
 
-  // Exact "Sharing Level" (capital L) — not "Sharing level" code column.
-  let idxSharingLevel = headers.findIndex((h) => String(h || '').trim() === 'Sharing Level');
-  if (idxSharingLevel < 0) {
-    idxSharingLevel = headers.findIndex((h) => rtlNormHeader(h) === 'sharing level' && String(h || '').includes('L'));
-  }
-  const idxSupplier = headers.findIndex((h) => {
-    const n = rtlNormHeader(h);
-    return n === 'supplier model code description' || n === 'supplier model' || n.includes('supplier model');
-  });
   const idxProduct = rtlResolveCol(headers, [
     (n) => n === 'product' || n === 'model' || n === 'vehicle model',
     (n) => n.includes('product')
-  ], 'A');
+  ], 'B');
   const idxVin = rtlResolveCol(headers, [
     (n) => n === 'vin' || n === 'chassis' || n === 'chassis no' || n === 'chassis number',
     (n) => n.includes('vin')
-  ], 'F');
+  ], 'E');
   const idxSuffix = rtlResolveCol(headers, [
-    (n) => n === 'alj suffix' || n === 'suffix' || n === 'sfx' || n === 'grade',
+    (n) => n === 'suffix' || n === 'sfx' || n === 'alj suffix' || n === 'grade',
     (n) => n.includes('suffix') || n.includes('sfx')
-  ], 'H');
-  const idxYear = rtlResolveCol(headers, [
-    (n) => n === 'model year' || n === 'year' || n === 'my',
-    (n) => n.includes('year')
   ], 'G');
+  const idxYear = rtlResolveCol(headers, [
+    (n) => n === 'year' || n === 'model year' || n === 'my',
+    (n) => n.includes('year')
+  ], 'F');
   const idxExt = rtlResolveCol(headers, [
-    (n) => n === 'exterior color' || n === 'exterior color 1' || n === 'ext' || n === 'exterior' || n === 'ext color',
-    (n) => n.includes('exterior color') || n === 'exterior' || n === 'ext'
-  ], 'I');
+    (n) => n === 'ext' || n === 'exterior' || n === 'exterior color' || n === 'ext color',
+    (n) => n.includes('exterior') || n === 'ext'
+  ], 'H');
   const idxInt = rtlResolveCol(headers, [
-    (n) => n === 'interior color' || n === 'interior color 1' || n === 'int' || n === 'interior' || n === 'int color',
-    (n) => n.includes('interior color') || n === 'interior' || n === 'int'
+    (n) => n === 'int' || n === 'interior' || n === 'interior color' || n === 'int color',
+    (n) => n.includes('interior') || n === 'int'
+  ], 'I');
+  const idxAge = rtlResolveCol(headers, [
+    (n) => n === 'age' || n === 'ageing' || n === 'aging' || n === 'stock age',
+    (n) => n.includes('age')
   ], 'J');
-  const idxAllocDate = rtlResolveCol(headers, [
-    (n) => n === 'allocation date' || n === 'alloc date' || n === 'ag',
-    (n) => n.includes('allocation date') || n === 'alloc date'
-  ], 'AI');
-  // Prefer Allocation Ageing — never Interior Color / NDC GR Age as the primary age.
-  let idxAge = headers.findIndex((h) => {
-    const n = rtlNormHeader(h);
-    return n === 'allocation ageing' || n === 'vin allocation ageing' || n === 'allocation aging';
-  });
-  if (idxAge < 0) {
-    idxAge = rtlResolveCol(headers, [
-      (n) => n === 'ndc gr age' || n === 'stock age' || n === 'ageing' || n === 'aging' || n === 'age',
-      (n) => n.includes('allocation age') || (n.includes('age') && !n.includes('date') && !n.includes('color'))
-    ], 'K');
-  }
   const idxUsage = rtlResolveCol(headers, [
     (n) => n === 'usage' || n === 'usage desc' || n === 'usage description',
     (n) => n.includes('usage')
-  ], 'L');
+  ], 'K');
   const idxStatus = rtlResolveCol(headers, [
-    (n) => n === 'status' || n === 'primary status' || n === 'vehicle status' || n === 'primary status description',
+    (n) => n === 'status' || n === 'primary status' || n === 'vehicle status',
     (n) => n === 'status' || n.includes('primary status')
-  ], 'E');
-  const secondaryDescIdx = headers.findIndex((h) => {
-    const n = rtlNormHeader(h);
-    return n.includes('secondary status') && (n.includes('desc') || n.includes('description'));
-  });
-  const idxSecondary = secondaryDescIdx >= 0
-    ? secondaryDescIdx
-    : rtlResolveCol(headers, [
-      (n) => n === 'secondary status' || n === 'sec status',
-      (n) => n.includes('secondary status')
-    ], 'E');
+  ], 'D');
+  const idxSecondary = rtlResolveCol(headers, [
+    (n) => n === 'secondary status' || n === 'sec status',
+    (n) => n.includes('secondary status')
+  ], 'L');
   const idxLocation = rtlResolveCol(headers, [
     (n) => n === 'current location',
     (n) => n === 'allocated location' || n === 'location' || n === 'loc',
     (n) => n.includes('current location') || n.includes('allocated location') || (n.includes('location') && !n.includes('search'))
-  ], 'O');
+  ], 'Q');
   const idxSearch = rtlResolveCol(headers, [
-    (n) => n === 'search area desc' || n === 'vehicle search area' || n === 'search area',
-    (n) => n.includes('search area') || n.includes('vehicle search')
-  ], 'N');
+    (n) => n === 'vehicle search area' || n === 'search area desc' || n === 'search area',
+    (n) => n.includes('vehicle search') || n.includes('search area')
+  ], 'M');
+  const idxAllocation = rtlResolveCol(headers, [
+    (n) => n === 'allocation date' || n === 'alloc date',
+    (n) => n.includes('allocation date')
+  ], 'AG');
 
   const seen = new Set();
   const vehicles = [];
   for (let r = headerIdx + 1; r < matrix.length; r += 1) {
     const line = matrix[r] || [];
     const vin = rtlExtractVin(line[idxVin]);
-    if (!vin) continue;
-    if (seen.has(vin)) {
-      console.warn(`[rtl-daily] duplicate VIN ${vin} in sheet ${sheetName} row ${r + 1} — keeping first`);
-      continue;
-    }
+    if (!vin || seen.has(vin)) continue;
     seen.add(vin);
     const details = {};
     headers.forEach((h, i) => {
@@ -1726,27 +1114,20 @@ function scanRtlStockBuffer(buffer, opts) {
       if (!val) return;
       details[h] = val;
     });
-    const sharingLevel = idxSharingLevel >= 0
-      ? rtlCellToString(line[idxSharingLevel])
-      : rtlSharingLevelFromDetails(details);
-    const model = (idxSupplier != null && idxSupplier >= 0 ? rtlCellToString(line[idxSupplier]) : '')
-      || rtlCellToString(line[idxProduct]);
     const v = sanitizeRtlVehicle({
       vin,
-      product: model,
+      product: rtlCellToString(line[idxProduct]),
       suffix: rtlCellToString(line[idxSuffix]),
       year: rtlCellToString(line[idxYear]),
       ext: rtlCellToString(line[idxExt]),
       int: rtlCellToString(line[idxInt]),
       age: rtlCellToString(line[idxAge]),
-      allocationDate: idxAllocDate >= 0 ? rtlCellToString(line[idxAllocDate]) : '',
       usage: rtlCellToString(line[idxUsage]),
       status: rtlCellToString(line[idxStatus]),
       secondaryStatus: rtlCellToString(line[idxSecondary]),
       location: rtlCellToString(line[idxLocation]),
       vehicleSearchArea: rtlCellToString(line[idxSearch]),
-      sharingLevel,
-      shareLevel: sharingLevel,
+      allocationDate: rtlCellToString(line[idxAllocation]),
       details
     });
     if (v) vehicles.push(v);
@@ -1793,10 +1174,9 @@ function persistRtlDailySnapshot({ dateKey, vehicles, fileName, source, excelBuf
   // Col J ages in that Excel are relative to that same schedule day → age 0 = arrivals that day.
   const uploadedOn = riyadhDateTimeParts(at).dateKey;
   const asOfDate = date;
-  // Age 0 only — blank age is unknown, not a new car.
   const age0 = list.filter((v) => {
     const a = String(v?.age ?? '').trim();
-    if (!a) return false;
+    if (!a) return true;
     const n = Number(String(a).replace(/[, ]/g, ''));
     return Number.isFinite(n) ? n === 0 : a === '0';
   }).length;
@@ -1840,16 +1220,7 @@ function persistRtlDailySnapshot({ dateKey, vehicles, fileName, source, excelBuf
   saveRtlDailyIndex({ snapshots: rest, activeByDay });
   // Stable by-day Excel mirror (same durability idea as Admin live files/rtl.xlsx).
   mirrorRtlActiveDayFiles(snap, savedExcelPath);
-  pruneRtlDailyOutsideCurrentMonth();
   return snap;
-}
-
-/** Data Uploader keeps the current Riyadh month only. Last month and older day files are removed. */
-function pruneRtlDailyOutsideCurrentMonth() {
-  // Append-only archive: never delete prior-month RTL day files or snapshots.
-  // Plan Tracker "Swapped in" needs multi-day Sharing Level history; wiping other
-  // months on every /active-month refresh zeroed those transitions.
-  return { month: todayIsoRiyadh().slice(0, 7), removed: 0 };
 }
 
 function loadRtlDailySnapshot(idOrDate) {
@@ -1894,8 +1265,6 @@ function isValidRtlDateKey(dateKey) {
  * Active RTL snapshot per calendar day for a YYYY-MM month (vehicles included).
  * Schedule day N uses only the active file for that calendar day
  * (last push/save that day, or the file pinned with Use date).
- * Also returns `timeline`: every snapshot in the month sorted by filename
- * chronology (RTL_9.11 before RTL_9.11_2) for Swapped-In VIN history.
  */
 function loadRtlActiveMonth(monthKey) {
   const mk = String(monthKey || '').trim();
@@ -1931,104 +1300,7 @@ function loadRtlActiveMonth(monthKey) {
       vehicles: snap.vehicles || []
     };
   }
-
-  // Full month timeline (all uploads) — Swapped-In needs every file, including same-day _2/_3.
-  // Prefer re-scanning the archived Excel so Sharing Level (capital L) is correct.
-  function vehiclesForTimeline(snap, dateKey) {
-    const tryPaths = [];
-    if (snap && snap.id) {
-      const xfp = rtlDailyExcelPath(snap.id);
-      if (xfp) tryPaths.push(xfp);
-    }
-    const byDay = rtlDailyByDayExcelPath(dateKey);
-    if (byDay) tryPaths.push(byDay);
-    for (const fp of tryPaths) {
-      try {
-        if (!fp || !fs.existsSync(fp)) continue;
-        const buf = fs.readFileSync(fp);
-        const scanned = scanRtlStockBuffer(buf, { firstSheetOnly: true });
-        if (scanned && scanned.length) return scanned;
-      } catch (err) {
-        console.warn('[rtl-daily] timeline rescan failed', fp, err && err.message);
-      }
-    }
-    return (snap && snap.vehicles) || [];
-  }
-
-  const monthSnaps = (index.snapshots || [])
-    .filter((s) => String(s.date || '').slice(0, 7) === mk)
-    .slice()
-    .sort(compareRtlFileChronology);
-  const timeline = [];
-  const seenIds = new Set();
-  monthSnaps.forEach((entry) => {
-    const id = entry.id || entry.date;
-    if (!id || seenIds.has(id)) return;
-    const snap = readRtlSnapshotFile(rtlDailySnapshotPath(id), id);
-    if (!snap) return;
-    seenIds.add(snap.id || id);
-    const dateKey = normalizeDateKey(snap.date) || normalizeDateKey(entry.date) || '';
-    const fileName = snap.fileName || entry.fileName || '';
-    const chrono = rtlFileChronology(fileName, dateKey, snap.at || entry.at);
-    const vehicles = vehiclesForTimeline(snap, dateKey);
-    timeline.push({
-      id: snap.id || id,
-      date: dateKey,
-      dateKey,
-      asOfDate: snap.asOfDate || dateKey,
-      at: snap.at || entry.at,
-      seq: chrono.seq,
-      label: rtlDisplayDayMonth(fileName, dateKey),
-      fileName,
-      source: snap.source || entry.source || '',
-      count: vehicles.length || snap.count || 0,
-      vehicles
-    });
-  });
-
-  // Also pull any by-day Excel mirrors not yet represented in the snapshot index.
-  const byDayDir = path.join(RTL_DAILY_DIR, 'by-day');
-  if (fs.existsSync(byDayDir)) {
-    let names = [];
-    try { names = fs.readdirSync(byDayDir); } catch { names = []; }
-    names.forEach((name) => {
-      const m = /^(\d{4}-\d{2}-\d{2})\.xlsx$/i.exec(String(name || ''));
-      if (!m || m[1].slice(0, 7) !== mk) return;
-      const dateKey = m[1];
-      if (timeline.some((t) => t.dateKey === dateKey)) return;
-      const xfp = path.join(byDayDir, name);
-      try {
-        const buf = fs.readFileSync(xfp);
-        const vehicles = scanRtlStockBuffer(buf, { firstSheetOnly: true });
-        if (!vehicles.length) return;
-        let meta = null;
-        const metaFp = rtlDailyByDayMetaPath(dateKey);
-        if (metaFp && fs.existsSync(metaFp)) {
-          try { meta = JSON.parse(fs.readFileSync(metaFp, 'utf8')); } catch { meta = null; }
-        }
-        const fileName = (meta && meta.fileName) || name;
-        const chrono = rtlFileChronology(fileName, dateKey, (meta && meta.at) || 0);
-        timeline.push({
-          id: `by-day-${dateKey}`,
-          date: dateKey,
-          dateKey,
-          asOfDate: dateKey,
-          at: (meta && meta.at) || 0,
-          seq: chrono.seq,
-          label: rtlDisplayDayMonth(fileName, dateKey),
-          fileName,
-          source: (meta && meta.source) || 'by-day',
-          count: vehicles.length,
-          vehicles
-        });
-      } catch (err) {
-        console.warn('[rtl-daily] by-day timeline failed', dateKey, err && err.message);
-      }
-    });
-    timeline.sort(compareRtlFileChronology);
-  }
-
-  return { month: mk, days, activeByDay, timeline };
+  return { month: mk, days, activeByDay };
 }
 
 function listRtlSnapshotsNewestFirst() {
@@ -3012,11 +2284,11 @@ function ensureRtlDayRollover() {
     }
     if (prev === today) return { ok: true, today, rolled: false };
 
-    if (prev && prev < today && prev.slice(0, 7) === today.slice(0, 7)) {
+    if (prev && prev < today) {
       const ended = prev;
       const hasEnded = Boolean(resolveRtlActiveIdForDay(ended));
       if (!hasEnded) {
-        const liveRtl = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
+        const liveRtl = reportSheetFilePath('rtl');
         if (liveRtl && fs.existsSync(liveRtl)) {
           try {
             const buf = fs.readFileSync(liveRtl);
@@ -5277,16 +4549,13 @@ app.post('/api/rtl-daily/save-file', express.raw({ limit: '80mb', type: '*/*' })
       return res.status(400).json({ error: 'RTL Excel file required' });
     }
     const dateKey = normalizeDateKey(req.query.date) || todayIsoRiyadh();
-    if (dateKey.slice(0, 7) !== todayIsoRiyadh().slice(0, 7)) {
-      return res.status(400).json({ error: 'Only this month is stored. Last month has been removed.' });
-    }
     const fileName = decodeURIComponent(String(
       req.query.fileName || req.headers['x-filename'] || req.headers['x-file-name'] || 'rtl.xlsx'
     ).trim()) || 'rtl.xlsx';
     const source = String(req.query.source || 'uploader-day-box').trim() || 'uploader-day-box';
     let vehicles = [];
     try {
-      vehicles = scanRtlStockBuffer(buf, { firstSheetOnly: true });
+      vehicles = scanRtlStockBuffer(buf);
     } catch (scanErr) {
       console.error('[rtl-daily/save-file] scan failed', scanErr);
       return res.status(400).json({ error: scanErr.message || 'Failed to scan RTL Excel' });
@@ -5326,11 +4595,8 @@ app.use(express.json({ limit: '80mb' }));
 
 // Delivery Team module (Hanouf / employees) — isolated store + auth
 app.use('/api/delivery-team', deliveryTeamRouter);
-app.get('/deliveryteam', (_req, res) => {
-  res.redirect('/deliveryteam/');
-});
-app.get('/deliveryteam/', (_req, res) => {
-  res.sendFile(path.join(ROOT, 'deliveryteam', 'index.html'));
+app.get(['/deliveryteam', '/deliveryteam/'], (_req, res) => {
+  res.redirect(302, '/delivery-transformation/');
 });
 
 // Delivery Transformation — separate store, users, and API (no link to Delivery Team / hub data)
@@ -5338,139 +4604,34 @@ const { createDeliveryTransformationRouter } = require('./delivery-transformatio
 const deliveryTransformation = createDeliveryTransformationRouter({
   dataFile: path.join(PERSISTENT_ROOT, 'delivery-transformation-data.json'),
   password: DELIVERY_TEAM_PASSWORD,
+  loadLatestRtl: () => {
+    const index = loadRtlDailyIndex();
+    const first = (index.snapshots || [])[0];
+    return first ? loadRtlDailySnapshot(first.id) : null;
+  },
 });
 app.use('/api/delivery-transformation', deliveryTransformation.router);
-// Legacy alias used by older BO hub pages — same Live Sheet as employee.html / vin-finder.
-app.get('/api/vin-finder', (req, res) => {
-  const q = new URLSearchParams({
-    q: String((req.query && (req.query.q || req.query.vin || req.query.order)) || '')
-  }).toString();
-  res.redirect(307, `/api/delivery-transformation/vin-finder?${q}`);
-});
 
 /** Shared Sales Report push — same snapshot for every laptop on this server. */
-app.get('/api/report-sheet/region', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const live = activeReportRegion();
+app.get('/api/report-sheet/meta', (_req, res) => {
+  const meta = loadReportSheetMeta();
   res.json({
-    region: live,
-    ...publicReportRegion(live),
-    live,
-    regions: Object.keys(REPORT_REGIONS).map(regionStatusRow)
+    at: meta.at || 0,
+    targetsAt: meta.targetsAt || meta.at || 0,
+    slots: Array.isArray(meta.slots) ? meta.slots : [],
+    hasSales: !!meta.hasSales,
+    hasCancelled: !!meta.hasCancelled,
+    targets: Array.isArray(meta.targets) ? meta.targets : [],
+    accessoriesSettled: Number(meta.accessoriesSettled) || 0,
+    workingDays: Math.max(1, Number(meta.workingDays) || 22),
+    allocationValues: meta.allocationValues && typeof meta.allocationValues === 'object'
+      ? meta.allocationValues
+      : {},
+    gecSlaMinutes: positiveOr(meta.gecSlaMinutes, 5),
+    gecControl: sanitizeGecControl(meta.gecControl),
+    gecControlAt: Number(meta.gecControlAt) || 0,
+    fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {}
   });
-});
-
-app.post('/api/report-sheet/region', (req, res) => {
-  try {
-    const body = req.body || {};
-    const password = String(body.password || '');
-    if (password !== (process.env.END_OF_MONTH_PASSWORD || '1234') && password !== END_OF_MONTH_PASSWORD) {
-      return res.status(403).json({ error: 'Wrong password' });
-    }
-    const region = normReportRegion(body.region);
-    if (!region) return res.status(400).json({ error: 'Unknown region' });
-    writeLiveReportRegion(region);
-    const meta = loadReportSheetMeta(region);
-    if (!Number(meta.at)) {
-      meta.at = Date.now();
-      saveReportSheetMeta(meta, region);
-    }
-    broadcastReportSheetRegionChanged(region);
-    broadcastReportSheetUpdate(Number(meta.at) || Date.now());
-    return res.json({
-      ok: true,
-      region,
-      ...publicReportRegion(region),
-      live: region,
-      at: Number(meta.at) || Date.now()
-    });
-  } catch (err) {
-    console.error('[report-sheet/region]', err);
-    return res.status(500).json({ error: err.message || 'Could not switch region' });
-  }
-});
-
-app.get('/api/report-sheet/meta', (req, res) => {
-  const region = regionFromReq(req);
-  const meta = loadReportSheetMeta(region);
-  res.setHeader('Cache-Control', 'no-store');
-  res.json(decorateReportSheetMeta(meta, region));
-});
-
-/** Khayri assigns which dashboards each viewer can open, per region. Always stored on esal. */
-app.get('/api/report-sheet/viewer-access', (_req, res) => {
-  const users = loadReportViewers();
-  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({
-    viewerAccess: sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id)),
-    users,
-    at: Number(meta.viewerAccessAt) || 0
-  });
-});
-
-app.post('/api/report-sheet/viewer-access', (req, res) => {
-  try {
-    const body = req.body || {};
-    const users = body.users != null ? saveReportViewers(body.users) : loadReportViewers();
-    const ids = users.map((u) => u.id);
-    const viewerAccess = sanitizeViewerAccess(body.viewerAccess, ids);
-    const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-    const at = Date.now();
-    meta.viewerAccess = viewerAccess;
-    meta.viewerAccessAt = at;
-    saveReportSheetMeta(meta, REPORT_MAIN_REGION);
-    return res.json({ ok: true, at, viewerAccess, users });
-  } catch (err) {
-    console.error('[report-sheet/viewer-access]', err);
-    return res.status(500).json({ error: err.message || 'Save failed' });
-  }
-});
-
-app.post('/api/report-sheet/auth', (req, res) => {
-  const body = req.body || {};
-  const user = findReportUser(body.username);
-  const password = String(body.password || '');
-  if (!user || user.active === false || password !== String(user.password || '')) {
-    return res.status(401).json({ error: 'Username or password is incorrect.' });
-  }
-  const users = loadReportViewers();
-  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-  const viewerAccess = sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id));
-  return res.json({
-    ok: true,
-    user: publicReportUser(user),
-    viewerAccess
-  });
-});
-
-app.get('/api/report-sheet/controller-users', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const users = loadControllerUsers();
-  res.json({ users, public: publicControllerUsers(users) });
-});
-
-app.post('/api/report-sheet/controller-users', (req, res) => {
-  try {
-    const saved = saveControllerUsers((req.body && req.body.users) || req.body || {});
-    return res.json({ ok: true, users: saved, public: publicControllerUsers(saved) });
-  } catch (err) {
-    console.error('[report-sheet/controller-users]', err);
-    return res.status(500).json({ error: err.message || 'Save failed' });
-  }
-});
-
-app.post('/api/report-sheet/controller-login', (req, res) => {
-  const slot = String((req.body && req.body.slot) || '').trim();
-  if (!B2C_SLOTS[slot]) return res.status(400).json({ error: 'Unknown controller' });
-  const name = controllerNormName(req.body && req.body.username);
-  const password = String((req.body && req.body.password) || '');
-  const users = loadControllerUsers()[slot] || [];
-  const user = users.find((item) => item.active !== false && controllerNormName(item.name) === name);
-  if (!user || user.password !== password) {
-    return res.status(401).json({ error: 'Name or password is wrong' });
-  }
-  return res.json({ ok: true, slot, user: { id: user.id, name: user.name } });
 });
 
 /** Admin → GEC CONTROL: saves status rules only (pushed files and other settings stay untouched). */
@@ -5481,13 +4642,12 @@ app.post('/api/report-sheet/gec-control', (req, res) => {
     if (body.gecControl != null && !control) {
       return res.status(400).json({ error: 'Invalid GEC CONTROL payload — expected { visitor, lead, conversion } lists' });
     }
-    const region = regionFromReq(req);
-    const meta = loadReportSheetMeta(region);
+    const meta = loadReportSheetMeta();
     const at = Date.now();
     meta.gecControl = control;
     meta.gecControlAt = at;
-    saveReportSheetMeta(meta, region);
-    if (region === activeReportRegion()) broadcastGecControlUpdate(at);
+    saveReportSheetMeta(meta);
+    broadcastGecControlUpdate(at);
     return res.json({ ok: true, at, gecControl: control });
   } catch (err) {
     console.error('[report-sheet/gec-control]', err);
@@ -5495,562 +4655,12 @@ app.post('/api/report-sheet/gec-control', (req, res) => {
   }
 });
 
-const BoeConditions = require('./report-sheet/bo-error-conditions');
-
-function reportSheetBoFileInfo(region) {
-  const fp = reportSheetFilePath('backorder', region);
-  const meta = loadReportSheetMeta(region);
-  const fileName = (meta.fileNames && meta.fileNames.backorder) || 'Back Order';
-  if (!fp || !fs.existsSync(fp)) {
-    return { headers: [], products: [], rowCount: 0, fileName, rows: [] };
-  }
-  try {
-    const XLSX = require('xlsx');
-    const wb = XLSX.readFile(fp, { cellDates: true });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
-    const parsed = BoeConditions.parseMatrix(matrix);
-    const products = BoeConditions.productsFrom(parsed.headers, parsed.rows);
-    const prodHead = BoeConditions.productHeader(parsed.headers);
-    const productCounts = {};
-    (parsed.rows || []).forEach((row) => {
-      const name = BoeConditions.rowValue
-        ? String(BoeConditions.rowValue(row, prodHead) || '').trim()
-        : String((row && row[prodHead]) || '').trim();
-      if (!name) return;
-      productCounts[name] = (productCounts[name] || 0) + 1;
-    });
-    return {
-      headers: parsed.headers || [],
-      products,
-      productCounts,
-      rowCount: (parsed.rows || []).length,
-      fileName,
-      rows: parsed.rows || [],
-    };
-  } catch (err) {
-    return { headers: [], products: [], rowCount: 0, fileName, rows: [], error: err.message || 'Could not read Back Order file' };
-  }
-}
-
-app.get('/api/report-sheet/bo-error-rules', (req, res) => {
-  try {
-    const region = regionFromReq(req);
-    const meta = loadReportSheetMeta(region);
-    const file = reportSheetBoFileInfo(region);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.json({
-      rules: Array.isArray(meta.boErrorRules) ? meta.boErrorRules : [],
-      at: Number(meta.boErrorRulesAt) || 0,
-      file: {
-        headers: file.headers,
-        products: file.products,
-        productCounts: file.productCounts || {},
-        rowCount: file.rowCount,
-        fileName: file.fileName,
-      },
-    });
-  } catch (err) {
-    console.error('[report-sheet/bo-error-rules]', err);
-    return res.status(500).json({ error: err.message || 'Load failed' });
-  }
-});
-
-app.post('/api/report-sheet/bo-error-rules', (req, res) => {
-  try {
-    const body = req.body || {};
-    const region = regionFromReq(req);
-    const rules = BoeConditions.sanitizeRules(body.rules);
-    const meta = loadReportSheetMeta(region);
-    const at = Date.now();
-    meta.boErrorRules = rules;
-    meta.boErrorRulesAt = at;
-    saveReportSheetMeta(meta, region);
-    try {
-      if (region !== REPORT_MAIN_REGION) throw new Error('skip-ann');
-      const annFile = path.join(REPORT_SHEET_DIR, 'announcements.json');
-      if (fs.existsSync(annFile)) {
-        const store = JSON.parse(fs.readFileSync(annFile, 'utf8'));
-        let dirty = false;
-        (store.announcements || []).forEach((ann) => {
-          if (!ann || !ann.ruleId) return;
-          const rule = rules.find((r) => r && r.id === ann.ruleId);
-          if (!rule) return;
-          const next = {
-            products: rule.products || [],
-            conditions: rule.conditions || [],
-            matchMode: rule.matchMode === 'any' ? 'any' : 'all'
-          };
-          if (JSON.stringify(ann.condition || {}) !== JSON.stringify(next)) {
-            ann.condition = next;
-            dirty = true;
-          }
-        });
-        if (dirty) {
-          fs.writeFileSync(annFile, JSON.stringify(store, null, 2), 'utf8');
-        }
-      }
-    } catch (syncErr) {
-      if (syncErr && syncErr.message !== 'skip-ann') {
-        console.error('[announcements] condition sync', syncErr.message || syncErr);
-      }
-    }
-    if (region === activeReportRegion()) broadcastReportSheetUpdate(at);
-    return res.json({ ok: true, at, rules });
-  } catch (err) {
-    console.error('[report-sheet/bo-error-rules]', err);
-    return res.status(500).json({ error: err.message || 'Save failed' });
-  }
-});
-
-app.post('/api/report-sheet/bo-error-rules/test', (req, res) => {
-  try {
-    const rule = (req.body && req.body.rule) || {};
-    const file = reportSheetBoFileInfo(regionFromReq(req));
-    const result = BoeConditions.testTable({ headers: file.headers, rows: file.rows }, rule);
-    return res.json({
-      ...result,
-      fileName: file.fileName,
-      ok: true,
-    });
-  } catch (err) {
-    console.error('[report-sheet/bo-error-rules/test]', err);
-    return res.status(500).json({ error: err.message || 'Test failed' });
-  }
-});
-
-const BOE_BUILTINS_FILE = path.join(REPORT_SHEET_DIR, 'bo-error-builtins.json');
-
-function loadBoeBuiltinsStore() {
-  try {
-    if (!fs.existsSync(BOE_BUILTINS_FILE)) return { rules: null, at: 0 };
-    const parsed = JSON.parse(fs.readFileSync(BOE_BUILTINS_FILE, 'utf8'));
-    return {
-      rules: Array.isArray(parsed && parsed.rules) ? parsed.rules : null,
-      at: Number(parsed && parsed.at) || 0,
-    };
-  } catch (err) {
-    console.error('[report-sheet/bo-error-builtins] load', err.message || err);
-    return { rules: null, at: 0 };
-  }
-}
-
-app.get('/api/report-sheet/bo-error-builtins', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const data = loadBoeBuiltinsStore();
-  return res.json({ ok: true, rules: data.rules, at: data.at });
-});
-
-app.post('/api/report-sheet/bo-error-builtins', (req, res) => {
-  try {
-    const rules = Array.isArray(req.body && req.body.rules) ? req.body.rules : [];
-    const at = Date.now();
-    fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-    const tmp = `${BOE_BUILTINS_FILE}.tmp-${process.pid}-${at}`;
-    fs.writeFileSync(tmp, JSON.stringify({ rules, at }, null, 2), 'utf8');
-    fs.renameSync(tmp, BOE_BUILTINS_FILE);
-    broadcastReportSheetUpdate(at);
-    return res.json({ ok: true, at, rules });
-  } catch (err) {
-    console.error('[report-sheet/bo-error-builtins]', err);
-    return res.status(500).json({ error: err.message || 'Save failed' });
-  }
-});
-
-const YTD_TARGETS_FILE = path.join(REPORT_SHEET_DIR, 'ytd-employee-targets.json');
-const YtdHistory = require('./report-sheet/ytd-history');
-const YTD_HISTORY_FILE = path.join(REPORT_SHEET_DIR, 'ytd-history.json');
-const YTD_SNAPSHOT_DIR = path.join(REPORT_SHEET_DIR, 'ytd-snapshots');
-const YTD_SNAPSHOT_INDEX = path.join(YTD_SNAPSHOT_DIR, 'index.json');
-
-function loadYtdTargets() {
-  try {
-    if (!fs.existsSync(YTD_TARGETS_FILE)) return { months: {} };
-    const data = JSON.parse(fs.readFileSync(YTD_TARGETS_FILE, 'utf8'));
-    if (!data || typeof data !== 'object' || !data.months || typeof data.months !== 'object') return { months: {} };
-    return { months: data.months };
-  } catch (err) {
-    return { months: {} };
-  }
-}
-
-/** Employee monthly targets for YTD Sales. Sales Raw uploads never write this file. */
-app.get('/api/report-sheet/ytd-targets', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  return res.json(loadYtdTargets());
-});
-
-app.post('/api/report-sheet/ytd-targets', (req, res) => {
-  try {
-    const month = String((req.body && req.body.month) || '');
-    if (!/^\d{4}-\d{2}$/.test(month)) {
-      return res.status(400).json({ error: 'Month must be YYYY-MM' });
-    }
-    const incoming = req.body && req.body.employees;
-    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
-      return res.status(400).json({ error: 'employees object required' });
-    }
-    const next = {};
-    Object.keys(incoming).forEach((key) => {
-      const row = incoming[key] || {};
-      const target = Number(row.target);
-      if (!Number.isFinite(target) || target < 0) return;
-      const safeKey = String(key).slice(0, 160);
-      if (!safeKey) return;
-      next[safeKey] = {
-        name: String(row.name || '').slice(0, 160),
-        id: String(row.id || '').slice(0, 40),
-        target,
-      };
-    });
-    const store = loadYtdTargets();
-    store.months[month] = next;
-    fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-    fs.writeFileSync(YTD_TARGETS_FILE, JSON.stringify(store));
-    broadcastReportSheetUpdate(Date.now());
-    return res.json({ ok: true, month, employees: next });
-  } catch (err) {
-    console.error('[report-sheet/ytd-targets]', err);
-    return res.status(500).json({ error: err.message || 'Save failed' });
-  }
-});
-
-function readJsonFile(fp, fallback) {
-  try {
-    if (!fs.existsSync(fp)) return fallback;
-    return JSON.parse(fs.readFileSync(fp, 'utf8'));
-  } catch (err) {
-    return fallback;
-  }
-}
-
-function ytdSheetMatrix(sheet) {
-  if (!sheet || !sheet['!ref']) return [];
-  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false });
-  (sheet['!merges'] || []).forEach((merge) => {
-    const value = rows[merge.s.r] && rows[merge.s.r][merge.s.c];
-    for (let r = merge.s.r; r <= merge.e.r; r += 1) {
-      if (!rows[r]) rows[r] = [];
-      for (let c = merge.s.c; c <= merge.e.c; c += 1) {
-        if (rows[r][c] == null || rows[r][c] === '') rows[r][c] = value == null ? '' : value;
-      }
-    }
-  });
-  return rows;
-}
-
-function ytdCellDate(v) {
-  if (v instanceof Date && !Number.isNaN(v.getTime())) {
-    if (v.getUTCHours() === 0 && v.getUTCMinutes() === 0) return new Date(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate());
-    return new Date(v.getFullYear(), v.getMonth(), v.getDate());
-  }
-  if (typeof v === 'number' && Number.isFinite(v)) {
-    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
-    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  }
-  return null;
-}
-
-function ytdInvoiceRowsFromBuffer(buf) {
-  const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
-  const sheetName = (wb.SheetNames || [])[0];
-  if (!sheetName) return { rows: [], error: 'Sales Raw has no sheets' };
-  const matrix = ytdSheetMatrix(wb.Sheets[sheetName]);
-  if (!matrix.length) return { rows: [], error: 'Sales Raw sheet is empty' };
-  let headerIdx = 0;
-  let best = -1;
-  for (let i = 0; i < Math.min(matrix.length, 40); i += 1) {
-    const cells = (matrix[i] || []).map((c) => String(c || '').trim().toLowerCase());
-    const hits = ['invoice date', 'sales qty', 'sales employee', 'vin'].filter((m) => cells.some((c) => c.includes(m))).length;
-    if (hits > best) { best = hits; headerIdx = i; }
-  }
-  const headers = (matrix[headerIdx] || []).map((h) => String(h || '').trim());
-  const find = (re) => headers.findIndex((h) => re.test(String(h).trim().toLowerCase()));
-  const invoiceIdx = find(/invoice date|inv date/);
-  const qtyIdx = find(/sales qty|sales quantity|^qty$/);
-  const nameIdx = find(/sales employee|salesman name|^salesman$|employee name/);
-  const idIdx = find(/employee id|emp id|salesman id|salesman code|staff id/);
-  const vinIdx = find(/\bvin\b|vin no|chassis/);
-  if (invoiceIdx < 0) return { rows: [], error: 'Invoice Date column was not found in Sales Raw' };
-  const rows = [];
-  for (let r = headerIdx + 1; r < matrix.length; r += 1) {
-    const line = matrix[r] || [];
-    const name = nameIdx >= 0 ? String(line[nameIdx] || '').trim() : '';
-    if (!name) continue;
-    const qtyRaw = qtyIdx >= 0 ? line[qtyIdx] : null;
-    const qtyNum = qtyRaw == null || String(qtyRaw).trim() === '' ? null : Number(String(qtyRaw).replace(/,/g, ''));
-    let reason = '';
-    const invoice = ytdCellDate(line[invoiceIdx]);
-    if (!invoice) reason = 'Blank or invalid Invoice Date';
-    else if (qtyIdx < 0) reason = 'Sales Qty column was not found';
-    else if (!Number.isFinite(qtyNum)) reason = 'Missing Sales Qty';
-    rows.push({
-      name,
-      id: idIdx >= 0 ? String(line[idIdx] || '').trim() : '',
-      invoice,
-      qty: Number.isFinite(qtyNum) ? qtyNum : null,
-      reason,
-      vin: vinIdx >= 0 ? String(line[vinIdx] || '').trim() : '',
-    });
-  }
-  return { rows, sheet: sheetName, invoiceHeader: headers[invoiceIdx] || '' };
-}
-
-function loadYtdHistoryStore() {
-  const data = readJsonFile(YTD_HISTORY_FILE, { imports: [] });
-  return data && Array.isArray(data.imports) ? data : { imports: [] };
-}
-
-function loadYtdSnapshotIndex() {
-  const data = readJsonFile(YTD_SNAPSHOT_INDEX, []);
-  return Array.isArray(data) ? data : [];
-}
-
-function mergeHistoryTargets(parsed) {
-  const store = loadYtdTargets();
-  Object.keys(parsed.months || {}).forEach((month) => {
-    const dest = { ...(store.months[month] || {}) };
-    (parsed.months[month].employees || []).forEach((emp) => {
-      if (emp.target == null) return;
-      const key = emp.id || YtdHistory.looseName(emp.name);
-      if (!key || dest[key]) return;
-      dest[key] = { name: String(emp.name || '').slice(0, 160), id: String(emp.id || '').slice(0, 40), target: emp.target };
-    });
-    store.months[month] = dest;
-  });
-  fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-  fs.writeFileSync(YTD_TARGETS_FILE, JSON.stringify(store));
-}
-
-function createYtdSnapshot(buf, fileName, at) {
-  const crypto = require('crypto');
-  const hash = crypto.createHash('sha1').update(buf).digest('hex');
-  fs.mkdirSync(YTD_SNAPSHOT_DIR, { recursive: true });
-  const index = loadYtdSnapshotIndex();
-  const prior = index.find((row) => row.hash === hash);
-  if (prior) return { ok: true, skipped: true, id: prior.id, at: prior.at };
-  const parsed = ytdInvoiceRowsFromBuffer(buf);
-  if (parsed.error) return { ok: false, error: parsed.error };
-  const history = loadYtdHistoryStore();
-  const latest = history.imports.length ? history.imports[history.imports.length - 1] : null;
-  const years = new Set();
-  parsed.rows.forEach((row) => { if (row.invoice) years.add(row.invoice.getFullYear()); });
-  if (latest && latest.asOf) years.add(Number(String(latest.asOf).slice(0, 4)));
-  const year = years.size ? Math.max(...years) : new Date(at).getFullYear();
-  const agg = YtdHistory.aggregateInvoices(parsed.rows, year);
-  const keys = new Set([...Object.keys(agg), ...Object.keys((latest && latest.months) || {})].filter((key) => key.startsWith(`${year}-`)));
-  const months = {};
-  keys.forEach((key) => {
-    const reportEmployees = latest && latest.months[key] ? latest.months[key].employees : [];
-    const rawMap = agg[key] ? agg[key].employees : new Map();
-    const partial = !!(latest && Array.isArray(latest.partialMonths) && latest.partialMonths.includes(key));
-    const employees = YtdHistory.reconcileMonth(reportEmployees, [...rawMap.values()], partial);
-    const reportValues = reportEmployees.filter((emp) => emp.sales != null);
-    months[key] = {
-      raw: agg[key] ? agg[key].raw : null,
-      unassigned: agg[key] ? agg[key].unassigned : 0,
-      flagged: agg[key] ? agg[key].flagged : 0,
-      report: reportValues.length ? reportValues.reduce((sum, emp) => sum + emp.sales, 0) : null,
-      partial,
-      status: YtdHistory.monthStatus(employees, partial),
-      employees,
-    };
-  });
-  const id = `ytd-${at}-${hash.slice(0, 8)}`;
-  const body = {
-    id, at, fileName: String(fileName || 'Sales Raw').slice(0, 180), hash, year,
-    invoiceHeader: parsed.invoiceHeader, sheet: parsed.sheet, historyId: latest ? latest.id : '',
-    calculation: 'ytd-history-1', months,
-  };
-  const fp = path.join(YTD_SNAPSHOT_DIR, `${id}.json`);
-  fs.writeFileSync(fp, JSON.stringify(body));
-  index.push({ id, at, fileName: body.fileName, hash, year, historyId: body.historyId });
-  fs.writeFileSync(YTD_SNAPSHOT_INDEX, JSON.stringify(index));
-  return { ok: true, id, at, year };
-}
-
-app.get('/api/report-sheet/ytd-history', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const store = loadYtdHistoryStore();
-  const latest = store.imports.length ? store.imports[store.imports.length - 1] : null;
-  return res.json({
-    count: store.imports.length,
-    latest,
-    imports: store.imports.map((row) => ({ id: row.id, at: row.at, fileName: row.fileName, asOf: row.asOf, partialMonths: row.partialMonths || [] })),
-  });
-});
-
-app.post('/api/report-sheet/ytd-history', (req, res) => {
-  try {
-    const body = req.body || {};
-    const givenPassword = String(body.password || '');
-    if (givenPassword && givenPassword !== END_OF_MONTH_PASSWORD) return res.status(403).json({ error: 'Wrong password' });
-    const buf = Buffer.from(String(body.base64 || ''), 'base64');
-    if (!buf.length) return res.status(400).json({ error: 'Upload the Toyota Sales Report workbook' });
-    const crypto = require('crypto');
-    const hash = crypto.createHash('sha1').update(buf).digest('hex');
-    const store = loadYtdHistoryStore();
-    const existing = store.imports.find((row) => row.hash === hash);
-    if (existing) return res.json({ ok: true, duplicate: true, latest: existing });
-    const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
-    const names = wb.SheetNames || [];
-    const ordered = [
-      ...names.filter((n) => /salesman/i.test(n) && /perform/i.test(n)),
-      ...names,
-    ];
-    let parsed = null;
-    let sheetName = '';
-    ordered.forEach((name) => {
-      if (parsed && parsed.ok) return;
-      const attempt = YtdHistory.parsePerformance(ytdSheetMatrix(wb.Sheets[name]), { sheet: name });
-      if (attempt.ok) {
-        parsed = attempt;
-        sheetName = name;
-      } else if (!parsed) parsed = attempt;
-    });
-    if (!parsed || !parsed.ok) {
-      return res.status(400).json({
-        error: `${(parsed && parsed.error) || 'Could not read the workbook'}. Sheets found: ${names.join(', ') || 'none'}`,
-        warnings: parsed && parsed.warnings,
-      });
-    }
-    const at = Date.now();
-    const record = {
-      id: `hist-${at}-${hash.slice(0, 8)}`,
-      at,
-      hash,
-      fileName: String(body.fileName || 'Toyota Sales Report').slice(0, 180),
-      ...parsed,
-    };
-    store.imports.push(record);
-    fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-    fs.writeFileSync(YTD_HISTORY_FILE, JSON.stringify(store));
-    mergeHistoryTargets(parsed);
-    return res.json({ ok: true, latest: record });
-  } catch (err) {
-    console.error('[report-sheet/ytd-history]', err);
-    return res.status(500).json({ error: err.message || 'Import failed. Nothing was saved.' });
-  }
-});
-
-const YTD_MONTHS_FILE = path.join(REPORT_SHEET_DIR, 'ytd-months.json');
-
-function loadYtdMonths() {
-  const data = readJsonFile(YTD_MONTHS_FILE, { months: {} });
-  return data && data.months && typeof data.months === 'object' ? { months: data.months } : { months: {} };
-}
-
-function saveYtdMonths(store) {
-  fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-  fs.writeFileSync(YTD_MONTHS_FILE, JSON.stringify(store));
-}
-
-/** YTD past months, pushed one month at a time from the Admin page. Pushing a month replaces only that month. */
-app.get('/api/report-sheet/ytd-months', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  return res.json(loadYtdMonths());
-});
-
-app.post('/api/report-sheet/ytd-months', (req, res) => {
-  try {
-    const body = req.body || {};
-    const givenPassword = String(body.password || '');
-    if (givenPassword && givenPassword !== END_OF_MONTH_PASSWORD) return res.status(403).json({ error: 'Wrong password' });
-    const month = String(body.month || '');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Choose the month first (YYYY-MM)' });
-    const buf = Buffer.from(String(body.base64 || ''), 'base64');
-    if (!buf.length) return res.status(400).json({ error: 'Upload the YTD sales file for this month' });
-    const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
-    const names = wb.SheetNames || [];
-    const ordered = [
-      ...names.filter((n) => /salesman/i.test(n) && /perform/i.test(n)),
-      ...names,
-    ];
-    let parsed = null;
-    let sheetName = '';
-    ordered.forEach((name) => {
-      if (parsed && parsed.ok) return;
-      const attempt = YtdHistory.parsePerformance(ytdSheetMatrix(wb.Sheets[name]), { sheet: name });
-      if (attempt.ok) {
-        parsed = attempt;
-        sheetName = name;
-      } else if (!parsed) parsed = attempt;
-    });
-    if (!parsed || !parsed.ok) {
-      return res.status(400).json({
-        error: `${(parsed && parsed.error) || 'Could not read the workbook'}. Sheets found: ${names.join(', ') || 'none'}`,
-        warnings: parsed && parsed.warnings,
-      });
-    }
-    const entry = parsed.months && parsed.months[month];
-    if (!entry || !Array.isArray(entry.employees) || !entry.employees.length) {
-      const available = Object.keys(parsed.months || {}).sort();
-      return res.status(400).json({ error: `This file has no data for ${month}. Months found in the file: ${available.join(', ') || 'none'}` });
-    }
-    const employees = entry.employees.map((emp) => ({
-      id: String(emp.id || '').slice(0, 40),
-      name: String(emp.name || '').slice(0, 160),
-      target: emp.target == null ? null : Number(emp.target),
-      sales: emp.sales == null ? null : Number(emp.sales),
-    })).filter((emp) => emp.name || emp.id);
-    if (!employees.length) return res.status(400).json({ error: `This file has no employee rows for ${month}` });
-    const store = loadYtdMonths();
-    const at = Date.now();
-    store.months[month] = {
-      at,
-      fileName: String(body.fileName || 'YTD sales').slice(0, 180),
-      sheet: sheetName || parsed.sheet || '',
-      employees,
-    };
-    saveYtdMonths(store);
-    broadcastReportSheetUpdate(at);
-    return res.json({ ok: true, month, at, count: employees.length, months: Object.keys(store.months).sort() });
-  } catch (err) {
-    console.error('[report-sheet/ytd-months]', err);
-    return res.status(500).json({ error: err.message || 'YTD month was not published. Nothing was saved.' });
-  }
-});
-
-app.post('/api/report-sheet/ytd-months/remove', (req, res) => {
-  try {
-    const body = req.body || {};
-    const givenPassword = String(body.password || '');
-    if (givenPassword && givenPassword !== END_OF_MONTH_PASSWORD) return res.status(403).json({ error: 'Wrong password' });
-    const month = String(body.month || '');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Month must be YYYY-MM' });
-    const store = loadYtdMonths();
-    if (!store.months[month]) return res.status(404).json({ error: `No pushed data for ${month}` });
-    delete store.months[month];
-    saveYtdMonths(store);
-    broadcastReportSheetUpdate(Date.now());
-    return res.json({ ok: true, month, months: Object.keys(store.months).sort() });
-  } catch (err) {
-    console.error('[report-sheet/ytd-months/remove]', err);
-    return res.status(500).json({ error: err.message || 'Could not remove the month' });
-  }
-});
-
-app.get('/api/report-sheet/ytd-snapshots', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  return res.json({ snapshots: loadYtdSnapshotIndex() });
-});
-
-app.get('/api/report-sheet/ytd-snapshots/:id', (req, res) => {
-  const id = String(req.params.id || '');
-  if (!/^ytd-\d+-[a-f0-9]{8}$/.test(id)) return res.status(400).json({ error: 'Unknown snapshot' });
-  const fp = path.join(YTD_SNAPSHOT_DIR, `${id}.json`);
-  if (!fs.existsSync(fp)) return res.status(404).json({ error: 'That snapshot could not be loaded.' });
-  res.setHeader('Cache-Control', 'no-store');
-  return res.sendFile(fp);
-});
-
 app.get('/api/report-sheet/file/:slot', (req, res) => {
-  const region = regionFromReq(req);
-  const fp = reportSheetFilePath(req.params.slot, region);
+  const fp = reportSheetFilePath(req.params.slot);
   if (!fp || !fs.existsSync(fp)) {
     return res.status(404).json({ error: 'File not found' });
   }
-  const meta = loadReportSheetMeta(region);
+  const meta = loadReportSheetMeta();
   const slot = reportSlotId(req.params.slot);
   const name = (meta.fileNames && meta.fileNames[slot]) || `${slot}.xlsx`;
   res.setHeader('Content-Type', 'application/octet-stream');
@@ -6100,121 +4710,9 @@ function lexusCategory(text) {
   const s = lexusStr(text).toLowerCase();
   if (!s) return 'progress';
   if (/cancel/.test(s)) return 'cancelled';
-  if (/\bpayment\b|\bpaid\b/.test(s)) return 'delivered';
   if (/\b(not|un|non)[\s-]*deliver/.test(s)) return 'progress';
   if (/deliver/.test(s)) return 'delivered';
   return 'progress';
-}
-
-const CONTROLLER_USERS_FILE = path.join(PERSISTENT_ROOT, 'controller-users.json');
-const CONTROLLER_LOG_STATUSES = Object.freeze(['Payment', 'Cancelled', 'In progress']);
-const DEFAULT_CONTROLLER_USERS = {
-  toyotaB2c: [
-    { id: 'mohammed-alfadul', name: 'Mohammed Alfadul', password: '1234', active: true },
-    { id: 'mohannad-alyoubi', name: 'Mohannad Alyoubi', password: '1234', active: true }
-  ],
-  lexusB2c: [
-    { id: 'hamid-saeed', name: 'Hamid Saeed', password: '1234', active: true }
-  ]
-};
-
-function controllerNormName(value) {
-  return String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
-}
-function controllerUserId(name, used) {
-  let base = controllerNormName(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'user';
-  let id = base;
-  let n = 2;
-  while (used.has(id)) {
-    id = `${base}-${n}`;
-    n += 1;
-  }
-  used.add(id);
-  return id;
-}
-function sanitizeControllerUser(raw, used, fallback) {
-  const name = String((raw && raw.name) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  if (!name) return null;
-  const prevPass = fallback && fallback.password ? String(fallback.password) : '';
-  const password = String((raw && raw.password) || prevPass || '').slice(0, 80);
-  if (!password) return null;
-  const id = String((raw && raw.id) || '').trim().slice(0, 80);
-  return {
-    id: id && !used.has(id) ? (used.add(id), id) : controllerUserId(name, used),
-    name,
-    password,
-    active: raw && raw.active === false ? false : true
-  };
-}
-function sanitizeControllerUsers(raw) {
-  const out = { toyotaB2c: [], lexusB2c: [] };
-  ['toyotaB2c', 'lexusB2c'].forEach((slot) => {
-    const used = new Set();
-    const list = Array.isArray(raw && raw[slot]) ? raw[slot] : [];
-    const defaults = DEFAULT_CONTROLLER_USERS[slot] || [];
-    list.forEach((item, i) => {
-      const user = sanitizeControllerUser(item, used, defaults[i]);
-      if (user) out[slot].push(user);
-    });
-  });
-  return out;
-}
-function loadControllerUsers() {
-  try {
-    if (fs.existsSync(CONTROLLER_USERS_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(CONTROLLER_USERS_FILE, 'utf8'));
-      const next = sanitizeControllerUsers(parsed);
-      if (next.toyotaB2c.length || next.lexusB2c.length) return next;
-    }
-  } catch { /* seed defaults */ }
-  return saveControllerUsers(DEFAULT_CONTROLLER_USERS);
-}
-function saveControllerUsers(data) {
-  fs.mkdirSync(path.dirname(CONTROLLER_USERS_FILE), { recursive: true });
-  const next = sanitizeControllerUsers(data);
-  const tmp = `${CONTROLLER_USERS_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
-  fs.renameSync(tmp, CONTROLLER_USERS_FILE);
-  return next;
-}
-function publicControllerUsers(data) {
-  const map = (list) => (list || []).filter((u) => u.active !== false).map((u) => ({ id: u.id, name: u.name }));
-  return { toyotaB2c: map(data.toyotaB2c), lexusB2c: map(data.lexusB2c) };
-}
-function normalizeLogStatus(value) {
-  const s = String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (s === 'payment' || s === 'paid') return 'Payment';
-  if (s === 'cancelled' || s === 'canceled' || s === 'cancel') return 'Cancelled';
-  if (s === 'in progress' || s === 'progress' || s === 'in-progress') return 'In progress';
-  return '';
-}
-function orderKeyBase(key) {
-  return String(key || '').replace(/#\d+$/, '');
-}
-function rehomeB2cTracker(slot, buf) {
-  let book = null;
-  try { book = buf ? readLexusB2c(buf) : null; } catch { book = null; }
-  if (!book || !book.rows.length) return;
-  const data = loadB2cTracker(slot);
-  const fileKeys = new Set(book.rows.map((row) => row.key));
-  let changed = false;
-  book.rows.forEach((row) => {
-    if (data.orders[row.key]) return;
-    const base = orderKeyBase(row.key);
-    const oldKey = Object.keys(data.orders).find((key) => (
-      key !== row.key
-      && orderKeyBase(key) === base
-      && !fileKeys.has(key)
-    ));
-    if (!oldKey) return;
-    data.orders[row.key] = data.orders[oldKey];
-    delete data.orders[oldKey];
-    changed = true;
-  });
-  if (!changed) return;
-  data.at = Date.now();
-  saveB2cTracker(slot, data);
-  broadcastB2cTracker(slot, data.at, book.rows.map((row) => row.key).slice(0, 50));
 }
 
 function readLexusB2c(buf) {
@@ -6280,9 +4778,8 @@ function writeLexusB2c(parsed, headerRow, lines) {
 }
 
 /**
- * New Lexus/Toyota B2C file + the one already on the server → one file:
- * matching orders take the new values, new orders are added, orders missing from the
- * new file are removed. Tracker edits/notes stay in JSON overlays (not the workbook).
+ * New Lexus B2C file + the one already on the server → one file:
+ * orders in both take the new values, orders only in the old file stay, new orders are added.
  * Orders closed at End of month are not brought back while the new file still shows them delivered / cancelled.
  */
 function mergeLexusB2c(prevBuf, nextBuf, archived, label = 'Lexus') {
@@ -6306,7 +4803,7 @@ function mergeLexusB2c(prevBuf, nextBuf, archived, label = 'Lexus') {
 
   const out = [];
   const used = new Set();
-  const summary = { added: 0, updated: 0, kept: 0, removed: 0, skipped: 0, total: 0 };
+  const summary = { added: 0, updated: 0, kept: 0, skipped: 0, total: 0 };
   next.rows.forEach((row) => {
     const old = prevByKey.get(row.key);
     const status = next.statusCol >= 0 ? row.line[next.statusCol] : '';
@@ -6324,8 +4821,10 @@ function mergeLexusB2c(prevBuf, nextBuf, archived, label = 'Lexus') {
   if (prev) {
     prev.rows.forEach((row) => {
       if (used.has(row.key)) return;
-      // Dropped from the new Admin Push file — remove from the live workbook.
-      summary.removed += 1;
+      const line = new Array(width).fill('');
+      fillFromPrev(row, line);
+      out.push(line);
+      summary.kept += 1;
     });
   }
   summary.total = out.length;
@@ -6353,83 +4852,56 @@ function pushLexusB2c(prevBuf, prevName, buf, name, slot = 'lexusB2c') {
   return { buffer: merged.buffer, name: name.replace(/\.(csv|xls|xlsx|xlsm)$/i, '') + '.xlsx', summary: merged.summary };
 }
 
-app.post('/api/report-sheet/push', async (req, res) => {
+app.post('/api/report-sheet/push', (req, res) => {
   try {
     ensureReportSheetDirs();
     ensureRtlDayRollover();
     const body = req.body || {};
     const at = Date.now();
-    const wanted = body.region != null && String(body.region).trim() !== ''
-      ? normReportRegion(body.region)
-      : activeReportRegion();
-    if (body.region != null && String(body.region).trim() !== '' && !wanted) {
-      return res.status(400).json({ error: 'Unknown region' });
-    }
-    const region = wanted || activeReportRegion();
-    const live = activeReportRegion();
-    const isEsal = region === REPORT_MAIN_REGION;
     const filesIn = body.files && typeof body.files === 'object' ? body.files : {};
+    const fileNames = {};
     const slots = [];
-    const prevMeta = loadReportSheetMeta(region);
-    const esalMeta = loadReportSheetMeta(REPORT_MAIN_REGION);
+    const prevMeta = loadReportSheetMeta();
     const pushedControl = sanitizeGecControl(body.gecControl);
     const prevControl = sanitizeGecControl(prevMeta.gecControl);
     const controlChanged = !!pushedControl && JSON.stringify(pushedControl) !== JSON.stringify(prevControl);
 
-    // A Push only replaces the workbooks included in this upload.
-    // Files the admin did not send stay on disk, including E-Sales and Back Order.
-    const prevFiles = {};
+    // B2C files (Lexus · Toyota) are cumulative: a Push merges into them and never drops them.
+    const prevB2c = {};
     const b2cMerge = {};
-    REPORT_SLOT_IDS.forEach((id) => {
-      const fp = reportSheetFilePath(id, region);
-      prevFiles[id] = {
+    B2C_SLOT_IDS.forEach((id) => {
+      const fp = reportSheetFilePath(id);
+      prevB2c[id] = {
         fp,
         buf: fs.existsSync(fp) ? fs.readFileSync(fp) : null,
         name: (prevMeta.fileNames && prevMeta.fileNames[id]) || `${id}.xlsx`,
       };
+      b2cMerge[id] = null;
     });
-    B2C_SLOT_IDS.forEach((id) => { b2cMerge[id] = null; });
 
-    const fileNames = { ...(prevMeta.fileNames || {}) };
+    clearReportSheetFiles();
+
     let rtlSnapshot = null;
-    let ytdPushSnapshot = null;
-    let deliveryRtl = null;
 
     for (const id of REPORT_SLOT_IDS) {
       const entry = filesIn[id];
-      if (!entry || !entry.base64) {
-        if (prevFiles[id].buf) slots.push(id);
-        continue;
-      }
+      if (!entry || !entry.base64) continue;
       let buf = Buffer.from(String(entry.base64), 'base64');
-      if (!buf.length) {
-        if (prevFiles[id].buf) slots.push(id);
-        continue;
-      }
+      if (!buf.length) continue;
       let name = String(entry.name || `${id}.xlsx`).trim() || `${id}.xlsx`;
       if (B2C_SLOTS[id]) {
-        const prev = prevFiles[id];
+        const prev = prevB2c[id];
         const merged = pushLexusB2c(prev.buf, prev.name, buf, name, id);
         buf = merged.buffer;
         name = merged.name;
         b2cMerge[id] = merged.summary;
       }
-      const fp = reportSheetFilePath(id, region);
+      const fp = reportSheetFilePath(id);
       fs.writeFileSync(fp, buf);
       fileNames[id] = name;
       slots.push(id);
-      if (isEsal && B2C_SLOTS[id]) rehomeB2cTracker(id, buf);
 
-      if (isEsal && id === 'sales') {
-        try {
-          ytdPushSnapshot = createYtdSnapshot(buf, name, at);
-        } catch (snapErr) {
-          console.error('[report-sheet/push] YTD snapshot', snapErr);
-          ytdPushSnapshot = { ok: false, error: snapErr.message || 'YTD snapshot was not saved' };
-        }
-      }
-
-      if (isEsal && id === 'rtl') {
+      if (id === 'rtl') {
         try {
           const vehicles = scanRtlStockBuffer(buf);
           // Live Push always archives as TODAY (Riyadh) only — past schedule days stay on Data Uploader day files.
@@ -6441,59 +4913,31 @@ app.post('/api/report-sheet/push', async (req, res) => {
             excelBuffer: buf,
             at
           });
+          try {
+            const { applyRtlPush } = require('./delivery-transformation/lib/rtl-sync');
+            rtlSnapshot.deliverySync = applyRtlPush(deliveryTransformation.store, rtlSnapshot.vehicles, {
+              id: rtlSnapshot.id,
+              at: rtlSnapshot.at,
+              fileName: name,
+              date: rtlSnapshot.date,
+            });
+          } catch (syncErr) {
+            console.error('[delivery-transformation] rtl sync', syncErr);
+            rtlSnapshot.deliverySync = { ok: false, error: syncErr.message || 'Sync failed' };
+          }
         } catch (snapErr) {
           console.error('[report-sheet/push] RTL snapshot', snapErr);
-        }
-        try {
-          deliveryRtl = deliveryTransformation.syncFromRtlPush({
-            buffer: buf,
-            fileName: name,
-            pushId: rtlSnapshot && rtlSnapshot.id,
-            at,
-            source: 'admin-push',
-            fileDate: todayIsoRiyadh(),
-          });
-        } catch (syncErr) {
-          console.error('[report-sheet/push] delivery RTL sync', syncErr);
-          deliveryRtl = { ok: false, error: syncErr.message || 'Delivery Transformation sync failed' };
         }
       }
     }
 
-    const remoteUrl = String(process.env.DELIVERY_RTL_SYNC_URL || '').trim();
-    const remoteSecret = String(process.env.DELIVERY_RTL_SYNC_SECRET || '').trim();
-    if (isEsal && deliveryRtl && deliveryRtl.ok && remoteUrl && remoteSecret && filesIn.rtl && filesIn.rtl.base64) {
-      try {
-        const remoteRes = await fetch(remoteUrl, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-rtl-sync-secret': remoteSecret,
-          },
-          body: JSON.stringify({
-            base64: filesIn.rtl.base64,
-            fileName: fileNames.rtl,
-            pushId: rtlSnapshot && rtlSnapshot.id,
-            at,
-            fileDate: todayIsoRiyadh(),
-            source: 'admin-push',
-          }),
-          signal: AbortSignal.timeout(15000),
-        });
-        const remoteBody = await remoteRes.json().catch(() => ({}));
-        deliveryRtl = {
-          ...deliveryRtl,
-          remote: remoteRes.ok
-            ? { ok: true, status: remoteRes.status, uniqueVins: remoteBody.uniqueVins }
-            : { ok: false, status: remoteRes.status, error: remoteBody.error || remoteBody.message || 'Remote sync was not confirmed' },
-        };
-      } catch (remoteErr) {
-        deliveryRtl = {
-          ...deliveryRtl,
-          remote: { ok: false, error: remoteErr.message || 'Remote RTL sync failed' },
-        };
-      }
-    }
+    B2C_SLOT_IDS.forEach((id) => {
+      const prev = prevB2c[id];
+      if (!prev.buf || slots.includes(id)) return;
+      fs.writeFileSync(prev.fp, prev.buf);
+      fileNames[id] = prev.name;
+      slots.push(id);
+    });
 
     const meta = {
       at,
@@ -6504,117 +4948,32 @@ app.post('/api/report-sheet/push', async (req, res) => {
       targets: Array.isArray(body.targets) ? body.targets : [],
       accessoriesSettled: Math.max(0, Number(body.accessoriesSettled) || 0),
       workingDays: Math.max(1, Number(body.workingDays) || 22),
-      channelTargets: body.channelTargets && typeof body.channelTargets === 'object'
-        ? sanitizeChannelTargets(body.channelTargets)
-        : sanitizeChannelTargets(prevMeta.channelTargets),
       allocationValues: body.allocationValues && typeof body.allocationValues === 'object'
         ? body.allocationValues
         : {},
-      allocationSuffixes: body.allocationSuffixes && typeof body.allocationSuffixes === 'object'
-        ? sanitizeAllocationSuffixes(body.allocationSuffixes)
-        : sanitizeAllocationSuffixes(prevMeta.allocationSuffixes),
-      allocationCatalog: body.allocationCatalog != null
-        ? sanitizeAllocationCatalog(body.allocationCatalog)
-        : sanitizeAllocationCatalog(prevMeta.allocationCatalog),
       gecSlaMinutes: positiveOr(body.gecSlaMinutes, 5),
       gecControl: pushedControl || prevControl,
       gecControlAt: controlChanged ? at : (Number(prevMeta.gecControlAt) || 0),
-      fileNames,
-      region,
-      viewerAccess: sanitizeViewerAccess(esalMeta.viewerAccess),
-      viewerAccessAt: Number(esalMeta.viewerAccessAt) || 0
+      fileNames
     };
-    if (isEsal) {
-      meta.viewerAccess = sanitizeViewerAccess(
-        body.viewerAccess != null ? body.viewerAccess : esalMeta.viewerAccess
-      );
-      meta.viewerAccessAt = Number(esalMeta.viewerAccessAt) || 0;
-    } else {
-      delete meta.viewerAccess;
-      delete meta.viewerAccessAt;
-    }
-    saveReportSheetMeta(meta, region);
-    if (region === live) broadcastReportSheetUpdate(at);
-    // Do NOT rebuild reserved live VIN rows here (that would wipe statuses/notes).
-    // When Back Order is pushed, notify reserved clients so Q1–Q3 recompute from the new BO file.
-    if (isEsal && slots.includes('backorder')) {
-      try {
-        const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
-        if (boPath && fs.existsSync(boPath)) {
-          const hubDir = path.join(PERSISTENT_ROOT, 'bo-data');
-          fs.mkdirSync(hubDir, { recursive: true });
-          const hubFile = path.join(hubDir, 'bo-data.json');
-          const wb = XLSX.read(fs.readFileSync(boPath), { type: 'buffer' });
-          const sheetName = (wb.SheetNames || [])[0] || '';
-          const sheet = sheetName ? wb.Sheets[sheetName] : null;
-          const matrix = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) : [];
-          const headers = (matrix[0] || []).map((h) => String(h == null ? '' : h).trim());
-          const rows = [];
-          for (let r = 1; r < matrix.length; r += 1) {
-            const line = matrix[r] || [];
-            if (!line.some((cell) => String(cell == null ? '' : cell).trim())) continue;
-            const obj = {};
-            headers.forEach((h, i) => {
-              if (!h) return;
-              obj[h] = line[i] == null ? '' : line[i];
-            });
-            rows.push(obj);
-          }
-          const payload = {
-            filename: fileNames.backorder || 'Back Order.xlsx',
-            sheetName,
-            sheets: wb.SheetNames || [],
-            rowCount: rows.length,
-            uploadedAt: new Date(at).toISOString(),
-            headers,
-            rows
-          };
-          fs.writeFileSync(hubFile, JSON.stringify(payload, null, 2), 'utf8');
-        }
-      } catch (hubErr) {
-        console.error('[report-sheet/push] hub BO mirror failed', hubErr.message || hubErr);
-      }
-      broadcastReservedOrdersUpdate(at);
-    }
-    if (region === 'jubail' && (filesIn.backorder || filesIn.reserved || filesIn.rtl)) {
-      broadcastReservedJubailUpdate(at);
-    }
-    try {
-      const month = reservedOrdersApi.localStamp(new Date()).slice(0, 7);
-      const snap = {
-        region,
-        month,
-        workingDays: Math.max(1, Number(meta.workingDays) || 22),
-        employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
-          name: String((e && e.name) || ''),
-          target: Math.max(0, Number(e && e.target) || 0),
-          vacation: !!(e && e.vacation)
-        })) : []
-      };
-      const hub = region === 'jubail' ? reservedOrdersJubailHub : reservedOrdersHub;
-      if (hub && typeof hub.freezeDailyTrackerMonth === 'function') hub.freezeDailyTrackerMonth(snap, false);
-    } catch (freezeErr) {
-      console.error('[daily-tracker] freeze on push failed', freezeErr.message || freezeErr);
-    }
+    saveReportSheetMeta(meta);
+    broadcastReportSheetUpdate(at);
     return res.json({
       ok: true,
       at,
       slots,
       hasSales: meta.hasSales,
       hasCancelled: meta.hasCancelled,
-      region,
-      live: region === live,
       lexusB2c: b2cMerge.lexusB2c,
       toyotaB2c: b2cMerge.toyotaB2c,
-      ytdSnapshot: ytdPushSnapshot,
-      deliveryRtl,
       rtlDaily: rtlSnapshot
         ? {
           id: rtlSnapshot.id,
           date: rtlSnapshot.date,
           count: rtlSnapshot.count,
           at: rtlSnapshot.at,
-          excelSaved: rtlSnapshot.excelSaved
+          excelSaved: rtlSnapshot.excelSaved,
+          deliverySync: rtlSnapshot.deliverySync || null
         }
         : null
     });
@@ -6624,27 +4983,18 @@ app.post('/api/report-sheet/push', async (req, res) => {
   }
 });
 
-app.post('/api/report-sheet/clear', (req, res) => {
+app.post('/api/report-sheet/clear', (_req, res) => {
   try {
-    const region = regionFromReq(req);
-    clearReportSheetFiles(region);
-    const prev = loadReportSheetMeta(region);
-    const esal = loadReportSheetMeta(REPORT_MAIN_REGION);
+    clearReportSheetFiles();
+    const prev = loadReportSheetMeta();
     const meta = defaultReportSheetMeta();
     meta.at = Date.now();
     // GEC CONTROL is configuration, not pushed data — keep it.
     meta.gecControl = sanitizeGecControl(prev.gecControl);
     meta.gecControlAt = Number(prev.gecControlAt) || 0;
-    if (region === REPORT_MAIN_REGION) {
-      meta.viewerAccess = sanitizeViewerAccess(esal.viewerAccess);
-      meta.viewerAccessAt = Number(esal.viewerAccessAt) || 0;
-    } else {
-      delete meta.viewerAccess;
-      delete meta.viewerAccessAt;
-    }
-    saveReportSheetMeta(meta, region);
-    if (region === activeReportRegion()) broadcastReportSheetUpdate(meta.at);
-    return res.json({ ok: true, at: meta.at, region, live: region === activeReportRegion() });
+    saveReportSheetMeta(meta);
+    broadcastReportSheetUpdate(meta.at);
+    return res.json({ ok: true, at: meta.at });
   } catch (err) {
     console.error('[report-sheet/clear]', err);
     return res.status(500).json({ error: err.message || 'Clear failed' });
@@ -6733,8 +5083,8 @@ app.post(`${api}/seen`, (req, res) => {
 });
 
 /**
- * body: { key, by, edits?: { [header]: string|null }, note?: string, status?: string, followUp?: true }
- * A follow-up must come with a status (Payment / Cancelled / In progress) and a note.
+ * body: { key, by, edits?: { [header]: string|null }, note?: string, followUp?: true }
+ * A follow-up must come with an updated note (non-empty and different from the saved one).
  */
 app.post(`${api}/order`, (req, res) => {
   try {
@@ -6744,14 +5094,11 @@ app.post(`${api}/order`, (req, res) => {
     const by = lexusText(body.by, 60).trim();
     const data = loadB2cTracker(slot);
     const existing = data.orders[key] || {};
-    const logStatus = normalizeLogStatus(body.status);
     if (body.followUp === true) {
       const next = body.note === undefined ? '' : lexusText(body.note, 4000).trim();
-      if (!logStatus) return res.status(400).json({ error: 'Choose Payment, Cancelled, or In progress' });
-      if (!next) return res.status(400).json({ error: 'Write a note before recording a follow-up' });
-      const last = Array.isArray(existing.followUps) ? existing.followUps[existing.followUps.length - 1] : null;
-      if (last && lexusText(last.note, 4000).trim() === next && normalizeLogStatus(last.status) === logStatus) {
-        return res.status(400).json({ error: 'Change the status or the note before saving again' });
+      if (!next) return res.status(400).json({ error: 'Update the notes before recording a follow-up' });
+      if (next === lexusText(existing.note, 4000).trim()) {
+        return res.status(400).json({ error: 'The notes were not changed — update them before recording a follow-up' });
       }
     }
     const at = Date.now();
@@ -6769,10 +5116,9 @@ app.post(`${api}/order`, (req, res) => {
       entry.edits = edits;
     }
     if (body.note !== undefined) entry.note = lexusText(body.note, 4000);
-    if (logStatus) entry.logStatus = logStatus;
     if (body.followUp === true) {
       const list = Array.isArray(entry.followUps) ? entry.followUps : [];
-      list.push({ at, by, note: entry.note || '', status: entry.logStatus || logStatus || '' });
+      list.push({ at, by, note: entry.note || '' });
       entry.followUps = list.slice(-200);
     }
     entry.updatedAt = at;
@@ -6977,7 +5323,6 @@ app.post('/api/report-sheet/end-of-month', (req, res) => {
 app.get('/api/rtl-daily/meta', (_req, res) => {
   try {
     ensureRtlDayRollover();
-    const pruned = pruneRtlDailyOutsideCurrentMonth();
     const hydrated = rehydrateRtlFromByDayMirrors();
     const index = loadRtlDailyIndex();
     const activeByDay = index.activeByDay || {};
@@ -6992,9 +5337,7 @@ app.get('/api/rtl-daily/meta', (_req, res) => {
       persistentRoot: PERSISTENT_ROOT,
       archiveDir: RTL_DAILY_DIR,
       byDayDir: path.join(RTL_DAILY_DIR, 'by-day'),
-      rehydratedDays: Number(hydrated && hydrated.restored) || 0,
-      storedMonth: todayIsoRiyadh().slice(0, 7),
-      prunedDays: Number(pruned && pruned.removed) || 0
+      rehydratedDays: Number(hydrated && hydrated.restored) || 0
     });
   } catch (err) {
     console.error('[rtl-daily/meta]', err);
@@ -7035,7 +5378,6 @@ app.get('/api/rtl-daily/by-day/:date/excel', (req, res) => {
 app.get('/api/rtl-daily/active-month', (req, res) => {
   try {
     ensureRtlDayRollover();
-    pruneRtlDailyOutsideCurrentMonth();
     rehydrateRtlFromByDayMirrors();
     const month = String(req.query.month || '').trim();
     const pack = loadRtlActiveMonth(month);
@@ -7170,9 +5512,6 @@ app.post('/api/rtl-daily/save', (req, res) => {
   try {
     const body = req.body || {};
     const dateKey = normalizeDateKey(body.date) || todayIsoRiyadh();
-    if (dateKey.slice(0, 7) !== todayIsoRiyadh().slice(0, 7)) {
-      return res.status(400).json({ error: 'Only this month is stored. Last month has been removed.' });
-    }
     const vehiclesIn = Array.isArray(body.vehicles) ? body.vehicles : [];
     const source = String(body.source || 'uploader').trim() || 'uploader';
     let excelBuffer = null;
@@ -7193,7 +5532,7 @@ app.post('/api/rtl-daily/save', (req, res) => {
     let vehicles = vehiclesIn;
     if (excelBuffer && excelBuffer.length) {
       try {
-        const scanned = scanRtlStockBuffer(excelBuffer, { firstSheetOnly: true });
+        const scanned = scanRtlStockBuffer(excelBuffer);
         if (scanned.length) vehicles = scanned;
       } catch (scanErr) {
         console.error('[rtl-daily/save] excel rescan failed, using client vehicles', scanErr);
@@ -7208,7 +5547,7 @@ app.post('/api/rtl-daily/save', (req, res) => {
     });
     const age0 = (snap.vehicles || []).filter((v) => {
       const a = String(v?.age ?? '').trim();
-      if (!a) return false;
+      if (!a) return true;
       const n = Number(String(a).replace(/[, ]/g, ''));
       return Number.isFinite(n) ? n === 0 : a === '0';
     }).length;
@@ -9508,302 +7847,6 @@ app.get('/', (_req, res) => {
 
 loadStore();
 
-/**
- * Toyota Back Order file uploaded on bo-hub/bo-data-admin.html (stored by bo-data-api as bo-data/bo-data.json).
- * Reserved Orders reads it for the queue position; the Report Sheet's own Back Order slot is only the fallback.
- */
-function readBoHubToyota() {
-  try {
-    const file = path.join(PERSISTENT_ROOT, 'bo-data', 'bo-data.json');
-    if (!fs.existsSync(file)) return null;
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!data || !Array.isArray(data.rows) || !data.rows.length) return null;
-    return {
-      headers: Array.isArray(data.headers) ? data.headers : [],
-      rows: data.rows,
-      sheetName: data.sheetName || '',
-      fileName: data.filename || '',
-      updatedAt: data.uploadedAt || ''
-    };
-  } catch {
-    return null;
-  }
-}
-
-// Seed persistent report-sheet / reserved-orders files BEFORE attaching the reserved-orders
-// API so ensureStaff never boots against an empty volume and then overwrites real rights.
-try {
-  seedReportSheetFromGitBackup();
-} catch (err) {
-  console.error('[report-sheet] early git seed failed', err);
-}
-
-// Announcement feature (own store only — never writes reserved/BO live files).
-const announcementHooks = {
-  sessionUser: null,
-  employeeNames: null,
-  broadcast: null,
-};
-try {
-  const createAnnouncementsRouter = require('./announcements-server');
-  app.use('/api/announcements', createAnnouncementsRouter({
-    express,
-    dataFile: path.join(REPORT_SHEET_DIR, 'announcements.json'),
-    adminPassword: process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
-    sessionUser(token) {
-      return typeof announcementHooks.sessionUser === 'function'
-        ? announcementHooks.sessionUser(token)
-        : null;
-    },
-    employeeNames(user) {
-      return typeof announcementHooks.employeeNames === 'function'
-        ? announcementHooks.employeeNames(user)
-        : [user && user.name, user && user.matchedSalesman].concat((user && user.editFor) || []);
-    },
-    broadcast() {
-      if (typeof announcementHooks.broadcast === 'function') announcementHooks.broadcast();
-    },
-    getBackOrderTable() {
-      const empty = { headers: [], rows: [], fileName: '' };
-      try {
-        const boPath = typeof reportSheetFilePath === 'function' ? reportSheetFilePath('backorder', REPORT_MAIN_REGION) : null;
-        if (boPath && fs.existsSync(boPath)) {
-          const table = reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
-          if ((table.rows || []).length) {
-            const meta = typeof loadReportSheetMeta === 'function' ? loadReportSheetMeta(REPORT_MAIN_REGION) : {};
-            return {
-              headers: table.headers || [],
-              rows: table.rows,
-              fileName: (meta.fileNames && meta.fileNames.backorder) || 'Back Order'
-            };
-          }
-        }
-      } catch (err) {
-        console.error('[announcements] BO table', err.message || err);
-      }
-      try {
-        const hub = typeof readBoHubToyota === 'function' ? readBoHubToyota() : null;
-        if (hub && (hub.rows || []).length) {
-          return {
-            headers: hub.headers || [],
-            rows: hub.rows,
-            fileName: hub.fileName || 'BO hub (Toyota)'
-          };
-        }
-      } catch (_) { /* use empty */ }
-      return empty;
-    }
-  }));
-} catch (annErr) {
-  console.error('[announcements] router mount failed', annErr.message || annErr);
-}
-
-reservedOrdersHub = reservedOrdersApi.attachReservedOrders(app, {
-  storeDir: REPORT_SHEET_DIR,
-  // Reserved Orders admin gate password (shared "admin" user). Staff admins still use name + employee ID.
-  adminPassword: process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
-  broadcast: broadcastReservedOrdersUpdate,
-  readStoredBackOrder() {
-    const hub = readBoHubToyota();
-    if (hub) return { headers: hub.headers, rows: hub.rows };
-    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
-    if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
-    return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
-  },
-  readReportSheetBackOrder() {
-    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
-    if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
-    try {
-      return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
-    } catch {
-      return { headers: [], rows: [] };
-    }
-  },
-  readStoredReserved() {
-    const reservedPath = reportSheetFilePath('reserved', REPORT_MAIN_REGION);
-    if (!reservedPath || !fs.existsSync(reservedPath)) return null;
-    return fs.readFileSync(reservedPath);
-  },
-  readStoredRtl() {
-    const rtlPath = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
-    if (!rtlPath || !fs.existsSync(rtlPath)) return null;
-    return fs.readFileSync(rtlPath);
-  },
-  readStoredSales() {
-    const salesPath = reportSheetFilePath('sales', REPORT_MAIN_REGION);
-    if (!salesPath || !fs.existsSync(salesPath)) return null;
-    return fs.readFileSync(salesPath);
-  },
-  onSourceFiles(files) {
-    return saveReservedFilesToReportSheet(files || {});
-  },
-  readTargetsSnapshot() {
-    const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-    return {
-      workingDays: Math.max(1, Number(meta.workingDays) || 22),
-      employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
-        name: String((e && e.name) || ''),
-        target: Math.max(0, Number(e && e.target) || 0),
-        vacation: !!(e && e.vacation)
-      })) : []
-    };
-  },
-  readAnalysisBackOrder() {
-    const hub = readBoHubToyota();
-    if (hub) return hub;
-    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
-    if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [], fileName: '', updatedAt: '', sheetName: '' };
-    const stat = fs.statSync(boPath);
-    const table = reservedOrdersApi.firstWorksheetTableFromBuffer(fs.readFileSync(boPath));
-    return {
-      headers: table.headers,
-      rows: table.rows,
-      sheetName: table.sheetName || '',
-      fileName: path.basename(boPath),
-      updatedAt: stat.mtime.toISOString()
-    };
-  }
-});
-
-try {
-  const RESERVED_JUBAIL_DIR = path.join(reportRegionDir('jubail'), 'reserved-orders');
-  fs.mkdirSync(RESERVED_JUBAIL_DIR, { recursive: true });
-  ['reserved-orders-statuses.json', 'reserved-orders-sheet-layout.json'].forEach((name) => {
-    const dest = path.join(RESERVED_JUBAIL_DIR, name);
-    const src = path.join(REPORT_SHEET_DIR, name);
-    if (!fs.existsSync(dest) && fs.existsSync(src)) fs.copyFileSync(src, dest);
-  });
-  reservedOrdersJubailHub = reservedOrdersApi.attachReservedOrders(app, {
-    apiBase: '/api/reserved-orders-jubail',
-    storeDir: RESERVED_JUBAIL_DIR,
-    storedBoLabel: 'Back Order · Jubail (Admin Push)',
-    seedEmployees: false,
-    adminPassword: process.env.RESERVED_ORDERS_JUBAIL_ADMIN_PASSWORD || process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
-    broadcast: broadcastReservedJubailUpdate,
-    readStoredBackOrder() {
-      const boPath = reportSheetFilePath('backorder', 'jubail');
-      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
-      try {
-        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
-      } catch {
-        return { headers: [], rows: [] };
-      }
-    },
-    readReportSheetBackOrder() {
-      const boPath = reportSheetFilePath('backorder', 'jubail');
-      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
-      try {
-        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
-      } catch {
-        return { headers: [], rows: [] };
-      }
-    },
-    readStoredReserved() {
-      const reservedPath = reportSheetFilePath('reserved', 'jubail');
-      if (!reservedPath || !fs.existsSync(reservedPath)) return null;
-      return fs.readFileSync(reservedPath);
-    },
-    readStoredRtl() {
-      const rtlPath = reportSheetFilePath('rtl', 'jubail');
-      if (!rtlPath || !fs.existsSync(rtlPath)) return null;
-      return fs.readFileSync(rtlPath);
-    },
-    readStoredSales() {
-      const salesPath = reportSheetFilePath('sales', 'jubail');
-      if (!salesPath || !fs.existsSync(salesPath)) return null;
-      return fs.readFileSync(salesPath);
-    },
-    onSourceFiles(files) {
-      return saveReservedFilesToReportSheet(files || {}, 'jubail');
-    },
-    readTargetsSnapshot() {
-      const meta = loadReportSheetMeta('jubail');
-      return {
-        workingDays: Math.max(1, Number(meta.workingDays) || 22),
-        employees: Array.isArray(meta.targets) ? meta.targets.map((e) => ({
-          name: String((e && e.name) || ''),
-          target: Math.max(0, Number(e && e.target) || 0),
-          vacation: !!(e && e.vacation)
-        })) : []
-      };
-    },
-    readAnalysisBackOrder() {
-      const boPath = reportSheetFilePath('backorder', 'jubail');
-      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [], fileName: '', updatedAt: '', sheetName: '' };
-      const stat = fs.statSync(boPath);
-      const table = reservedOrdersApi.firstWorksheetTableFromBuffer(fs.readFileSync(boPath));
-      const meta = loadReportSheetMeta('jubail');
-      return {
-        headers: table.headers,
-        rows: table.rows,
-        sheetName: table.sheetName || '',
-        fileName: (meta.fileNames && meta.fileNames.backorder) || path.basename(boPath),
-        updatedAt: stat.mtime.toISOString()
-      };
-    }
-  });
-} catch (jubailRoErr) {
-  console.error('[reserved-orders-jubail] hub mount failed', jubailRoErr.message || jubailRoErr);
-}
-
-if (reservedOrdersHub) {
-  announcementHooks.sessionUser = (token) => (
-    typeof reservedOrdersHub.sessionUser === 'function'
-      ? reservedOrdersHub.sessionUser(token)
-      : null
-  );
-  announcementHooks.employeeNames = (user) => (
-    typeof reservedOrdersHub.staffEditNames === 'function'
-      ? reservedOrdersHub.staffEditNames(user)
-      : [user && user.name, user && user.matchedSalesman].concat((user && user.editFor) || [])
-  );
-  announcementHooks.broadcast = () => {
-    broadcastReservedOrdersUpdate(Date.now());
-    broadcastAnnouncementUpdate();
-  };
-}
-
-require('./lease-calculator-api').attachLeaseCalculatorApi(app, {
-  password: '1234'
-});
-
-require('./bo-data-api').attachBoDataApi(app, {
-  XLSX,
-  express,
-  dir: path.join(PERSISTENT_ROOT, 'bo-data'),
-  password: END_OF_MONTH_PASSWORD,
-  onToyotaUploaded(req, extra) {
-    // Keep report-sheet Back Order in sync so reserved Q1–Q3 refresh from the same file.
-    try {
-      const buf = extra && Buffer.isBuffer(extra.buffer) ? extra.buffer : null;
-      const name = (extra && extra.filename) || 'Back Order.xlsx';
-      if (buf && buf.length) {
-        saveReservedFilesToReportSheet({ boBuffer: buf, boName: name });
-      }
-    } catch (syncErr) {
-      console.error('[bo-hub] report-sheet BO sync failed', syncErr.message || syncErr);
-    }
-    if (reservedOrdersHub && typeof reservedOrdersHub.reanalyzeActive === 'function') {
-      reservedOrdersHub.reanalyzeActive(req);
-    }
-    broadcastReservedOrdersUpdate(Date.now());
-  }
-});
-
-require('./contact-performance-api').attachContactPerformance(app, {
-  dir: path.join(PERSISTENT_ROOT, 'contact-performance'),
-  password: END_OF_MONTH_PASSWORD,
-  XLSX,
-  broadcast(at) {
-    const payload = JSON.stringify({ type: 'contact_performance_updated', at: at || Date.now() });
-    for (const client of wsClients) {
-      if (client.readyState === 1) {
-        try { client.send(payload); } catch { /* ignore */ }
-      }
-    }
-  }
-});
-
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
@@ -9814,177 +7857,10 @@ wss.on('connection', (socket) => {
   socket.on('error', () => wsClients.delete(socket));
 });
 
-function copyFileIfMissing(src, dest) {
-  if (!src || !dest || !fs.existsSync(src) || fs.existsSync(dest)) return false;
-  try {
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(src, dest);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function copyDirFilesIfMissing(srcDir, destDir) {
-  if (!srcDir || !destDir || !fs.existsSync(srcDir)) return 0;
-  let n = 0;
-  let names = [];
-  try {
-    names = fs.readdirSync(srcDir);
-  } catch {
-    return 0;
-  }
-  fs.mkdirSync(destDir, { recursive: true });
-  for (const name of names) {
-    if (!name || name.startsWith('.')) continue;
-    const src = path.join(srcDir, name);
-    let st;
-    try {
-      st = fs.statSync(src);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) {
-      n += copyDirFilesIfMissing(src, path.join(destDir, name));
-      continue;
-    }
-    if (!st.isFile()) continue;
-    if (copyFileIfMissing(src, path.join(destDir, name))) n++;
-  }
-  return n;
-}
-
-/** Git snapshot of Admin Push + Data Uploader files. Copies only when the volume is empty. */
-function seedReportSheetFromGitBackup() {
-  ensureReportSheetDirs();
-  ensureRtlDailyDirs();
-  const seedRoot = path.join(ROOT, 'data-backups', 'applied-now');
-  let copied = 0;
-  const seedFiles = path.join(seedRoot, 'files');
-  if (fs.existsSync(seedFiles)) {
-    for (const id of REPORT_SLOT_IDS) {
-      const dest = reportSheetFilePath(id, REPORT_MAIN_REGION);
-      const candidates = [
-        path.join(seedFiles, id),
-        path.join(seedFiles, `${id}.xlsx`),
-        path.join(seedFiles, `${id}.xlsm`),
-        path.join(seedFiles, `${id}.xls`),
-        path.join(seedFiles, `${id}.bin`),
-        path.join(seedFiles, `${id}.csv`)
-      ];
-      const src = candidates.find((p) => fs.existsSync(p));
-      if (src && copyFileIfMissing(src, dest)) copied++;
-    }
-  }
-  const seedMeta = path.join(seedRoot, 'api', 'report-sheet-meta.json');
-  if (fs.existsSync(seedMeta) && !fs.existsSync(reportSheetMetaPath(REPORT_MAIN_REGION))) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(seedMeta, 'utf8'));
-      saveReportSheetMeta({ ...defaultReportSheetMeta(), ...(parsed && typeof parsed === 'object' ? parsed : {}) }, REPORT_MAIN_REGION);
-      copied++;
-    } catch {
-      /* ignore corrupt seed meta */
-    }
-  }
-  const ytdPairs = [
-    [path.join(seedRoot, 'api', 'report-sheet-ytd-targets.json'), YTD_TARGETS_FILE],
-    [path.join(seedRoot, 'api', 'report-sheet-ytd-history.json'), YTD_HISTORY_FILE],
-    [path.join(seedRoot, 'api', 'report-sheet-ytd-months.json'), YTD_MONTHS_FILE]
-  ];
-  for (const [src, dest] of ytdPairs) {
-    if (copyFileIfMissing(src, dest)) copied++;
-  }
-  const snapSeed = path.join(seedRoot, 'api', 'report-sheet-ytd-snapshots.json');
-  if (fs.existsSync(snapSeed) && !fs.existsSync(YTD_SNAPSHOT_INDEX)) {
-    try {
-      fs.mkdirSync(YTD_SNAPSHOT_DIR, { recursive: true });
-      fs.copyFileSync(snapSeed, YTD_SNAPSHOT_INDEX);
-      copied++;
-    } catch {
-      /* ignore */
-    }
-  }
-  copied += copyDirFilesIfMissing(
-    path.join(seedRoot, 'rtl-daily', 'by-day'),
-    path.join(RTL_DAILY_DIR, 'by-day')
-  );
-  copied += copyDirFilesIfMissing(
-    path.join(ROOT, 'rtl-daily-seed', 'by-day'),
-    path.join(RTL_DAILY_DIR, 'by-day')
-  );
-  const trackerPairs = [
-    [path.join(seedRoot, 'api', 'toyota-b2c-tracker.json'), path.join(PERSISTENT_ROOT, 'toyota-b2c-tracker-data.json')],
-    [path.join(seedRoot, 'api', 'lexus-tracker.json'), path.join(PERSISTENT_ROOT, 'lexus-tracker-data.json')]
-  ];
-  for (const [src, dest] of trackerPairs) {
-    if (copyFileIfMissing(src, dest)) copied++;
-  }
-  const reservedPairs = [
-    [path.join(seedRoot, 'api', 'reserved-orders-live.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-live.json')],
-    [path.join(seedRoot, 'api', 'reserved-orders-staff.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-staff.json')],
-    [path.join(seedRoot, 'api', 'reserved-orders-sheet-layout.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-sheet-layout.json')],
-    [path.join(seedRoot, 'api', 'reserved-orders-statuses.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-statuses.json')],
-    [path.join(seedRoot, 'api', 'reserved-orders-alerts.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-alerts.json')],
-    [path.join(seedRoot, 'api', 'reserved-orders-marketing.json'), path.join(REPORT_SHEET_DIR, 'reserved-orders-marketing.json')]
-  ];
-  for (const [src, dest] of reservedPairs) {
-    if (copyFileIfMissing(src, dest)) copied++;
-  }
-  // If staff exists but has no edit rights, merge non-empty editFor/matchedSalesman from the git seed
-  // without wiping anything the live file already has.
-  try {
-    const liveStaffPath = path.join(REPORT_SHEET_DIR, 'reserved-orders-staff.json');
-    const seedStaffPath = path.join(seedRoot, 'api', 'reserved-orders-staff.json');
-    if (fs.existsSync(liveStaffPath) && fs.existsSync(seedStaffPath)) {
-      const liveStaff = JSON.parse(fs.readFileSync(liveStaffPath, 'utf8'));
-      const seedStaff = JSON.parse(fs.readFileSync(seedStaffPath, 'utf8'));
-      if (Array.isArray(liveStaff) && Array.isArray(seedStaff) && seedStaff.length) {
-        const byId = new Map(liveStaff.map((person) => [person && person.recordId, person]));
-        let mergedRights = 0;
-        seedStaff.forEach((seed) => {
-          if (!seed || !seed.recordId) return;
-          const cur = byId.get(seed.recordId);
-          if (!cur) return;
-          const curEdit = Array.isArray(cur.editFor) ? cur.editFor.filter(Boolean) : [];
-          const seedEdit = Array.isArray(seed.editFor) ? seed.editFor.filter(Boolean) : [];
-          if (!curEdit.length && seedEdit.length) {
-            cur.editFor = seedEdit;
-            mergedRights += 1;
-          }
-          if (!String(cur.matchedSalesman || '').trim() && String(seed.matchedSalesman || '').trim()) {
-            cur.matchedSalesman = seed.matchedSalesman;
-            mergedRights += 1;
-          }
-          if (seed.canEditOrdersStartingWith5 && !cur.canEditOrdersStartingWith5) {
-            cur.canEditOrdersStartingWith5 = true;
-            mergedRights += 1;
-          }
-        });
-        if (mergedRights) {
-          fs.writeFileSync(liveStaffPath, JSON.stringify(Array.from(byId.values()), null, 2), 'utf8');
-          copied += 1;
-        }
-      }
-    }
-  } catch (err) {
-    console.error('[report-sheet] staff rights seed merge failed', err);
-  }
-  return { seeded: copied > 0, copied };
-}
-
 server.listen(PORT, () => {
-  try {
-    const seeded = seedReportSheetFromGitBackup();
-    if (seeded && seeded.copied) {
-      console.log(`[report-sheet] seeded ${seeded.copied} missing file(s) from data-backups/applied-now`);
-    }
-  } catch (err) {
-    console.error('[report-sheet] git seed failed', err);
-  }
   migrateLegacyRtlDailyDir();
   try {
     loadRtlDailyIndex();
-    pruneRtlDailyOutsideCurrentMonth();
     const hydrated = rehydrateRtlFromByDayMirrors();
     if (hydrated && hydrated.restored) {
       console.log(`[rtl-daily] rehydrated ${hydrated.restored} day(s) from by-day Excel mirrors`);

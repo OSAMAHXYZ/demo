@@ -33,6 +33,8 @@ html, body {
 }
 body {
   font-family: var(--font);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "zero" 0, "ss01" 0, "ss02" 0, "ss03" 0, "calt" 0;
   color: var(--ink);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -219,6 +221,21 @@ textarea:focus-visible {
   align-items: center;
   justify-content: flex-end;
 }
+.pii-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--navy);
+  cursor: pointer;
+  user-select: none;
+}
+.pii-toggle input { margin: 0; }
 .top-search {
   width: min(260px, 36vw);
   min-width: 140px;
@@ -350,12 +367,14 @@ textarea:focus-visible {
   font-weight: 700;
 }
 .kpi .val {
-  font-size: 1.35rem;
-  font-weight: 800;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-size: 1.45rem;
+  font-weight: 600;
   margin-top: 4px;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "zero" 0;
 }
 .kpi.ok { border-top-color: var(--green); }
 .kpi.warn { border-top-color: var(--orange); }
@@ -829,14 +848,24 @@ table.data .num {
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
+table.data .vin-link,
+table.live-sheet .col-vin,
+table.live-sheet .col-vin .vin-link,
+.badge.info {
+  font-family: "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif !important;
+  font-feature-settings: "zero" 0, "calt" 0, "liga" 0 !important;
+  font-variant-ligatures: none !important;
+  font-variant-numeric: lining-nums tabular-nums !important;
+}
 table.data .vin-link {
   color: var(--blue);
-  font-weight: 750;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   cursor: pointer;
   background: none;
   border: 0;
   padding: 0;
-  font-size: inherit;
+  font-size: 0.95rem;
 }
 table.data .vin-link:hover { text-decoration: underline; }
 .checkbox { width: 14px; height: 14px; accent-color: var(--red); }
@@ -1530,7 +1559,9 @@ select.cell-edit { cursor: pointer; }
   background: none;
   padding: 0;
   font: inherit;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
+  font-feature-settings: "zero" 0, "calt" 0;
+  font-variant-ligatures: none;
   font-weight: 800;
   color: var(--navy);
   cursor: pointer;
@@ -1566,7 +1597,9 @@ table.live-sheet tr.selected td.col-num { box-shadow: inset 4px 0 0 var(--red) !
   padding: 4px 0 8px;
 }
 .asg-vin {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
+  font-feature-settings: "zero" 0, "calt" 0;
+  font-variant-ligatures: none;
   font-weight: 800;
   font-size: 0.82rem;
   letter-spacing: 0.02em;
@@ -1579,6 +1612,9 @@ table.live-sheet tr.selected td.col-num { box-shadow: inset 4px 0 0 var(--red) !
 }
 .asg-vin:hover { border-color: var(--navy); }
 .asg-vin.selected { border-color: var(--red); background: var(--red-soft); color: var(--red); }
+.asg-vin.is-cancel { border-color: #f0b429; background: #fffbeb; }
+.asg-vin small { display: block; margin-top: 4px; font-family: inherit; font-weight: 650; letter-spacing: 0; white-space: normal; max-width: 280px; }
+.asg-review-note { margin: 0 0 8px; }
 .asg-after { color: var(--green); font-weight: 800; }
 #asg-map-table td.num { text-align: center; }
 #asg-map-table tr.is-vacation td { background: #fffbeb; color: var(--muted); }
@@ -1820,7 +1856,7 @@ table.live-sheet {
   --live-col-num: 58px;
   --live-col-emp: 108px;
   --live-col-status: 132px;
-  --live-col-vin: 168px;
+  --live-col-vin: 220px;
   --live-sticky-emp: var(--live-col-num);
   --live-sticky-status: calc(var(--live-col-num) + var(--live-col-emp));
   --live-sticky-vin: calc(var(--live-col-num) + var(--live-col-emp) + var(--live-col-status));
@@ -1869,10 +1905,23 @@ table.live-sheet .col-status {
 table.live-sheet .col-vin {
   width: var(--live-col-vin);
   min-width: var(--live-col-vin);
-  max-width: var(--live-col-vin);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.7rem;
-  letter-spacing: 0.01em;
+  max-width: 280px;
+  font-family: "Atkinson Hyperlegible", "Segoe UI", Arial, sans-serif;
+  font-feature-settings: "zero" 0, "calt" 0;
+  font-variant-ligatures: none;
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
+  white-space: normal;
+}
+.raw-changed {
+  margin-top: 4px;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: #9a3412;
+  white-space: normal;
 }
 table.live-sheet .col-proforma,
 table.live-sheet .col-order {
@@ -2312,13 +2361,23 @@ table.live-sheet tr.row-guest-exp td.col-vin {
   flex-wrap: wrap;
   gap: 6px 14px;
 }
-.appt-form {
+.sched-appt {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
-  margin-top: 14px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 168px;
 }
+.sched-appt .appt-form {
+  margin-top: 0;
+  gap: 4px;
+}
+.sched-appt .appt-form input,
+.sched-appt .appt-form .btn {
+  min-height: 30px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+}
+table.live-sheet .col-appt { min-width: 190px; white-space: normal; }
 .appt-form label {
   display: flex;
   flex-direction: column;
@@ -2609,6 +2668,10 @@ table.live-sheet tbody td {
   cursor: cell;
   user-select: none;
 }
+table.live-sheet.is-dragging,
+table.live-sheet.is-dragging * {
+  cursor: cell !important;
+}
 table.live-sheet tbody td.is-range {
   background-image: linear-gradient(rgba(37, 99, 235, 0.16), rgba(37, 99, 235, 0.16)) !important;
 }
@@ -2638,6 +2701,16 @@ table.live-sheet tbody td.is-sel {
 }
 .choice-lock.is-saved {
   box-shadow: 0 0 0 2px rgba(34, 139, 87, 0.18);
+}
+.print-links {
+  font-family: 'Tajawal', 'Inter', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.print-links a {
+  color: #1d4ed8;
+  text-decoration: underline;
 }
 .carrier-changed {
   margin-top: 4px;

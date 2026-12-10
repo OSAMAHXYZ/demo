@@ -6,24 +6,11 @@
   <title>Delivery Transformation — Data collector</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="admin.css?v=20261202e" />
-  <link rel="stylesheet" href="admin-layout.css?v=20261202e" />
-  <link rel="stylesheet" href="ui-theme.css?v=20261202e" />
-  <script>
-    if (/(?:^|[?&])view=1(?:&|$)/.test(location.search)) document.documentElement.classList.add("dt-embed");
-    // Hide left menu before first paint (same as pressing the top-left control).
-    document.documentElement.classList.add("lx-nav-boot-off");
-  </script>
-  <style>
-    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) #lx-side,
-    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) .topnav { display: none !important; }
-    html.lx-nav-boot-off body.lx:not(.lx-nav-ready) .lx-app:not(.hidden),
-    html.lx-nav-boot-off body.lx.vsnd-screen:not(.lx-nav-ready) .lx-app:not(.hidden) {
-      grid-template-columns: minmax(0, 1fr) !important;
-    }
-  </style>
+  <link rel="stylesheet" href="admin.css?v=20261130l" />
+  <link rel="stylesheet" href="admin-layout.css?v=20261202b" />
+  <link rel="stylesheet" href="ui-theme.css?v=20261130y" />
 </head>
-<body class="lx dt-ui lx-nav-off">
+<body class="lx dt-ui">
   <div class="collector-gate" id="collector-gate">
     <div class="login-card">
       <div class="brand">
@@ -355,6 +342,16 @@
         </div>
       </div>
       <div class="card" style="margin-bottom:14px">
+        <h2>Sales Raw rules, saved</h2>
+        <p class="hint">Saved here for the admin. The VINs on the sheet now stay as they are. These rules run on the next Sales Raw file.</p>
+        <ul class="hint">
+          <li>A filled cell updates that VIN. A blank cell leaves the saved value.</li>
+          <li>A الغاء VIN with the same details stays الغاء. Different details update it and remove الغاء.</li>
+          <li>A VIN that is not in that file is deleted from the sheet.</li>
+          <li>A new VIN is auto-assigned with the rules on this page.</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-bottom:14px">
         <h2>If still not assigned</h2>
         <p class="hint">Hanouf receives every VIN whose sales advisor is not listed. If that sales type is blocked or she is on vacation, the even split runs, then this employee.</p>
         <div class="toolbar">
@@ -477,19 +474,30 @@
             <label for="give-employee">Assign to</label>
             <select id="give-employee" required></select>
           </div>
+          <label class="hint" style="display:flex;gap:8px;align-items:center">
+            <input type="checkbox" id="give-guest" />
+            Guest Exp = Yes, so this user can set the appointment time
+          </label>
           <button type="submit" class="btn-primary" style="width:auto">Assign</button>
           <span class="hint" id="give-hint"></span>
         </form>
       </div>
       <div class="card">
         <h2>Waiting from Sales Raw</h2>
-        <p class="hint">Choosing an employee assigns that VIN immediately.</p>
+        <p class="hint">Choosing an employee assigns that VIN immediately. The suggested name comes from the auto-assign rules. This list is this month and last month.</p>
         <div class="table-wrap">
           <table class="data" id="give-pending">
             <thead><tr><th>VIN</th><th>Sales type</th><th>S/A</th><th>Proforma</th><th>Suggested</th><th>Assign to</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
+      </div>
+      <div class="card">
+        <h2>Who can set a Guest Exp time</h2>
+        <p class="hint">Checked users get the Appointment page, the same way Ruba does, and can set the date and time. Ruba stays on.</p>
+        <div id="guest-exp-users" class="aa-checks"></div>
+        <button type="button" class="btn" id="guest-exp-save" style="margin-top:10px">Save Guest Exp users</button>
+        <span class="hint" id="guest-exp-hint"></span>
       </div>
       </div>
     </section>
@@ -692,7 +700,7 @@
   <script src="../scripts/check-note-field-layout.js"></script>
   <script src="shared.js?v=20261003scope2"></script>
   <script src="live.js?v=20261130i"></script>
-  <script src="admin-insights.js?v=20261203a"></script>
+  <script src="admin-insights.js?v=20261202c"></script>
   <script src="admin.js?v=20261203a"></script>
 </body>
 <

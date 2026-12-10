@@ -2,25 +2,19 @@
    Linked last. Does not change JS behaviour. */
 
 :root {
-  /* Always light — black/dark board was hard to read */
-  color-scheme: light;
+  color-scheme: light dark;
   --dt-ease: cubic-bezier(.2, .8, .2, 1);
-  --bg: #f4f7fb;
-  --card: #ffffff;
-  --ink: #0f1b2d;
-  --mut: #516072;
-  --muted: #516072;
-  --line: #d7e0ea;
-  --soft: #eef3f8;
-  --red: #eb0a1e;
-  --navy: #0b2a44;
-  --ok: #0d7a46;
-  --warn: #b45309;
-  --late: #b91c1c;
-  --zone-ok: #dcfce7;
-  --zone-due: #fef3c7;
-  --zone-late: #fee2e2;
-  --shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 10px 28px rgba(15, 27, 45, 0.08);
+  --bg: light-dark(#f3f4f6, #12151a);
+  --card: light-dark(#ffffff, #1c2128);
+  --ink: light-dark(#16181d, #eef1f5);
+  --mut: light-dark(#5c6570, #9aa3ad);
+  --line: light-dark(#e2e5ea, #2c333c);
+  --soft: light-dark(#eef0f3, #262c34);
+  --red: #c81e2c;
+  --ok: light-dark(#1a7f4b, #3dd68c);
+  --warn: light-dark(#b78103, #f5c84c);
+  --shadow: 0 1px 2px light-dark(rgba(16, 24, 40, .06), rgba(0, 0, 0, .35)),
+    0 8px 24px light-dark(rgba(16, 24, 40, .06), rgba(0, 0, 0, .28));
   --radius: 14px;
   --tap: 42px;
   --font-ar: "Tajawal", "IBM Plex Sans", sans-serif;
@@ -32,30 +26,6 @@ body.dt-ui {
   font-family: var(--font-ar);
   color: var(--ink);
   background: var(--bg);
-}
-
-/* Embedded in report-sheet: keep the same clear light board */
-html.dt-embed {
-  color-scheme: light;
-}
-html.dt-embed,
-html.dt-embed body.dt-ui {
-  --bg: #f4f7fb;
-  --card: #ffffff;
-  --ink: #0f1b2d;
-  --mut: #516072;
-  --muted: #516072;
-  --line: #d7e0ea;
-  --soft: #eef3f8;
-  --navy: #0b2a44;
-  --ok: #0d7a46;
-  --warn: #b45309;
-  --late: #b91c1c;
-  --zone-ok: #dcfce7;
-  --zone-due: #fef3c7;
-  --zone-late: #fee2e2;
-  background: #f4f7fb !important;
-  color: #0f1b2d !important;
 }
 body.dt-ui .vin-ltr,
 body.dt-ui .detail-vin,
@@ -652,31 +622,7 @@ body.lx.dt-ui .lx-app > .lx-main {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: #f4f7fb !important;
-  color: #0f1b2d !important;
-}
-body.lx.dt-ui .admin-wrap,
-body.lx.dt-ui .vsnd-board,
-body.lx.dt-ui .vsnd-panel,
-body.lx.dt-ui .vsnd-card,
-body.lx.dt-ui .vsnd-sched,
-body.lx.dt-ui .card {
-  background: #ffffff !important;
-  color: #0f1b2d !important;
-  border-color: #d7e0ea !important;
-}
-body.lx.dt-ui .vsnd-scroll,
-body.lx.dt-ui table.data,
-body.lx.dt-ui .vsnd-table {
-  background: #ffffff !important;
-  color: #0f1b2d !important;
-}
-body.lx.dt-ui .vsnd-table th,
-body.lx.dt-ui .vsnd-table td,
-body.lx.dt-ui table.data th,
-body.lx.dt-ui table.data td {
-  color: #0f1b2d !important;
-  border-color: #e3e9f0 !important;
+  background: var(--bg);
 }
 body.lx.dt-ui .lx-app > .drawer-back {
   grid-column: 1 / -1;
@@ -811,33 +757,6 @@ body.lx.dt-ui .kpi {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
-body.lx.dt-ui .vsnd-pill-ok {
-  border-top: 3px solid var(--ok);
-}
-body.lx.dt-ui .vsnd-pill-bad {
-  border-top: 3px solid var(--red);
-}
-body.lx.dt-ui .vsnd-pill-ok strong { color: var(--ok) !important; }
-body.lx.dt-ui .vsnd-pill-bad strong { color: var(--red) !important; }
-body.lx.dt-ui .vsnd-pill-lbl,
-body.lx.dt-ui .vsnd-dash-title p,
-body.lx.dt-ui .hint {
-  color: var(--mut) !important;
-}
-body.lx.dt-ui .vsnd-dash-title h1,
-body.lx.dt-ui .vsnd-sched-head h2,
-body.lx.dt-ui .vsnd-panel h3 {
-  color: var(--ink) !important;
-}
-body.lx.dt-ui .vsnd-cell.zone-ok { background: var(--zone-ok) !important; }
-body.lx.dt-ui .vsnd-cell.zone-due { background: var(--zone-due) !important; }
-body.lx.dt-ui .vsnd-cell.zone-late { background: var(--zone-late) !important; }
-body.lx.dt-ui .leg-ok,
-body.lx.dt-ui .sla-ok { color: var(--ok); }
-body.lx.dt-ui .leg-warn,
-body.lx.dt-ui .sla-warn { color: var(--warn); }
-body.lx.dt-ui .leg-late,
-body.lx.dt-ui .sla-late { color: var(--late); }
 body.lx.dt-ui .kpi-row,
 body.lx.dt-ui .lx-pills {
   display: grid;

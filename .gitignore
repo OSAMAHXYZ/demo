@@ -1,38 +1,13 @@
-# Word extraction artifacts (keep .docx in templates/ only)
-*_extracted/
-
-# OS & editor
-.DS_Store
-Thumbs.db
-desktop.ini
-*.swp
-.vscode/
-.cursor/
-
-# Logs & env
-*.log
-.env
-.env.*
-
-# Saved delivery-note archives (generated at runtime)
-delivery-notes-archive/*.docx
-!delivery-notes-archive/.gitkeep
-
-# Node
 node_modules/
-
-# Runtime inventory (persisted on server)
-delivery-inventory-data.json
-delivery-inventory-data.json.*.tmp
-delivery-transformation-backup-last.json
-delivery-transformation-backup-last.json.tmp
-
-# Shared Sales Report push (Excel + targets) — runtime only
+.env
+keep/
 report-sheet-data/
-
-# Nested calculator git metadata backup
-toyota-internal-lease-calculator-main/.git.bak-nested/
-
-
-backups/
-
+delivery-notes-archive/
+delivery-team-data.json
+delivery-inventory-data.json
+delivery-transformation-data.json
+delivery-transformation-backup-last.json
+delivery-transformation-month-close-*.xlsx
+* - Copy.*
+*.bak
+*.bak-*

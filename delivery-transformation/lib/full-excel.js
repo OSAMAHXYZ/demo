@@ -71,50 +71,6 @@ function unflattenRecord(row, nested) {
   return rec;
 }
 
-/** Split oversized Meta JSON across Part rows so Excel cells stay under CELL_MAX. */
-function metaToRows(meta) {
-  const rows = [];
-  Object.keys(meta || {}).sort().forEach((key) => {
-    const value = JSON.stringify(meta[key] == null ? null : meta[key]);
-    if (value.length <= CELL_MAX) {
-      rows.push({ Key: key, Part: 0, Value: value });
-      return;
-    }
-    let part = 0;
-    for (let i = 0; i < value.length; i += CELL_MAX) {
-      rows.push({ Key: key, Part: part++, Value: value.slice(i, i + CELL_MAX) });
-    }
-  });
-  return rows;
-}
-
-function rowsToMeta(metaSheet) {
-  const buckets = {};
-  (metaSheet || []).forEach((row) => {
-    const key = String(row.Key || '').trim();
-    if (!key) return;
-    const partNum = Number(row.Part);
-    const part = Number.isFinite(partNum) ? partNum : 0;
-    if (!buckets[key]) buckets[key] = [];
-    buckets[key].push({ part, value: row.Value == null ? '' : String(row.Value) });
-  });
-  const meta = {};
-  Object.keys(buckets).forEach((key) => {
-    const parts = buckets[key].sort((a, b) => a.part - b.part);
-    const raw = parts.map((p) => p.value).join('');
-    if (raw === '') {
-      meta[key] = null;
-      return;
-    }
-    try {
-      meta[key] = JSON.parse(raw);
-    } catch {
-      throw new Error(`Meta "${key}" is not valid JSON. Do not edit that cell, or extract again.`);
-    }
-  });
-  return meta;
-}
-
 function writeSheet(wb, name, rows, firstKeys) {
   const preferred = firstKeys || [];
   const seen = new Set();
@@ -165,7 +121,13 @@ function buildFullWorkbook(data) {
   const attendanceRows = attendance.map((rec) => flattenRecord(rec, new Set()));
   const printRows = prints.map((rec) => flattenRecord(rec, new Set()));
   const auditRows = audit.map((rec) => flattenRecord(rec, new Set()));
-  const metaRows = metaToRows(meta);
+  const metaRows = Object.keys(meta).sort().map((key) => ({
+    Key: key,
+    Value: JSON.stringify(meta[key] == null ? null : meta[key]),
+  }));
+  metaRows.forEach((row) => {
+    if (String(row.Value).length > CELL_MAX) throw new Error(`Meta "${row.Key}" is too long for one Excel cell`);
+  });
 
   const wb = XLSX.utils.book_new();
   writeSheet(wb, 'Manifest', [
@@ -180,7 +142,7 @@ function buildFullWorkbook(data) {
   writeSheet(wb, 'Attendance', attendanceRows, ['id', 'at', 'name', 'company', 'phone']);
   writeSheet(wb, 'Prints', printRows, ['id', 'at', 'kind', 'company', 'city']);
   writeSheet(wb, 'Audit', auditRows, ['id', 'at', 'user', 'action', 'vin']);
-  writeSheet(wb, 'Meta', metaRows, ['Key', 'Part', 'Value']);
+  writeSheet(wb, 'Meta', metaRows, ['Key', 'Value']);
   const vehicleList = Object.keys(vehicles).sort().map((key) => vehicles[key]);
   exportExcel.appendSheet(wb, 'Printed VINs', exportExcel.printedVinRows(prints));
   exportExcel.appendSheet(wb, 'Live Sheet', exportExcel.liveSheetRows(vehicleList));
@@ -250,7 +212,21 @@ function parseFullWorkbook(buffer) {
     .map((row) => unflattenRecord(row, new Set()))
     .filter((rec) => Object.keys(rec).length);
 
-  const meta = rowsToMeta(metaSheet);
+  const meta = {};
+  (metaSheet || []).forEach((row) => {
+    const key = String(row.Key || '').trim();
+    if (!key) return;
+    const raw = row.Value;
+    if (raw == null || raw === '') {
+      meta[key] = null;
+      return;
+    }
+    try {
+      meta[key] = JSON.parse(String(raw));
+    } catch {
+      throw new Error(`Meta "${key}" is not valid JSON. Do not edit that cell, or extract again.`);
+    }
+  });
   return {
     vehicles,
     attendance: asList(attendanceSheet),

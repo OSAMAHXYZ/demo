@@ -1550,10 +1550,10 @@ body.vsnd-screen .vsnd-total-btn {
   font-size: 0.62rem;
 }
 
-.vsnd-cell.zone-ok { background: var(--zone-ok, #dcfce7) !important; }
-.vsnd-cell.zone-due { background: var(--zone-due, #fef3c7) !important; }
-.vsnd-cell.zone-late { background: var(--zone-late, #fee2e2) !important; }
-.vsnd-cell.zone-future { background: var(--soft, #f8fafc) !important; }
+.vsnd-cell.zone-ok { background: #dcfce7 !important; }
+.vsnd-cell.zone-due { background: #fef3c7 !important; }
+.vsnd-cell.zone-late { background: #fee2e2 !important; }
+.vsnd-cell.zone-future { background: #f8fafc !important; }
 .vsnd-day.is-due { background: #fef3c7; }
 
 @media (max-width: 1200px) {

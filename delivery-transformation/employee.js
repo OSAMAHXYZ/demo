@@ -12,6 +12,8 @@
     liveFilters: { q: '', employee: [], status: [], month: '', carrier: [] },
     myFilters: { q: '', status: [] },
     liveFingerprint: '',
+    liveRev: '',
+    liveRevFilter: '',
     liveTimer: null,
     liveInFlight: false,
     guestTick: null,
@@ -52,9 +54,35 @@
     return !!(state.user && state.user.role === 'admin');
   }
 
-  /** Admin + Hanouf: see and edit every VIN, upload VINs and Sales Raw. */
+  /** Admin, Hanouf, and Rasha: same manager page. */
   function isManager() {
-    return !!(state.user && (state.user.role === 'admin' || state.user.role === 'hanouf'));
+    return !!(state.user && (
+      state.user.role === 'admin'
+      || state.user.role === 'hanouf'
+      || state.user.canManage
+      || state.user.id === 'rasha'
+    ));
+  }
+
+  function canChangePasswords() {
+    return !!(state.user && state.user.id === 'hanouf');
+  }
+
+  function canRevealCustomer() {
+    return !!(state.user && state.user.id);
+  }
+
+  function showCustomerFields() {
+    return canRevealCustomer() && !!state.showCustomer;
+  }
+
+  function customerColumns() {
+    if (!showCustomerFields()) return [];
+    return [
+      { key: 'customer', label: 'Customer', html: (r) => esc(na(r.raw.userName)) },
+      { key: 'owner', label: 'Invoice Owner', html: (r) => esc(na(r.raw.invoiceOwner)) },
+      { key: 'phone', label: 'Phone', html: (r) => esc(na(r.raw.phone)) },
+    ];
   }
 
   function canUploadSalesRaw() {
@@ -119,6 +147,35 @@
     const c = formatCountdown(at);
     const when = at.replace('T', ' ').slice(0, 16);
     return `<span class="guest-timer ${c.due ? 'is-due' : ''}" data-guest-timer="${esc(at)}" title="${esc(when)}">${esc(c.text)}</span>`;
+  }
+
+  function appointmentCellHtml(r) {
+    if (!isGuestYes(r)) return '—';
+    const timer = guestTimerHtml(r.ops);
+    if (!canManageAppointments()) return timer;
+    const parts = splitLocalAt((r.ops && r.ops.guestCollectAt) || '');
+    const note = (r.ops && r.ops.guestCollectNote) || '';
+    return `<div class="sched-appt">${timer}<form class="appt-form sched-appt-form" data-vin="${esc(r.vin)}">
+      <input type="date" name="date" required value="${esc(parts.date)}" aria-label="Appointment date" />
+      <input type="time" name="time" required value="${esc(parts.time)}" aria-label="Appointment time" />
+      <input type="text" name="note" value="${esc(note)}" placeholder="Note" aria-label="Appointment note" />
+      <button type="submit" class="btn">Save</button>
+    </form></div>`;
+  }
+
+  function bindScheduleAppointments(root) {
+    if (!root) return;
+    $$('.sched-appt-form', root).forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveAppointment(form).catch((err) => alert(err.message || 'Could not save appointment'));
+      });
+    });
+  }
+
+  function appointmentBeingEdited(root) {
+    const active = document.activeElement;
+    return !!(active && root && root.contains(active) && active.closest && active.closest('.sched-appt-form'));
   }
 
   function tickGuestTimers() {
@@ -231,8 +288,9 @@
   }
 
   function isDone(r) {
-    const s = r && r.ops && r.ops.opsStatus;
-    return s === 'Claimed' || s === 'تم التسليم';
+    const s = String((r && r.ops && r.ops.opsStatus) || '').trim();
+    const lower = s.toLowerCase();
+    return lower === 'psfu' || lower === 'claimed' || s === 'تم التسليم';
   }
 
   function employeeNames() {
@@ -361,6 +419,15 @@
     });
   }
 
+  function rawChangeNote(ops) {
+    const label = String((ops && ops.rawChangeLabel) || '').trim();
+    if (!label) return '';
+    const by = String((ops && ops.rawChangedBy) || '').trim();
+    const at = String((ops && ops.rawChangedAt) || '').replace('T', ' ').slice(0, 16);
+    const tip = ['Changed from Sales Raw', by, at].filter(Boolean).join(' · ');
+    return `<div class="raw-changed" title="${esc(tip)}">${esc(label)}</div>`;
+  }
+
   /** Coordinator printed with another company than the الناقل Hanouf / Rasha set — "from ← to" under the cell. */
   function carrierChangeNote(ops) {
     const from = String((ops && ops.carrierChangedFrom) || '').trim();
@@ -369,7 +436,28 @@
     const by = String((ops && ops.carrierChangedBy) || '').trim();
     const at = String((ops && ops.carrierChangedAt) || '').replace('T', ' ').slice(0, 16);
     const tip = ['غيّره المنسق', by, at].filter(Boolean).join(' · ');
-    return `<div class="carrier-changed" dir="rtl" title="${esc(tip)}">تغيّر من ${esc(from)} ← ${esc(to || '—')}</div>`;
+    return `<div class="carrier-changed" dir="rtl" title="${esc(tip)}">تم تغييره من ${esc(from)} الى ${esc(to || '—')}</div>`;
+  }
+
+  function noteChangeNote(ops) {
+    const from = String((ops && ops.noteChangedFrom) || '').trim();
+    if (!from) return '';
+    const to = String((ops && ops.notes) || '').trim();
+    const by = String((ops && ops.noteChangedBy) || '').trim();
+    const at = String((ops && ops.noteChangedAt) || '').replace('T', ' ').slice(0, 16);
+    const tip = ['عدّله المنسق', by, at].filter(Boolean).join(' · ');
+    return `<div class="carrier-changed" dir="rtl" title="${esc(tip)}">تم تغييره من ${esc(from)} الى ${esc(to || '—')}</div>`;
+  }
+
+  function printPageLinks(ops) {
+    const printed = String((ops && ops.printPageId) || '').trim();
+    const changed = String((ops && ops.changedPageId) || '').trim();
+    if (!printed && !changed) return '—';
+    const href = (id) => `print-view.html?id=${encodeURIComponent(id)}`;
+    if (printed && changed) {
+      return `<div class="print-links" dir="rtl">تم تغييره من <a href="${href(printed)}" target="_blank" rel="noopener">المطبوع</a> الى <a href="${href(changed)}" target="_blank" rel="noopener">التعديل</a></div>`;
+    }
+    return `<div class="print-links"><a href="${href(printed || changed)}" target="_blank" rel="noopener">المطبوع</a></div>`;
   }
 
   function readOnlyValue(type, value) {
@@ -381,6 +469,7 @@
 
   function cityNorm(s) {
     return String(s || '').trim().toLowerCase()
+      .replace(/[\u064B-\u065F\u0670]/g, '')
       .replace(/[أإآا]/g, 'ا')
       .replace(/ة/g, 'ه')
       .replace(/ى/g, 'ي')
@@ -747,16 +836,12 @@
     });
   }
 
-  function canUseInventory() {
-    return !!(state.user && state.user.canInventory);
-  }
-
   // ——— Nav / views ———
   function navItems() {
     return [
       { id: 'dashboard', label: 'Dashboard' },
       { id: 'live', label: 'Live Sheet' },
-      ...(state.user && state.user.id === 'hanouf' ? [{ id: 'mine', label: 'My VINs' }] : []),
+      ...(state.user && (state.user.id === 'hanouf' || state.user.id === 'rasha') ? [{ id: 'mine', label: 'My VINs' }] : []),
       { id: 'my', label: isManager() ? 'All VINs' : 'My VINs' },
       ...(canUploadSalesRaw() ? [{
         id: 'assignment',
@@ -767,13 +852,13 @@
         { id: 'upload', label: 'Upload VINs' },
       ] : []),
       ...(canUploadSalesRaw() ? [{ id: 'sales-raw', label: 'Sales Raw' }] : []),
-      ...(isRuba() ? [{
+      ...(canManageAppointments() ? [{
         id: 'appointment',
         label: (state.appointmentOpen || state.appointmentDue)
           ? `Appointment (${(state.appointmentOpen || 0) + (state.appointmentDue || 0)})`
           : 'Appointment',
       }] : []),
-      ...(canUseInventory() ? [{ href: 'inventory-managment.html', label: 'Inventory' }] : []),
+      ...(canChangePasswords() ? [{ id: 'passwords', label: 'Passwords' }] : []),
     ];
   }
 
@@ -799,7 +884,7 @@
 
   function startLivePoll() {
     stopLivePoll();
-    const ms = (state.view === 'live' || state.view === 'appointment') ? 1200 : 2000;
+    const ms = (state.view === 'live' || state.view === 'appointment') ? 4000 : 8000;
     state.liveTimer = setInterval(() => {
       if (document.hidden || state.liveInFlight) return;
       refreshViewSilent().catch(() => {});
@@ -823,14 +908,15 @@
     const titles = {
       dashboard: ['Dashboard', 'Delivery Control Tower'],
       live: ['Live Sheet', 'All teammates’ schedules · Sales Type (cash / bank)'],
-      mine: ['My VINs', 'VIN numbers assigned to Hanouf'],
+      mine: ['My VINs', 'VIN numbers assigned to you'],
+      passwords: ['Passwords', 'Set the sign-in password for any user'],
       my: isManager()
         ? ['All VINs', 'Every VIN · edit · hand over to an employee']
         : ['My VINs', 'Your schedule · edit your work'],
-      assignment: ['Assignment', 'VIN numbers only · Proforma Date (column P) filled · Invoice Date (column V) empty · no duplicate VINs'],
+      assignment: ['Assignment', 'Proforma Date filled · Invoice Date empty · الغاء changes are reviewed, then assigned the same way'],
       targets: ['Team Targets', 'Each employee · VINs by sales type · total · target · Ach%'],
-      upload: ['Upload VINs', `Delivery sheet · every VIN is uploaded, including ${state.meta.previousMonth || 'last month'} and older proforma dates`],
-      'sales-raw': ['Sales Raw', 'Refreshes vehicle details on every VIN · الغاء VINs stay on the sheet'],
+      upload: ['Upload VINs', `Delivery sheet · ${state.meta.currentMonth || 'this month'} and ${state.meta.previousMonth || 'last month'} proformas are all uploaded`],
+      'sales-raw': ['Sales Raw', 'Updates filled cells · a VIN missing from the next file is deleted · الغاء stays when the details match'],
       appointment: ['Appointment', 'Guest Exp = Yes · set date, time, and a timer for everyone'],
     };
     const t = titles[view] || ['Delivery Transformation', ''];
@@ -849,6 +935,7 @@
       if (state.view === 'assignment') await loadAssignment();
       if (state.view === 'upload' || state.view === 'sales-raw') await loadImportPanels();
       if (state.view === 'appointment') await loadAppointments();
+      if (state.view === 'passwords') await loadPasswords();
     } catch (err) {
       console.error(err);
       alert(err.message || 'Failed to load');
@@ -861,16 +948,18 @@
     return s ? [s] : [];
   }
 
-  async function fetchLive(params) {
+  async function fetchLive(params, rev) {
     const qs = new URLSearchParams();
     Object.entries(params || {}).forEach(([k, v]) => {
       const joined = Array.isArray(v) ? v.filter(Boolean).join(',') : v;
       if (joined) qs.set(k, joined);
     });
+    if (rev) qs.set('rev', rev);
     const data = await api(`/live-sheet${qs.toString() ? `?${qs}` : ''}`);
+    if (data && data.unchanged) return data;
     renderImports(data.imports);
     applyPendingToRows(data.rows || []);
-    (data.rows || []).forEach((r) => { state.rowIndex[r.vin] = r; });
+    (data.rows || []).forEach((r) => { state.rowIndex[r.id || r.vin] = r; });
     rememberSelInfo(data.rows || []);
     return data;
   }
@@ -1036,7 +1125,8 @@
     const d = data || await api('/assignment');
     state.asg = d;
     if (!state.asgSel) state.asgSel = new Set();
-    const live = new Set(d.rows.map((r) => r.vin));
+    const rowId = (r) => r.id || r.vin;
+    const live = new Set(d.rows.map(rowId));
     [...state.asgSel].forEach((v) => { if (!live.has(v)) state.asgSel.delete(v); });
     state.meta.pendingAssignments = d.rows.length;
     renderNav();
@@ -1046,20 +1136,37 @@
     if (state.meta.employees) {
       state.meta.employees = state.meta.employees.map((e) => ({ ...e, onVacation: away.has(e.id) }));
     }
+    const review = d.rows.filter((r) => r.cancelChanged);
+    const normal = d.rows.filter((r) => !r.cancelChanged);
     $('#asg-kpis').innerHTML = [
-      ['Ready to assign', d.rows.length, d.rows.length ? 'warn' : 'ok'],
-      ['Unique VINs', d.rows.length, ''],
+      ['Ready to assign', normal.length, normal.length ? 'warn' : 'ok'],
+      ['الغاء changed', review.length, review.length ? 'bad' : ''],
     ].map(([l, v, c]) => `<article class="kpi ${c}"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></article>`).join('');
 
     $('#asg-actions').style.display = can && d.rows.length ? '' : 'none';
+    const cancelBtn = $('#asg-confirm-cancel');
+    if (cancelBtn) cancelBtn.style.display = can && review.length ? '' : 'none';
+    const chip = (r) => {
+      const id = rowId(r);
+      const note = r.cancelChanged
+        ? `<small>الغاء changed · was ${esc(r.cancelFromCustomer || '—')} · now ${esc(r.customer || '—')}${r.suggestedEmployeeName ? ` · ${esc(r.suggestedEmployeeName)}` : ''}</small>`
+        : '';
+      return `<button type="button" class="asg-vin ${r.cancelChanged ? 'is-cancel' : ''} ${state.asgSel.has(id) ? 'selected' : ''}" data-id="${esc(id)}">${esc(r.vin)}${note}</button>`;
+    };
+    const reviewHost = $('#asg-review');
+    if (reviewHost) {
+      reviewHost.innerHTML = review.length
+        ? `<p class="hint asg-review-note"><b>Review before assign.</b> These VINs were الغاء and the customer changed. The data is different, so the same VIN number can be assigned again. Assign them separately, the same way as the other VINs.</p><div class="asg-vin-list">${review.map(chip).join('')}</div>`
+        : '';
+    }
     const list = $('#asg-table');
-    list.innerHTML = d.rows.length
-      ? d.rows.map((r) => `<button type="button" class="asg-vin ${state.asgSel.has(r.vin) ? 'selected' : ''}" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>`).join('')
+    list.innerHTML = normal.length
+      ? normal.map(chip).join('')
       : '<p class="hint">No unique VINs with Proforma Date (column P) filled and Invoice Date (column V) empty.</p>';
-    $$('.asg-vin', list).forEach((b) => b.addEventListener('click', () => {
+    $$('.asg-vin').forEach((b) => b.addEventListener('click', () => {
       if (!can) return;
-      if (state.asgSel.has(b.dataset.vin)) state.asgSel.delete(b.dataset.vin);
-      else state.asgSel.add(b.dataset.vin);
+      if (state.asgSel.has(b.dataset.id)) state.asgSel.delete(b.dataset.id);
+      else state.asgSel.add(b.dataset.id);
       b.classList.toggle('selected');
     }));
     renderAssignmentBalance();
@@ -1105,13 +1212,28 @@
   }
 
   async function confirmAssignments() {
-    if (!state.asg.rows.length) return alert('Nothing to assign');
-    if (!confirm(`Assign ${state.asg.rows.length} VIN(s) automatically so each employee has the same number in every sales type?`)) return;
-    const res = await api('/assignment/confirm', { method: 'POST', json: { all: true } });
+    const rows = (state.asg.rows || []).filter((r) => !r.cancelChanged);
+    if (!rows.length) return alert('Nothing to assign. الغاء changes are assigned separately.');
+    if (!confirm(`Assign ${rows.length} VIN(s) automatically so each employee has the same number in every sales type?`)) return;
+    const res = await api('/assignment/confirm', { method: 'POST', json: { vins: rows.map((r) => r.id || r.vin) } });
     const ok = (res.results || []).filter((r) => r.ok);
     const fail = (res.results || []).filter((r) => !r.ok);
     state.asgSel.clear();
     alert(`${ok.length} VIN(s) assigned and added to the Live Sheet${fail.length
+      ? `\n${fail.length} skipped:\n${fail.map((f) => `${f.vin} — ${f.error}`).join('\n')}` : ''}`);
+    await loadAssignment(res);
+  }
+
+  async function confirmCancelAssignments() {
+    const rows = (state.asg.rows || []).filter((r) => r.cancelChanged);
+    if (!rows.length) return alert('No الغاء VIN changed');
+    const lines = rows.map((r) => `${r.vin} · was ${r.cancelFromCustomer || '—'} · now ${r.customer || '—'}`).join('\n');
+    if (!confirm(`These VINs were الغاء and the customer changed. Review them, then assign separately the same way?\n\n${lines}`)) return;
+    const res = await api('/assignment/confirm', { method: 'POST', json: { vins: rows.map((r) => r.id || r.vin) } });
+    const ok = (res.results || []).filter((r) => r.ok);
+    const fail = (res.results || []).filter((r) => !r.ok);
+    state.asgSel.clear();
+    alert(`${ok.length} changed الغاء VIN(s) assigned${fail.length
       ? `\n${fail.length} skipped:\n${fail.map((f) => `${f.vin} — ${f.error}`).join('\n')}` : ''}`);
     await loadAssignment(res);
   }
@@ -1146,7 +1268,7 @@
 
     $('#tgt-kpis').innerHTML = [
       ['Team VINs', t.total, ''],
-      ['Delivered / Claimed', t.delivered, 'ok'],
+      ['Delivered', t.delivered, 'ok'],
       ['Team target', t.target || '—', 'info'],
       ['Team Ach%', t[pctKey] == null ? '—' : `${t[pctKey]}%`,
         t[pctKey] == null ? '' : t[pctKey] >= 100 ? 'ok' : t[pctKey] >= 70 ? 'warn' : 'bad'],
@@ -1219,13 +1341,13 @@
           <div><strong>${s.rows}</strong><span>Rows read</span></div>
           <div><strong>${s.created}</strong><span>New VINs</span></div>
           <div><strong>${s.updated}</strong><span>VINs updated</span></div>
+          <div><strong>${s.updatedOtherMonth || 0}</strong><span>Existing VINs refreshed · other month</span></div>
           <div><strong>${s.assigned}</strong><span>Assigned from PIC</span></div>
           <div><strong>${s.skippedVacation || 0}</strong><span>Not assigned · PIC on vacation</span></div>
-          <div><strong>${s.keptLastMonth || 0}</strong><span>Last month included</span></div>
-          <div><strong>${s.updatedOtherMonth || 0}</strong><span>Older proforma dates included</span></div>
-          <div><strong>${s.duplicates || 0}</strong><span>Repeated VIN in the file</span></div>
-          <div><strong>${s.coordinatorNotes || 0}</strong><span>Delivery notes · coordinator sheet${s.coordinatorSheet ? ` (${esc(s.coordinatorSheet)})` : ''}</span></div>
-          <div><strong>${s.coordinatorCompanies || 0}</strong><span>Companies on those notes</span></div>
+          <div><strong>${s.keptLastMonth || 0}</strong><span>Last month proforma uploaded</span></div>
+          <div><strong>${s.coordinatorNotes || 0}</strong><span>Delivery notes · ${s.coordinatorCompanies || 0} companies</span></div>
+          <div><strong>${s.skippedOtherMonth}</strong><span>Skipped · older than last month</span></div>
+          <div><strong>${s.skippedNoDate}</strong><span>New VINs skipped · no proforma date</span></div>
         </div>
         <p class="hint" style="margin-top:8px">Upload only adds new VINs and fills in existing ones · nothing on the Live Sheet is removed or cleared.</p>`;
       await loadImportPanels();
@@ -1251,17 +1373,27 @@
           <div><strong>${s.assignable || 0}</strong><span>To Assignment · P filled · V empty</span></div>
           <div><strong>${s.skippedInvoiced || 0}</strong><span>Skipped · has Invoice Date (V)</span></div>
           <div><strong>${s.skippedOnSystem || 0}</strong><span>Skipped · already on system</span></div>
-          <div><strong>${s.duplicates || 0}</strong><span>Duplicate VINs ignored</span></div>
+          <div><strong>${s.duplicates || 0}</strong><span>Duplicate VINs in the file collapsed</span></div>
+          <div><strong>${s.removedMissing || 0}</strong><span>Deleted · not in this Sales Raw</span></div>
+          <div><strong>${s.cancelKept || 0}</strong><span>الغاء kept · same details</span></div>
+          <div><strong>${s.cancelStatusRemoved || 0}</strong><span>الغاء removed · details changed</span></div>
+          <div><strong>${s.autoAssigned || 0}</strong><span>Auto-assigned onto the schedule</span></div>
         </div>
         ${s.assignable ? `<p style="margin-top:10px"><b>${s.assignable}</b> unique VIN(s) with Proforma Date and no Invoice Date
           ${isManager() ? 'are waiting for your confirmation.' : 'were sent to Hanouf to confirm the assignment.'}
           <button type="button" class="btn" id="go-assignment">Open Assignment</button></p>` : ''}
-        <p class="hint" style="margin-top:8px">Existing VINs stay, including الغاء. Blank cells in the file do not clear saved values.</p>`;
+        ${(s.cancelReviews || []).map((r) => `<p><b>${esc(r.vin)}</b> was الغاء for ${esc(r.was || '—')}. It changed to ${esc(r.now || '—')}. Review it, then assign it separately.</p>`).join('')}
+        ${(s.clearedCancels || []).length ? `<p>${(s.clearedCancels || []).map((vin) => `<b>${esc(vin)}</b>`).join(', ')} removed from Sales Raw · imported columns cleared.</p>` : ''}
+        <p class="hint" style="margin-top:8px">A blank cell does not clear a saved value. A VIN that is not in this file is deleted. A الغاء VIN with the same details stays. Different details update that VIN and remove الغاء. New VINs are auto-assigned.</p>`;
       const go = $('#go-assignment');
       if (go) go.addEventListener('click', () => setView('assignment'));
       await loadImportPanels();
       renderNav();
-      if (s.assignable && isManager()
+      if (isManager() && s.cancelReview) {
+        const lines = (s.cancelReviews || []).map((r) => `${r.vin} · was ${r.was || '—'} · now ${r.now || '—'}`).join('\n');
+        alert(`${s.cancelReview} VIN(s) were الغاء and the customer changed.\nReview them on Assignment, then assign them separately.\n\n${lines}`);
+        setView('assignment');
+      } else if (s.assignable && isManager()
         && confirm(`${s.assignable} unique VIN(s) have a Proforma Date and no Invoice Date (column V).\n\nReview and assign them now?`)) {
         setView('assignment');
       }
@@ -1316,14 +1448,30 @@
     if (monthInp && monthInp.value !== month) monthInp.value = month;
     $('#dash-month-hint').textContent = month ? `Showing ${month}` : 'Showing all months';
 
-    const data = await fetchLive({ month });
+    const data = await fetchLive({ month }, state.liveRevFilter === `dash:${month}` ? state.liveRev : '');
+    if (data && data.unchanged) return;
+    state.liveRev = data.rev || '';
+    state.liveRevFilter = `dash:${month}`;
     const w = myWorkload(data.rows || []);
+    const targetsById = {};
+    let totalTarget = 0;
+    if (isManager()) {
+      const targetMonth = month || (state.meta && state.meta.currentMonth) || '';
+      if (targetMonth) {
+        try {
+          const perf = await api(`/team-performance?month=${encodeURIComponent(targetMonth)}`);
+          (perf.rows || []).forEach((r) => { targetsById[r.id] = Number(r.target) || 0; });
+          totalTarget = Number(perf.totals && perf.totals.target) || 0;
+        } catch (_) { /* targets stay blank if the month call fails */ }
+      }
+    }
     const kpis = [
       [isManager() ? 'All VINs' : 'Assigned to me', w.assigned, ''],
-      ['Completed (Claimed)', w.completed, 'ok'],
+      ['Delivered', w.completed, 'ok'],
       ['Remaining', w.remaining, 'warn'],
       ['Progress %', `${w.progress}%`, 'info'],
     ];
+    if (isManager()) kpis.push(['Total target', totalTarget, 'info']);
     $('#dash-kpis').innerHTML = kpis.map(([l, v, cls]) =>
       `<article class="kpi ${cls}"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></article>`
     ).join('');
@@ -1333,7 +1481,7 @@
       ['Assigned', w.assigned],
       ['PSFU', by.PSFU || 0],
       ['Ready', by['جاهز للتسليم'] || 0],
-      ['Delivered / Claimed', w.completed],
+      ['Delivered', w.completed],
     ].map(([l, n]) => `<div class="pipe-step"><strong>${esc(n)}</strong><span>${esc(l)}</span></div>`).join('');
 
     const mix = Object.entries(w.bySalesType).sort((a, b) => b[1] - a[1]);
@@ -1392,7 +1540,7 @@
           ${e.onVacation ? `<span class="badge warn">Vacation${e.vacationUntil ? ` · ${esc(e.vacationUntil)}` : ''}</span>` : ''}
         </div>
         <div class="emp-card-got"><b>${e.total}</b><span>VIN(s) got</span></div>
-        <div class="emp-card-meta">${e.delivered} delivered · ${e.total - e.delivered} remaining</div>
+        <div class="emp-card-meta">${e.delivered} delivered · ${e.total - e.delivered} remaining${isManager() ? ` · target ${targetsById[e.id] || 0}` : ''}</div>
         <div class="emp-card-types">${types.length
           ? types.map(([t, n]) => `<span><b>${n}</b> ${esc(t)}</span>`).join('')
           : '<span class="hint">No VINs</span>'}</div>
@@ -1416,14 +1564,27 @@
     if (silent && state.liveInFlight) return;
     state.liveInFlight = true;
     const f = state.liveFilters;
+    const filterKey = JSON.stringify(f);
+    const rev = state.liveRevFilter === filterKey ? state.liveRev : '';
     let data;
     try {
-      data = await fetchLive(f);
+      data = await fetchLive(f, rev);
     } catch (err) {
       state.liveInFlight = false;
       throw err;
     }
     state.liveInFlight = false;
+    if (data && data.unchanged) {
+      const meta = $('#live-meta-text');
+      if (meta) {
+        const monthNote = f.month ? ` · ${f.month}` : ' · all months';
+        const count = (meta.textContent.match(/^(\d+)/) || [])[1] || '';
+        meta.textContent = `${count ? `${count} VINs` : 'Live'}${monthNote} · live · last sync ${new Date().toLocaleTimeString()}${grid.cfNote || ''}`;
+      }
+      return;
+    }
+    state.liveRev = data.rev || '';
+    state.liveRevFilter = filterKey;
     const rows = data.rows || [];
     const fingerprint = liveFingerprint(rows);
     const changed = fingerprint !== state.liveFingerprint;
@@ -1484,10 +1645,11 @@
     const table = $('#live-table');
     const active = document.activeElement;
     // Never wipe mid-edit: keep typing / pending drafts on screen
-    if (silent && active && active.classList && active.classList.contains('cell-edit') && table.contains(active)) return;
+    if (silent && table && ((active && active.classList && active.classList.contains('cell-edit') && table.contains(active)) || appointmentBeingEdited(table))) return;
 
+    const rowKey = (r) => (r && (r.id || r.vin)) || '';
     const cell = (r, field, type) => (r.canEdit && (field !== 'carrier' || canAssignCarrier())
-      ? editableControl(r.vin, field, type, r.ops[field])
+      ? editableControl(rowKey(r), field, type, r.ops[field])
       : readOnlyValue(type, r.ops[field]));
 
     const cols = [
@@ -1495,22 +1657,19 @@
         key: 'num',
         label: '<input type="checkbox" class="checkbox sel-all" title="Select all shown" />',
         raw: true,
-        html: (r, i) => `<label class="sel-cell"><input type="checkbox" class="checkbox sel-check" data-vin="${esc(r.vin)}" ${state.selected.has(r.vin) ? 'checked' : ''} /><span>${i + 1}</span></label>`,
+        html: (r, i) => `<label class="sel-cell"><input type="checkbox" class="checkbox sel-check" data-vin="${esc(rowKey(r))}" ${state.selected.has(rowKey(r)) ? 'checked' : ''} /><span>${i + 1}</span></label>`,
       },
       { key: 'employee', label: 'Employee', html: (r) => `<b>${esc(na(r.ops.assignedEmployeeName))}</b>` },
       { key: 'status', label: 'Status', html: (r) => cell(r, 'opsStatus', 'status') },
-      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>` },
+      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(rowKey(r))}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}${rawChangeNote(r.ops)}` },
       { key: 'proforma', label: 'Proforma', html: (r) => esc(na(r.raw.proformaDate)) },
       { key: 'order', label: 'Order', html: (r) => esc(na(r.raw.salesOrder)) },
       { key: 'product', label: 'Product', html: (r) => esc(na(r.raw.product)) },
+      ...customerColumns(),
       { key: 'salestype', label: 'Sales Type', html: (r) => esc(na(r.raw.salesType)) },
-      { key: 'customer', label: 'Customer', html: (r) => `<span title="${esc(r.raw.userName || '')}">${esc(na(r.raw.userName))}</span>` },
-      { key: 'owner', label: 'Invoice Owner', html: (r) => `<span title="${esc(r.raw.invoiceOwner || '')}">${esc(na(r.raw.invoiceOwner))}</span>` },
-      { key: 'phone', label: 'Phone', html: (r) => (r.raw.phone
-        ? `<a href="tel:${esc(r.raw.phone)}" class="phone-link">${esc(r.raw.phone)}</a>` : 'N/A') },
       { key: 'sa', label: 'S/A', html: (r) => esc(na(r.raw.salesAdvisor)) },
       { key: 'guest', label: 'Guest Exp', html: (r) => cell(r, 'guestCenter', 'yn') },
-      { key: 'appt', label: 'Appointment', html: (r) => (isGuestYes(r) ? guestTimerHtml(r.ops) : '—') },
+      { key: 'appt', label: 'Appointment', html: (r) => appointmentCellHtml(r) },
       { key: 'gt', label: 'GT Loc', html: (r) => esc(na(r.raw.gtLocation)) },
       { key: 'veh', label: 'Veh Loc', html: (r) => esc(na(r.raw.vehicleLocation)) },
       { key: 'guestsent', label: 'إرسال الضيف', html: (r) => cell(r, 'guestSentDate', 'date') },
@@ -1524,12 +1683,13 @@
       { key: 'reg', label: 'إصدار الاستمارة', html: (r) => cell(r, 'registrationIssueDate', 'date') },
       { key: 'city', label: 'مدينة الترحيل', html: (r) => cell(r, 'transferCity', 'city') },
       { key: 'carrier', label: 'الناقل', html: (r) => cell(r, 'carrier', 'carrier') + carrierChangeNote(r.ops) },
-      { key: 'notes', label: 'ملاحظات', html: (r) => cell(r, 'notes', 'notes') },
+      { key: 'notes', label: 'ملاحظات', html: (r) => cell(r, 'notes', 'notes') + noteChangeNote(r.ops) },
+      { key: 'page', label: 'الصفحة', html: (r) => printPageLinks(r.ops) },
       { key: 'updated', label: 'Updated', html: (r) => esc((r.ops.updatedAt || '').replace('T', ' ').slice(0, 19) || '—') },
       { key: 'by', label: 'By', html: (r) => esc(na(r.ops.updatedBy)) },
     ];
 
-    const shown = state.liveOnlySelected ? rows.filter((r) => state.selected.has(r.vin)) : rows;
+    const shown = state.liveOnlySelected ? rows.filter((r) => state.selected.has(rowKey(r))) : rows;
     if (silent && excelMenuOpen()) {
       state.liveInFlight = false;
       return;
@@ -1541,11 +1701,12 @@
       ? `<th class="col-num">${cfOn ? '<button type="button" class="live-cf-x" data-cf-clear title="Clear column filters">✕</button>' : ''}</th>`
       : colFilterButton(c))).join('')}</tr>`;
     table.innerHTML = `<thead><tr class="live-hrow">${cols.map((c) => `<th class="col-${c.key}">${c.raw ? c.label : esc(c.label)}</th>`).join('')}</tr>${frow}</thead>
-      <tbody>${shown.map((r, i) => `<tr class="${statusRowClass(r.ops.opsStatus)}${isGuestYes(r) ? ' row-guest-exp' : ''}${state.selected.has(r.vin) ? ' selected' : ''}" data-vin="${esc(r.vin)}">${cols.map((c) =>
+      <tbody>${shown.map((r, i) => `<tr class="${statusRowClass(r.ops.opsStatus)}${isGuestYes(r) ? ' row-guest-exp' : ''}${state.selected.has(rowKey(r)) ? ' selected' : ''}" data-vin="${esc(rowKey(r))}">${cols.map((c) =>
         `<td class="col-${c.key}">${c.html(r, i)}</td>`).join('')}</tr>`).join('')
         || `<tr><td colspan="${cols.length}">${state.liveOnlySelected ? 'None of the selected VINs match these filters.' : 'No VINs on the Live Sheet yet.'}</td></tr>`}</tbody>`;
     $$('.vin-link', table).forEach((b) => b.addEventListener('dblclick', () => openVin(b.dataset.vin)));
     bindEditableCells(table);
+    bindScheduleAppointments(table);
     bindSelChecks(table, shown);
     afterLiveRender(null);
   }
@@ -1808,43 +1969,119 @@
     };
   }
 
+  let sheetDrag = null;
+  let sheetDragMoved = false;
+
+  function clearPaintedSel() {
+    const painted = grid.selPaint;
+    if (!painted) return;
+    painted.range.forEach((td) => td.classList.remove('is-range', 'is-sel'));
+    if (painted.focus) painted.focus.classList.remove('is-range', 'is-sel');
+    painted.heads.forEach((th) => th.classList.remove('is-colsel'));
+    grid.selPaint = null;
+  }
+
   function paintLiveSel() {
     const table = gTable();
     if (!table) return;
-    $$('td.is-range, td.is-sel', table).forEach((td) => td.classList.remove('is-range', 'is-sel'));
-    $$('thead th.is-colsel', table).forEach((th) => th.classList.remove('is-colsel'));
     const b = liveSelBounds();
     const info = gInfo();
     const copyBtn = gCopy();
     const valBtn = gVals();
+    const dragging = !!(sheetDrag && sheetDrag.active);
     if (!b) {
-      if (info && !grid.copyFlash) info.textContent = 'Click a cell — VIN and entry boxes included — drag or Shift+click · Ctrl+C copies · double-click a VIN to open it';
+      clearPaintedSel();
+      if (info && !grid.copyFlash && !dragging) info.textContent = 'Click a cell — VIN and entry boxes included — drag or Shift+click · Ctrl+C copies · double-click a VIN to open it';
       if (copyBtn) copyBtn.disabled = true;
       if (valBtn) valBtn.disabled = true;
       return;
     }
     const multi = b.rows.length > 1 || b.c1 !== b.c2;
-    b.rows.forEach((tr) => {
-      for (let c = b.c1; c <= b.c2; c += 1) {
-        const td = tr.cells[c];
-        if (td && multi) td.classList.add('is-range');
-      }
+    const nextRange = new Set();
+    if (multi) {
+      b.rows.forEach((tr) => {
+        for (let c = b.c1; c <= b.c2; c += 1) {
+          const td = tr.cells[c];
+          if (td) nextRange.add(td);
+        }
+      });
+    }
+    const focus = (b.focusTr && b.focusTr.cells[b.focusC]) || null;
+    if (focus) nextRange.delete(focus);
+    const prev = grid.selPaint || { range: new Set(), focus: null, heads: [] };
+    prev.range.forEach((td) => {
+      if (!nextRange.has(td)) td.classList.remove('is-range', 'is-sel');
     });
-    const ftd = b.focusTr.cells[b.focusC];
-    if (ftd) ftd.classList.add('is-sel');
+    nextRange.forEach((td) => {
+      if (!prev.range.has(td)) td.classList.add('is-range');
+    });
+    if (prev.focus && prev.focus !== focus) prev.focus.classList.remove('is-sel', 'is-range');
+    if (focus) {
+      focus.classList.remove('is-range');
+      focus.classList.add('is-sel');
+    }
     const head = table.tHead && table.tHead.rows[0];
-    if (head) for (let c = b.c1; c <= b.c2; c += 1) if (head.cells[c]) head.cells[c].classList.add('is-colsel');
+    const nextHeads = [];
+    if (head) {
+      for (let c = b.c1; c <= b.c2; c += 1) if (head.cells[c]) nextHeads.push(head.cells[c]);
+    }
+    prev.heads.forEach((th) => {
+      if (!nextHeads.includes(th)) th.classList.remove('is-colsel');
+    });
+    nextHeads.forEach((th) => {
+      if (!prev.heads.includes(th)) th.classList.add('is-colsel');
+    });
+    grid.selPaint = { range: nextRange, focus, heads: nextHeads };
+    if (dragging) return;
     const n = b.rows.length * (b.c2 - b.c1 + 1);
     if (info && !grid.copyFlash) {
       info.textContent = multi
         ? `${b.rows.length} row(s) × ${b.c2 - b.c1 + 1} column(s) · ${n} cells · Ctrl+C copies as a table with headers`
-        : `${colPlainLabel(grid.cols[b.focusC])}: ${liveCellText(ftd) || '(empty)'} · Ctrl+C to copy`;
+        : `${colPlainLabel(grid.cols[b.focusC])}: ${liveCellText(focus) || '(empty)'} · Ctrl+C to copy`;
     }
     if (copyBtn) {
       copyBtn.disabled = false;
       copyBtn.textContent = multi ? `Copy ${n} cells` : 'Copy';
     }
     if (valBtn) valBtn.disabled = !multi;
+  }
+
+  function sheetScrollParent(node) {
+    let el = node && node.parentElement;
+    while (el && el !== document.body) {
+      const style = window.getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) || /(auto|scroll)/.test(style.overflowX)) {
+        if (el.scrollHeight > el.clientHeight + 4 || el.scrollWidth > el.clientWidth + 4) return el;
+      }
+      el = el.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function moveSheetDrag(x, y) {
+    if (!sheetDrag || !sheetDrag.active) return;
+    const scroller = sheetDrag.scroller;
+    if (scroller) {
+      const box = scroller.getBoundingClientRect();
+      const edge = 48;
+      let dx = 0;
+      let dy = 0;
+      if (y < box.top + edge) dy = Math.round((y - (box.top + edge)) * 0.45);
+      else if (y > box.bottom - edge) dy = Math.round((y - (box.bottom - edge)) * 0.45);
+      if (x < box.left + edge) dx = Math.round((x - (box.left + edge)) * 0.45);
+      else if (x > box.right - edge) dx = Math.round((x - (box.right - edge)) * 0.45);
+      if (dx || dy) scroller.scrollBy(dx, dy);
+    }
+    const hit = document.elementFromPoint(x, y);
+    const td = hit && hit.closest && hit.closest('tbody td');
+    if (!td || !sheetDrag.table.contains(td) || !td.parentElement.dataset.vin) return;
+    grid = sheetDrag.grid;
+    const col = grid.cols && grid.cols[td.cellIndex];
+    const sel = grid.sel;
+    if (!col || !sel) return;
+    if (sel.focus.vin === td.parentElement.dataset.vin && sel.focus.key === col.key) return;
+    sheetDrag.moved = true;
+    setLiveSel(td, true);
   }
 
   function setLiveSel(td, extend) {
@@ -1981,8 +2218,6 @@
     if (!table || table.dataset.gridBound) return;
     table.dataset.gridBound = '1';
     const use = () => { grid = g; };
-    let dragging = false;
-    let dragMoved = false;
     let cfTimer = null;
 
     table.addEventListener('mousedown', (e) => {
@@ -2007,28 +2242,50 @@
       if (!e.target.closest('button, input.city-find')) e.preventDefault();
       if (isTypingTarget(document.activeElement) && !e.target.closest('button, input.city-find')) document.activeElement.blur();
       setLiveSel(td, e.shiftKey);
-      dragging = true;
-      dragMoved = false;
+      sheetDragMoved = false;
+      sheetDrag = {
+        active: true,
+        moved: false,
+        grid: g,
+        table,
+        scroller: sheetScrollParent(table),
+        x: e.clientX,
+        y: e.clientY,
+        frame: 0,
+      };
+      table.classList.add('is-dragging');
     });
-    table.addEventListener('mouseover', (e) => {
-      if (!dragging) return;
-      use();
-      const td = e.target.closest('tbody td');
-      if (!td || !td.parentElement.dataset.vin) return;
-      const col = grid.cols && grid.cols[td.cellIndex];
-      const s = grid.sel;
-      if (!col || !s) return;
-      if (s.focus.vin === td.parentElement.dataset.vin && s.focus.key === col.key) return;
-      dragMoved = true;
-      setLiveSel(td, true);
-    });
-    document.addEventListener('mouseup', () => { dragging = false; });
+    if (!window.__dtxSheetDrag) {
+      window.__dtxSheetDrag = true;
+      document.addEventListener('pointermove', (e) => {
+        if (!sheetDrag || !sheetDrag.active) return;
+        if (e.buttons === 0) return;
+        sheetDrag.x = e.clientX;
+        sheetDrag.y = e.clientY;
+        if (sheetDrag.frame) return;
+        sheetDrag.frame = requestAnimationFrame(() => {
+          if (!sheetDrag) return;
+          sheetDrag.frame = 0;
+          moveSheetDrag(sheetDrag.x, sheetDrag.y);
+        });
+      });
+      document.addEventListener('mouseup', () => {
+        if (!sheetDrag) return;
+        const dragged = sheetDrag;
+        sheetDrag = null;
+        if (dragged.frame) cancelAnimationFrame(dragged.frame);
+        dragged.table.classList.remove('is-dragging');
+        sheetDragMoved = dragged.moved;
+        grid = dragged.grid;
+        paintLiveSel();
+        setTimeout(() => { sheetDragMoved = false; }, 0);
+      });
+    }
     table.addEventListener('click', (e) => {
-      if (dragMoved && e.target.closest('a, button')) {
+      if (sheetDragMoved && e.target.closest('a, button')) {
         e.preventDefault();
         e.stopPropagation();
       }
-      dragMoved = false;
       const cfBtn = e.target.closest('.live-cf-btn');
       if (cfBtn) {
         e.preventDefault();
@@ -2127,15 +2384,12 @@
       ['Order', (r) => esc(na(r.raw.salesOrder))],
       ['VIN', (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>`],
       ['Sales Type', (r) => esc(na(r.raw.salesType))],
-      ['Customer', (r) => esc(na(r.raw.userName))],
-      ['Invoice Owner', (r) => esc(na(r.raw.invoiceOwner))],
-      ['Phone', (r) => (r.raw.phone ? `<a href="tel:${esc(r.raw.phone)}" class="phone-link">${esc(r.raw.phone)}</a>` : 'N/A')],
       ['Product', (r) => esc(na(r.raw.product))],
       ['S/A', (r) => esc(na(r.raw.salesAdvisor))],
       ['GT Loc', (r) => esc(na(r.raw.gtLocation))],
       ['Veh Loc', (r) => esc(na(r.raw.vehicleLocation))],
       ['Guest Exp', (r) => editableControl(r.vin, 'guestCenter', 'yn', r.ops.guestCenter)],
-      ['Appointment', (r) => (isGuestYes(r) ? guestTimerHtml(r.ops) : '—')],
+      ['Appointment', (r) => appointmentCellHtml(r)],
       ['Status', (r) => editableControl(r.vin, 'opsStatus', 'status', r.ops.opsStatus)],
       ['إرسال الضيف', (r) => editableControl(r.vin, 'guestSentDate', 'date', r.ops.guestSentDate)],
       ['استلام التواقيع', (r) => editableControl(r.vin, 'signatureReceivedDate', 'date', r.ops.signatureReceivedDate)],
@@ -2191,15 +2445,24 @@
       loadMy().catch((e) => alert(e.message));
     });
     grid = sheetGrids.my;
-    const data = await fetchLive({
+    const own = state.view === 'mine' || !isManager();
+    const myParams = {
       q: state.myFilters.q,
       status: state.myFilters.status,
-      employee: (state.view === 'mine' || !isManager()) ? state.user.name : '',
-    });
+      month: state.liveFilters.month || '',
+      employee: own ? state.user.name : '',
+    };
+    const myKey = `my:${JSON.stringify(myParams)}`;
+    const data = await fetchLive(myParams, state.liveRevFilter === myKey ? state.liveRev : '');
+    if (data && data.unchanged) return;
+    state.liveRev = data.rev || '';
+    state.liveRevFilter = myKey;
     const table = $('#my-table');
     const active = document.activeElement;
-    if (silent && table && active && table.contains(active) && active.classList
-      && (active.classList.contains('cell-edit') || active.classList.contains('live-cf'))) {
+    if (silent && table && active && table.contains(active) && (
+      (active.classList && (active.classList.contains('cell-edit') || active.classList.contains('live-cf')))
+      || appointmentBeingEdited(table)
+    )) {
       return;
     }
     const w = myWorkload(data.rows || []);
@@ -2222,17 +2485,15 @@
       },
       { key: 'employee', label: 'Employee', html: (r) => `<b>${esc(na(r.ops.assignedEmployeeName))}</b>` },
       { key: 'status', label: 'Status', html: (r) => (r.canEdit ? editableControl(r.vin, 'opsStatus', 'status', r.ops.opsStatus) : readOnlyValue('status', r.ops.opsStatus)) },
-      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>` },
+      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}${rawChangeNote(r.ops)}` },
       { key: 'proforma', label: 'Proforma', html: (r) => esc(na(r.raw.proformaDate)) },
       { key: 'order', label: 'Order', html: (r) => esc(na(r.raw.salesOrder)) },
       { key: 'product', label: 'Product', html: (r) => esc(na(r.raw.product)) },
+      ...customerColumns(),
       { key: 'salestype', label: 'Sales Type', html: (r) => esc(na(r.raw.salesType)) },
-      { key: 'customer', label: 'Customer', html: (r) => `<span title="${esc(r.raw.userName || '')}">${esc(na(r.raw.userName))}</span>` },
-      { key: 'owner', label: 'Invoice Owner', html: (r) => `<span title="${esc(r.raw.invoiceOwner || '')}">${esc(na(r.raw.invoiceOwner))}</span>` },
-      { key: 'phone', label: 'Phone', html: (r) => (r.raw.phone ? `<a href="tel:${esc(r.raw.phone)}" class="phone-link">${esc(r.raw.phone)}</a>` : 'N/A') },
       { key: 'sa', label: 'S/A', html: (r) => esc(na(r.raw.salesAdvisor)) },
       { key: 'guest', label: 'Guest Exp', html: (r) => (r.canEdit ? editableControl(r.vin, 'guestCenter', 'yn', r.ops.guestCenter) : readOnlyValue('yn', r.ops.guestCenter)) },
-      { key: 'appt', label: 'Appointment', html: (r) => (isGuestYes(r) ? guestTimerHtml(r.ops) : '—') },
+      { key: 'appt', label: 'Appointment', html: (r) => appointmentCellHtml(r) },
       { key: 'gt', label: 'GT Loc', html: (r) => esc(na(r.raw.gtLocation)) },
       { key: 'veh', label: 'Veh Loc', html: (r) => esc(na(r.raw.vehicleLocation)) },
       { key: 'guestsent', label: 'إرسال الضيف', html: (r) => (r.canEdit ? editableControl(r.vin, 'guestSentDate', 'date', r.ops.guestSentDate) : readOnlyValue('date', r.ops.guestSentDate)) },
@@ -2263,6 +2524,7 @@
         || `<tr><td colspan="${cols.length}">${empty}</td></tr>`}</tbody>`;
     $$('.vin-link', table).forEach((b) => b.addEventListener('dblclick', () => openVin(b.dataset.vin)));
     bindEditableCells(table);
+    bindScheduleAppointments(table);
     bindSelChecks(table, w.rows);
     $('#my-pager').innerHTML = `<span>${w.assigned} VIN(s) · all on this page</span>`;
     renderSelBars();
@@ -2271,7 +2533,7 @@
 
   // ——— Appointment (Ruba · Guest Exp = Yes) ———
   async function loadAppointmentBadge() {
-    if (!isRuba()) return;
+    if (!canManageAppointments()) return;
     try {
       const data = await api('/appointments');
       state.appointmentOpen = data.open || 0;
@@ -2357,11 +2619,14 @@
         method: 'POST',
         json: { date, time, note },
       });
-      await loadAppointments();
+      if (state.view === 'my' || state.view === 'mine') await loadMy();
+      else if (state.view === 'live') await loadLiveSheet();
+      else await loadAppointments();
+      loadAppointmentBadge().catch(() => {});
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'Save appointment';
+        btn.textContent = form.classList.contains('sched-appt-form') ? 'Save' : 'Save appointment';
       }
     }
   }
@@ -2400,11 +2665,15 @@
         <div class="card">
           <h2>Vehicle information</h2>
           <p class="hint">Raw Data (read-only)</p>
+          ${rawChangeNote(v.ops)}
           ${[
             ['Proforma Date', v.raw.proformaDate], ['Sales Order', v.raw.salesOrder],
+            ...(showCustomerFields() ? [
+              ['Customer', v.raw.userName],
+              ['Invoice Owner', v.raw.invoiceOwner],
+              ['Phone', v.raw.phone],
+            ] : []),
             ['Sales Type', v.raw.salesType], ['S/A', v.raw.salesAdvisor],
-            ['Customer Name', v.raw.userName], ['Invoice Owner', v.raw.invoiceOwner],
-            ['Phone', v.raw.phone],
             ['GT Location', v.raw.gtLocation], ['Vehicle Location', v.raw.vehicleLocation],
             ['PIC', v.raw.pic],
           ].map(([l, val]) => ro(l, val)).join('')}
@@ -2549,22 +2818,28 @@
   }
 
   // ——— Session ———
-  function renderMonthCloseBanner(mc) {
+  function renderMonthCloseBanner() {
     const ban = $('#month-close-banner');
-    if (!ban) return;
-    const show = !!(isManager() && mc && mc.pending);
-    ban.classList.toggle('hidden', !show);
-    if (!show) return;
-    const title = $('#month-close-title');
-    const text = $('#month-close-text');
-    const applyBtn = $('#month-close-apply');
-    if (title) title.textContent = `Month ${mc.forMonth || ''} archive ready`;
-    if (text) {
-      text.textContent = mc.downloaded
-        ? `Excel downloaded · click Clear Live Sheet to remove ${mc.willRemove || 0} VIN(s) with status PSFU / Claimed / تم التسليم (keep ${mc.willKeep || 0}).`
-        : `Day-1 archive · download Excel first (${mc.total || 0} VINs). Then clear PSFU / Claimed / تم التسليم from the Live Sheet (keep other statuses).`;
-    }
-    if (applyBtn) applyBtn.disabled = !mc.downloaded;
+    if (ban) ban.classList.add('hidden');
+  }
+
+  async function loadPasswords() {
+    const data = await api('/users/passwords');
+    const sel = $('#pw-user');
+    const current = sel.value;
+    sel.innerHTML = (data.users || []).map((u) =>
+      `<option value="${esc(u.id)}">${esc(u.name)}${u.page ? ` · ${esc(u.page)}` : ''}${u.custom ? ' · own password' : ''}</option>`).join('');
+    if (current) sel.value = current;
+    $('#pw-hint').textContent = 'A saved password replaces the shared sign-in password for that user.';
+  }
+
+  async function savePassword() {
+    const userId = $('#pw-user').value;
+    const next = $('#pw-value').value.trim();
+    const res = await api('/users/password', { method: 'PUT', json: { userId, password: next } });
+    $('#pw-value').value = '';
+    $('#pw-hint').textContent = `Saved ✓ ${res.name} signs in with the new password.`;
+    await loadPasswords();
   }
 
   async function refreshMonthClose() {
@@ -2605,13 +2880,24 @@
     loadDrafts();
     startGuestTick();
     const extractBtn = $('#extract-live');
-    if (extractBtn) extractBtn.hidden = !(state.user && state.user.id === 'hanouf');
+    if (extractBtn) extractBtn.hidden = !isManager();
+    const piiToggle = $('#pii-toggle');
+    const piiBox = $('#pii-show');
+    if (piiToggle && piiBox) {
+      const allowed = canRevealCustomer();
+      piiToggle.hidden = !allowed;
+      state.showCustomer = allowed && sessionStorage.getItem('dtx-hanouf-pii') === '1';
+      piiBox.checked = state.showCustomer;
+    }
     const who = canEditAnyVin() ? 'every VIN' : 'your VINs';
     const lockNote = canAssignCarrier()
       ? ' Status and الناقل save on the first choice. Double-click either one to change it.'
       : ' Status saves on the first choice. Double-click it to change.';
     const hint = $('#live-edit-hint');
     if (hint) hint.textContent = `${state.user.name} can edit ${who} directly on this sheet.${lockNote}`;
+    if (!state.liveFilters.month && state.meta && state.meta.currentMonth) {
+      state.liveFilters.month = state.meta.currentMonth;
+    }
     loadAppointmentBadge().catch(() => {});
     setView('dashboard');
     flushPendingOps().catch(() => {});
@@ -2701,6 +2987,27 @@
       refreshViewSilent().catch(() => {});
     }
   });
+  const piiBox = $('#pii-show');
+  if (piiBox) {
+    piiBox.addEventListener('change', () => {
+      if (!canRevealCustomer()) {
+        piiBox.checked = false;
+        state.showCustomer = false;
+        return;
+      }
+      state.showCustomer = piiBox.checked;
+      sessionStorage.setItem('dtx-hanouf-pii', state.showCustomer ? '1' : '0');
+      if (state.view === 'live') loadLiveSheet().catch(() => {});
+      else if (state.view === 'my' || state.view === 'mine') loadMy().catch(() => {});
+      if (state._drawerVin) openVin(state._drawerVin).catch(() => {});
+    });
+  }
+  const pwSave = $('#pw-save');
+  if (pwSave) {
+    pwSave.addEventListener('click', () => {
+      savePassword().catch((err) => { $('#pw-hint').textContent = err.message || 'Could not save'; });
+    });
+  }
   $('#login-btn').addEventListener('click', login);
   $('#login-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('#logout-btn').addEventListener('click', () => { logout().catch(() => location.reload()); });
@@ -2771,6 +3078,8 @@
   });
   const fail = (err) => alert(err.message || 'Failed');
   $('#asg-confirm-all').addEventListener('click', () => confirmAssignments().catch(fail));
+  const cancelAssignBtn = $('#asg-confirm-cancel');
+  if (cancelAssignBtn) cancelAssignBtn.addEventListener('click', () => confirmCancelAssignments().catch(fail));
   $('#asg-dismiss').addEventListener('click', () => dismissAssignments().catch(fail));
   $('#tgt-month').addEventListener('change', (e) => {
     state.targetMonth = e.target.value || state.meta.currentMonth;
