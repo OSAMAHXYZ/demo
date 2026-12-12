@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="admin.css?v=20261130l" />
   <link rel="stylesheet" href="admin-layout.css?v=20261202b" />
   <link rel="stylesheet" href="ui-theme.css?v=20261130y" />
+  <link rel="stylesheet" href="delivery-theme-v2.css?v=20261213a" />
 </head>
 <body class="lx dt-ui">
   <div class="collector-gate" id="collector-gate">
@@ -100,16 +101,6 @@
           <p id="vsnd-month-label">—</p>
         </div>
         <div class="lx-dash-tools">
-          <div class="vsnd-controls">
-            <label class="vsnd-month-pick">
-              <span class="vsnd-cal-ico" aria-hidden="true">📅</span>
-              <input type="month" id="sla-month" />
-            </label>
-            <div class="vsnd-nav">
-              <button type="button" class="vsnd-nav-btn" id="vsnd-prev" title="Previous month">‹</button>
-              <button type="button" class="vsnd-nav-btn" id="vsnd-next" title="Next month">›</button>
-            </div>
-          </div>
           <div class="vsnd-dash-actions">
             <span class="vsnd-updated">Last Update <b id="vsnd-updated">—</b></span>
             <button type="button" class="btn vsnd-refresh" id="vsnd-refresh">↻ Refresh</button>
@@ -125,11 +116,11 @@
       </div>
 
       <div class="lx-board">
-        <div class="card vsnd-card vsnd-schedule-card lx-b-sched" id="vsnd-card" data-wide-title="VSND Schedule" data-wide-sub="Unique VINs by Proforma date × current status · cell colour from live SLA conditions">
+        <div class="card vsnd-card vsnd-schedule-card lx-b-sched" id="vsnd-card" data-wide-title="VSND Schedule" data-wide-sub="Every status with a Proforma date this month, including CLAIMED. Not Delivered counts only open VINs.">
           <div class="vsnd-sched-head">
             <div>
               <h2 id="vsnd-sched-title">VSND Schedule</h2>
-              <p class="hint">Unique VINs by Proforma date × current status · cell colour from live SLA conditions</p>
+              <p class="hint">Unique VINs by Proforma date × current status. This grid counts every status, including CLAIMED. Not Delivered and VSND by Status count only open VINs: Proforma in this month, no invoice, and not CLAIMED, PSFU, or تم التسليم.</p>
             </div>
             <div class="vsnd-legend">
               <span><i class="lg-ok"></i> On track</span>
@@ -202,7 +193,7 @@
 
       <div class="card" id="emp-card">
         <div id="emp-list-view">
-          <h2>4 · Delivery Employee Performance</h2>
+          <h2>3 · Delivery Employee Performance</h2>
           <p class="hint">Green = MTD VINs toward target · Red = still needed to hit target · Ach% = MTD ÷ target (can exceed 100%). Click an employee for Overall KPI.</p>
           <div class="toolbar">
             <label class="month-filter-label">Month <input type="month" id="emp-month" /></label>
@@ -252,7 +243,7 @@
       </div>
 
       <div class="card">
-        <h2>3 · Companies by city</h2>
+        <h2>4 · Companies by city</h2>
         <p class="hint">Company name + cars printed in the selected month. Click to see the city split and VINs.</p>
         <div id="city-chart" class="chart-list"></div>
       </div>
@@ -307,6 +298,7 @@
         <div class="toolbar" style="margin-top:10px">
           <input id="aa-type-new" placeholder="Add a sales type…" />
           <button type="button" class="btn" id="aa-type-add">Add</button>
+          <span class="hint" id="aa-type-err"></span>
         </div>
       </div>
       <div class="card" style="margin-bottom:14px">
@@ -317,6 +309,7 @@
           <datalist id="aa-advisor-list"></datalist>
           <select id="aa-advisor-emp"></select>
           <button type="button" class="btn" id="aa-advisor-add">Add rule</button>
+          <span class="hint" id="aa-advisor-err"></span>
         </div>
         <div class="table-wrap" style="margin-top:10px">
           <table class="data">
@@ -333,6 +326,7 @@
           <datalist id="aa-type-list"></datalist>
           <select id="aa-ex-emp"></select>
           <button type="button" class="btn" id="aa-ex-add">Block</button>
+          <span class="hint" id="aa-ex-err"></span>
         </div>
         <div class="table-wrap" style="margin-top:10px">
           <table class="data">
@@ -384,7 +378,7 @@
         </div>
         <p class="hint" id="weight-error"></p>
         <div class="toolbar" style="margin-top:12px">
-          <button type="button" class="btn-primary" id="weight-save">Save</button>
+          <button type="button" class="btn-primary" id="weight-save" disabled>Save</button>
           <span class="hint" id="weight-hint">Dashboard uses the new weights immediately after save.</span>
         </div>
       </div>
@@ -468,11 +462,11 @@
         <form id="give-form" class="give-form">
           <div class="field">
             <label for="give-vins">VIN numbers</label>
-            <textarea id="give-vins" class="give-box" rows="6" placeholder="One VIN per line, or separated by commas" required></textarea>
+            <textarea id="give-vins" class="give-box" rows="6" placeholder="One VIN per line, or separated by commas"></textarea>
           </div>
           <div class="field">
             <label for="give-employee">Assign to</label>
-            <select id="give-employee" required></select>
+            <select id="give-employee"></select>
           </div>
           <label class="hint" style="display:flex;gap:8px;align-items:center">
             <input type="checkbox" id="give-guest" />
@@ -505,7 +499,7 @@
     <section class="panel-tab" id="tab-vins">
       <section class="hero">
         <h1>All delivery details</h1>
-        <p>Live Sheet VINs for the selected month only. Change the month in the top bar to open another month.</p>
+        <p>Live Sheet VINs filed on the selected month (sheet month). VSND charts count Proforma date instead, so a VIN kept on another month can appear there and not here. Change the month in the top bar to open another month.</p>
       </section>
 
       <div class="kpi-row" id="kpis"></div>
@@ -601,7 +595,7 @@
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
         </select>
-        <button type="button" class="btn" id="org-retry">Retry last RTL sync</button>
+        <button type="button" class="btn" id="org-retry" title="Retry the last retail stock file. RTL is that file’s name, not a typo.">Retry last RTL sync</button>
       </div>
       <div class="table-wrap"><table class="data" id="org-cities"></table></div>
       <div class="table-wrap"><table class="data" id="org-companies"></table></div>

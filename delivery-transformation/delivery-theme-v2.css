@@ -1,0 +1,31 @@
+/* Delivery collector — visual layer. Loaded last. Layout rules also live in admin-layout.css and admin.css. */
+
+/* The VSND header no longer has its own month picker; hide one if markup returns. */
+body.lx #tab-dash .vsnd-dash-head .vsnd-controls {
+  display: none !important;
+}
+
+/* Live Sheet selects were collapsing to the selected text. */
+body.lx #live-table select.cell-edit,
+body.lx .vsnd-live-table select.cell-edit,
+body.lx table.data select.cell-edit {
+  width: auto;
+  min-width: 120px;
+  max-width: 240px;
+}
+
+@media (max-width: 720px) {
+  body.lx .top-right {
+    flex-wrap: wrap !important;
+    align-items: flex-start;
+    height: auto;
+    row-gap: 8px;
+  }
+  body.lx .lx-top-tools {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  body.lx .live-clock { display: none !important; }
+  body.lx .lx-month-global { max-width: 100%; }
+}

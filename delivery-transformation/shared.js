@@ -103,7 +103,15 @@
     const ct = res.headers.get('content-type') || '';
     const data = ct.includes('json') ? await res.json() : null;
     if (res.status === 401) {
-      clearSession();
+      const loginAttempt = String(path || '').includes('/auth/login');
+      if (!loginAttempt) clearSession();
+      const serverMsg = data && data.error ? String(data.error) : '';
+      if (loginAttempt) {
+        const pass = opts.json && opts.json.password;
+        if (!String(pass == null ? '' : pass).trim()) throw new Error('Enter your password');
+        const bad = serverMsg && !/session expired/i.test(serverMsg) ? serverMsg : 'Wrong password';
+        throw new Error(bad);
+      }
       throw new Error('Session expired — sign in again');
     }
     if (!res.ok) throw new Error((data && data.error) || res.statusText);
