@@ -188,6 +188,28 @@
           </div>
         </section>
 
+        <section class="panel" id="panel-coordinator-report">
+          <div class="card">
+            <h2>Coordinator report</h2>
+            <p class="hint" id="coord-report-meta">This month’s carrier companies, from the memos coordinators printed.</p>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Carrier company</th><th>VINs</th><th>Sold</th><th>Pending</th><th>Avg days</th></tr></thead>
+                <tbody id="coord-report-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Printed memos</h2>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Memo</th><th>Coordinator</th><th>Carrier company</th><th>City</th><th>VINs</th><th>When</th></tr></thead>
+                <tbody id="coord-memo-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- MY VINS / ALL VINS -->
         <section class="panel" id="panel-my">
           <div class="kpi-row" id="my-kpis"></div>
@@ -398,6 +420,6 @@
   <div class="app-toasts" id="app-toasts" aria-live="polite"></div>
 
   <script src="shared.js?v=20261212a"></script>
-  <script src="employee.js?v=20261212a"></script>
+  <script src="employee.js?v=20261213d"></script>
 </body>
 </html>

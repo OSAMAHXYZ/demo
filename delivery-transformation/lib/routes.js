@@ -113,9 +113,15 @@ function canInventory(sessionUser) {
 /** Only Hanouf and Rasha assign الناقل (carrier company) on the Live Sheet. */
 const CARRIER_ASSIGNERS = new Set(['hanouf', 'rasha']);
 
+function canEditCityCarrier(sessionUser) {
+  const rec = userRecord(sessionUser);
+  return !!(rec && rec.canEditCityCarrier);
+}
+
 function canAssignCarrier(sessionUser) {
   if (!sessionUser) return false;
-  return CARRIER_ASSIGNERS.has(String(sessionUser.userId || sessionUser.id || '').trim().toLowerCase());
+  if (CARRIER_ASSIGNERS.has(String(sessionUser.userId || sessionUser.id || '').trim().toLowerCase())) return true;
+  return canEditCityCarrier(sessionUser);
 }
 
 function publicUserFlags(sessionUser, extraIds) {
@@ -126,6 +132,8 @@ function publicUserFlags(sessionUser, extraIds) {
     canCoordinate: canCoordinate(sessionUser),
     canInventory: canInventory(sessionUser),
     canAssignCarrier: canAssignCarrier(sessionUser),
+    canEditCityCarrier: canEditCityCarrier(sessionUser),
+    sheetViews: canEditCityCarrier(sessionUser) ? ['live', 'coordinator-report'] : [],
     canManage: isManager(sessionUser),
   };
 }
@@ -470,8 +478,36 @@ function createDeliveryTransformationRouter(opts = {}) {
     store.save();
   }
 
+  function ensureSaeedUser() {
+    const list = extraUsersRef();
+    let user = list.find((u) => u && u.id === 'saeed');
+    if (!user) {
+      list.push({
+        id: 'saeed',
+        name: 'Saeed',
+        role: 'employee',
+        pages: ['employee'],
+        canCoordinate: false,
+        canEditCityCarrier: true,
+        createdAt: new Date().toISOString(),
+      });
+      store.save();
+      return;
+    }
+    let changed = false;
+    if (user.role !== 'employee') { user.role = 'employee'; changed = true; }
+    if (!Array.isArray(user.pages) || user.pages.join(',') !== 'employee') {
+      user.pages = ['employee'];
+      changed = true;
+    }
+    if (!user.canEditCityCarrier) { user.canEditCityCarrier = true; changed = true; }
+    if (user.canCoordinate) { user.canCoordinate = false; changed = true; }
+    if (changed) store.save();
+  }
+
   function signInPeople() {
     ensureTrackerUser();
+    ensureSaeedUser();
     const seen = new Set();
     const out = [];
     USERS.forEach((u) => {
@@ -489,7 +525,7 @@ function createDeliveryTransformationRouter(opts = {}) {
 
   function publicPerson(user) {
     const pages = pagesFor(user);
-    const builtIn = USERS.some((u) => u.id === user.id) || user.id === 'tracker';
+    const builtIn = USERS.some((u) => u.id === user.id) || user.id === 'tracker' || user.id === 'saeed';
     return {
       id: user.id,
       name: user.name,
@@ -2886,7 +2922,7 @@ function createDeliveryTransformationRouter(opts = {}) {
   }
 
   router.get('/prints', auth, (req, res) => {
-    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin' && req.dtUser.role !== 'tracker') {
+    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin' && req.dtUser.role !== 'tracker' && !canEditCityCarrier(req.dtUser)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
     let list = store.data.prints || [];
@@ -3031,13 +3067,19 @@ function createDeliveryTransformationRouter(opts = {}) {
     const key = normVin(req.params.vin);
     const v = store.getVehicle(key);
     if (!v) return res.status(404).json({ error: 'VIN not found' });
-    if (!canEditVehicle(v, req.dtUser)) {
+    const body = req.body || {};
+    const cityCarrierOnly = !canEditVehicle(v, req.dtUser) && canEditCityCarrier(req.dtUser);
+    if (!canEditVehicle(v, req.dtUser) && !cityCarrierOnly) {
       return res.status(403).json({ error: 'You can only edit VINs assigned to you' });
+    }
+    if (cityCarrierOnly) {
+      const extra = Object.keys(body).filter((key) => key !== 'transferCity' && key !== 'carrier');
+      if (extra.length) {
+        return res.status(403).json({ error: 'You can only edit the transfer city and the carrier company' });
+      }
     }
     if (!v.ops) v.ops = emptyOps();
     if (!v.raw) v.raw = emptyRaw();
-
-    const body = req.body || {};
     const changes = [];
     let nextCarrier = null;
     if (Object.prototype.hasOwnProperty.call(body, 'carrier')) {
@@ -4360,7 +4402,8 @@ function createDeliveryTransformationRouter(opts = {}) {
   router.get('/company-performance', auth, (req, res) => {
     const role = req.dtUser && req.dtUser.role;
     const allowed = role === 'admin' || role === 'hanouf' || role === 'coordinator'
-      || (req.dtUser && req.dtUser.canCoordinate);
+      || (req.dtUser && req.dtUser.canCoordinate)
+      || canEditCityCarrier(req.dtUser);
     if (!allowed) return res.status(403).json({ error: 'Forbidden for this role' });
 
     let from = String(req.query.from || '').trim();
@@ -4531,7 +4574,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
     if (nextPass.length < 4) return res.status(400).json({ error: 'Use at least 4 characters' });
     if (!pages.length) return res.status(400).json({ error: 'Choose at least one page' });
-    if (id === 'collector' || id === 'admin' || id === 'tracker' || USERS.some((u) => u.id === id)) {
+    if (id === 'collector' || id === 'admin' || id === 'tracker' || id === 'saeed' || USERS.some((u) => u.id === id)) {
       return res.status(400).json({ error: 'That username is already used' });
     }
     const list = extraUsersRef();
@@ -4560,6 +4603,7 @@ function createDeliveryTransformationRouter(opts = {}) {
   });
 
   ensureTrackerUser();
+  ensureSaeedUser();
 
   return { router, store };
 }

@@ -94,6 +94,21 @@
     return isManager() || !!(state.user && state.user.canEditAnyVin);
   }
 
+  function canEditCityCarrier() {
+    return !!(state.user && state.user.canEditCityCarrier);
+  }
+
+  function limitedSheet() {
+    const views = state.user && state.user.sheetViews;
+    return Array.isArray(views) && views.length > 0;
+  }
+
+  function canEditSheetField(row, field) {
+    if (field === 'transferCity') return !!(row && (row.canEdit || canEditCityCarrier()));
+    if (field === 'carrier') return !!((row && row.canEdit && canAssignCarrier()) || canEditCityCarrier());
+    return !!(row && row.canEdit);
+  }
+
   /** Hanouf + Rasha only: assign الناقل (carrier company). */
   function canAssignCarrier() {
     return !!(state.user && (
@@ -1020,6 +1035,12 @@
 
   // ——— Nav / views ———
   function navItems() {
+    if (limitedSheet()) {
+      return [
+        { id: 'live', label: 'Live Sheet' },
+        { id: 'coordinator-report', label: 'Coordinator report' },
+      ];
+    }
     return [
       { id: 'dashboard', label: 'Dashboard' },
       { id: 'live', label: 'Live Sheet' },
@@ -1049,6 +1070,7 @@
     const map = {
       dashboard: p('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
       live: p('M4 6h16v12H4zM8 10h8M8 14h5'),
+      'coordinator-report': p('M5 19V9M12 19V5M19 19v-7'),
       mine: p('M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM6 20a6 6 0 0 1 12 0'),
       my: p('M4 6h16M4 12h16M4 18h10'),
       assignment: p('M12 3l8 4v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'),
@@ -1066,7 +1088,7 @@
     const items = navItems();
     const groups = [
       { label: 'Overview', ids: ['dashboard'] },
-      { label: 'Work', ids: ['live', 'mine', 'my'] },
+      { label: 'Work', ids: ['live', 'coordinator-report', 'mine', 'my'] },
       { label: 'Manage', ids: ['assignment', 'targets'] },
       { label: 'Data', ids: ['upload', 'sales-raw', 'passwords', 'appointment'] },
     ];
@@ -1102,6 +1124,7 @@
 
   function refreshViewSilent() {
     if (state.view === 'live') return loadLiveSheet({ silent: true });
+    if (state.view === 'coordinator-report') return loadCoordinatorReport();
     if (state.view === 'dashboard') return loadDashboard();
     if (state.view === 'my' || state.view === 'mine') return loadMy({ silent: true });
     if (state.view === 'appointment') return loadAppointments({ silent: true });
@@ -1109,6 +1132,7 @@
   }
 
   function setView(view) {
+    if (limitedSheet() && view !== 'live' && view !== 'coordinator-report') view = 'live';
     state.view = view;
     stopLivePoll();
     const panel = view === 'mine' ? 'my' : view;
@@ -1117,6 +1141,7 @@
     const titles = {
       dashboard: ['Dashboard', 'Delivery Control Tower'],
       live: ['Live Sheet', 'All teammates’ schedules · Sales Type (cash / bank)'],
+      'coordinator-report': ['Coordinator report', 'Carrier companies and the memos coordinators printed this month'],
       mine: ['My VINs', 'VIN numbers assigned to you'],
       passwords: ['Passwords', 'Set the sign-in password for any user'],
       my: isManager()
@@ -1135,10 +1160,48 @@
     startLivePoll();
   }
 
+  async function loadCoordinatorReport() {
+    const month = (state.meta && state.meta.currentMonth) || '';
+    const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    const [perf, prints] = await Promise.all([
+      api(`/company-performance${qs}`),
+      api(`/prints${qs}`),
+    ]);
+    const totals = (perf && perf.totals) || {};
+    const meta = $('#coord-report-meta');
+    if (meta) {
+      meta.textContent = `${month || 'This month'} · ${totals.totalUniqueVins || 0} VINs · ${totals.completedVins || 0} sold · ${totals.pendingVins || 0} still open`;
+    }
+    const body = $('#coord-report-body');
+    if (body) {
+      const companies = (perf && perf.companies) || [];
+      body.innerHTML = companies.map((c) => `<tr>
+        <td>${esc(c.companyName)}</td>
+        <td class="num">${esc(c.totalUniqueVins)}</td>
+        <td class="num">${esc(c.completedVins)}</td>
+        <td class="num">${esc(c.pendingVins)}</td>
+        <td class="num">${c.averageDaysToSales == null ? '—' : esc(c.averageDaysToSales)}</td>
+      </tr>`).join('') || '<tr><td colspan="5">No coordinator assignments in this month.</td></tr>';
+    }
+    const memos = $('#coord-memo-body');
+    if (memos) {
+      const rows = ((prints && prints.prints) || []).filter((p) => p && p.kind !== 'warehouse');
+      memos.innerHTML = rows.map((p) => `<tr>
+        <td>${esc(p.invoiceNumber || '')}</td>
+        <td>${esc(p.printedBy || '')}</td>
+        <td>${esc(p.company || '')}</td>
+        <td>${esc(p.city || '')}</td>
+        <td class="num">${Array.isArray(p.vins) ? p.vins.length : 0}</td>
+        <td>${esc(String(p.at || '').replace('T', ' ').slice(0, 16))}</td>
+      </tr>`).join('') || '<tr><td colspan="6">No memos this month.</td></tr>';
+    }
+  }
+
   async function refreshView() {
     try {
       if (state.view === 'dashboard') await loadDashboard();
       if (state.view === 'live') await loadLiveSheet();
+      if (state.view === 'coordinator-report') await loadCoordinatorReport();
       if (state.view === 'my' || state.view === 'mine') await loadMy();
       if (state.view === 'targets') await loadTargets();
       if (state.view === 'assignment') await loadAssignment();
@@ -1235,7 +1298,9 @@
     if (!el.dataset.wired) wireSelBar(el);
     if (!vins.length) {
       el.classList.remove('has-sel');
-      el.innerHTML = '<span class="hint">Tick ☐ next to any VIN to keep it here while you work · then assign, unassign or remove it.</span>';
+      el.innerHTML = limitedSheet()
+        ? '<span class="hint">Tick a VIN to keep it here while you change its city or carrier.</span>'
+        : '<span class="hint">Tick ☐ next to any VIN to keep it here while you work · then assign, unassign or remove it.</span>';
       return;
     }
     el.classList.add('has-sel');
@@ -1262,14 +1327,14 @@
           <button type="button" class="sel-x" data-vin="${esc(vin)}" title="Unselect">×</button>
         </span>`;
       }).join('')}</div>
-      <div class="sel-actions">
+      ${limitedSheet() ? '' : `<div class="sel-actions">
         <span class="lbl">Assign to:</span>
         ${meBtn}
         ${others.filter((n) => n !== soleOwner).map((n) => assignBtn(n, `→ ${n}`)).join('')}
         <span class="sel-sep"></span>
         <button type="button" class="btn sel-unassign">Unassign</button>
         <button type="button" class="btn sel-remove">Remove from sheet</button>
-      </div>`;
+      </div>`}`;
   }
 
   function wireSelBar(el) {
@@ -1910,7 +1975,7 @@
     if (silent && table && ((active && active.classList && active.classList.contains('cell-edit') && table.contains(active)) || appointmentBeingEdited(table))) return;
 
     const rowKey = (r) => (r && (r.id || r.vin)) || '';
-    const cell = (r, field, type) => (r.canEdit && (field !== 'carrier' || canAssignCarrier())
+    const cell = (r, field, type) => (canEditSheetField(r, field)
       ? editableControl(rowKey(r), field, type, r.ops[field])
       : readOnlyValue(type, r.ops[field]));
 
@@ -3098,10 +3163,10 @@
           ${yn('trafficFeesOps', 'Traffic Fees', v.ops.trafficFeesOps)}
           ${yn('insuranceOps', 'Insurance', v.ops.insuranceOps)}
           ${dt('registrationIssueDate', 'تاريخ إصدار الاستمارة', v.ops.registrationIssueDate)}
-          ${readOnly ? ro('مدينة الترحيل', v.ops.transferCity) : `<div class="field"><label>مدينة الترحيل</label>
+          ${(readOnly && !canEditCityCarrier()) ? ro('مدينة الترحيل', v.ops.transferCity) : `<div class="field"><label>مدينة الترحيل</label>
             <input class="city-find" data-ops="transferCity" value="${esc(v.ops.transferCity || '')}" placeholder="ابحث عن مدينة…" autocomplete="off" spellcheck="false" />
           </div>`}
-          ${canAssignCarrier()
+          ${(canAssignCarrier() && (!readOnly || canEditCityCarrier()))
             ? `<div class="field"><label>الناقل</label>${String(v.ops.carrier || '').trim()
               ? `${stickyControl(v.vin, 'carrier', v.ops.carrier)}<p class="hint">Assigned once. Double-click to reassign.</p>`
               : `<select class="cell-edit" data-ops="carrier" data-field="carrier" data-vin="${esc(v.vin)}">${choiceOptionsHtml('carrier', '', true)}</select>`}</div>`
@@ -3147,7 +3212,7 @@
     const closeBtn = $('#drawer-close', drawer);
     if (closeBtn) closeBtn.onclick = () => closeVinDrawer();
     back.onclick = (e) => { if (e.target === back) closeVinDrawer(); };
-    if (readOnly) return;
+    if (readOnly && !canEditCityCarrier()) return;
 
     async function savePatch(patch, el) {
       const field = Object.keys(patch)[0];
@@ -3318,16 +3383,22 @@
       piiBox.checked = state.showCustomer;
     }
     const who = canEditAnyVin() ? 'every VIN' : 'your VINs';
-    const lockNote = canAssignCarrier()
-      ? ' Status and الناقل save on the first choice. Double-click either one to change it.'
-      : ' Status saves on the first choice. Double-click it to change.';
+    const lockNote = canEditCityCarrier() && !canEditAnyVin()
+      ? ' You can change the transfer city and the carrier company on any VIN.'
+      : (canAssignCarrier()
+        ? ' Status and الناقل save on the first choice. Double-click either one to change it.'
+        : ' Status saves on the first choice. Double-click it to change.');
     const hint = $('#live-edit-hint');
-    if (hint) hint.textContent = `${state.user.name} can edit ${who} directly on this sheet.${lockNote}`;
+    if (hint) {
+      hint.textContent = canEditCityCarrier() && !canEditAnyVin()
+        ? `${state.user.name} can change the transfer city and the carrier company on any VIN.`
+        : `${state.user.name} can edit ${who} directly on this sheet.${lockNote}`;
+    }
     if (!state.liveFilters.month && state.meta && state.meta.currentMonth) {
       state.liveFilters.month = state.meta.currentMonth;
     }
     loadAppointmentBadge().catch(() => {});
-    setView('dashboard');
+    setView(limitedSheet() ? 'live' : 'dashboard');
     flushPendingOps().catch(() => {});
     refreshMonthClose().catch(() => {});
   }
