@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="employee.css?v=20261212a" />
+  <link rel="stylesheet" href="employee.css?v=20261213f" />
 </head>
 <body>
   <div class="login-screen" id="login-screen">
@@ -189,13 +189,54 @@
         </section>
 
         <section class="panel" id="panel-coordinator-report">
+          <div class="saeed-report-head">
+            <div>
+              <h2>Report</h2>
+              <p class="hint" id="coord-report-meta">This month’s coordinator assignments and the Live Sheet.</p>
+            </div>
+            <div class="saeed-report-tools">
+              <input type="search" id="coord-report-q" placeholder="Search VIN, company, city, coordinator" />
+              <button type="button" class="btn" id="coord-report-clear">Clear</button>
+            </div>
+          </div>
+          <div class="kpi-row" id="coord-report-kpis"></div>
+          <div class="saeed-report-grid">
+            <div class="card">
+              <h2>Carrier companies</h2>
+              <div id="coord-chart-company" class="bar-chart"></div>
+            </div>
+            <div class="card">
+              <h2>Cities</h2>
+              <div id="coord-chart-city" class="bar-chart"></div>
+            </div>
+            <div class="card">
+              <h2>Days to sale</h2>
+              <div id="coord-chart-days" class="saeed-days"></div>
+            </div>
+            <div class="card">
+              <h2>Coordinators</h2>
+              <div id="coord-chart-who" class="bar-chart"></div>
+            </div>
+          </div>
+          <div class="saeed-report-grid">
+            <div class="card">
+              <h2>Live Sheet by status</h2>
+              <p class="hint">Click a status to open it on the Live Sheet.</p>
+              <div id="coord-chart-status" class="bar-chart"></div>
+            </div>
+            <div class="card">
+              <h2>Live Sheet by carrier</h2>
+              <p class="hint">Click a carrier to open those VINs on the Live Sheet.</p>
+              <div id="coord-chart-carrier" class="bar-chart"></div>
+            </div>
+          </div>
           <div class="card">
-            <h2>Coordinator report</h2>
-            <p class="hint" id="coord-report-meta">This month’s carrier companies, from the memos coordinators printed.</p>
+            <h2 id="coord-detail-title">VINs in this report</h2>
+            <p class="hint" id="coord-detail-meta"></p>
             <div class="table-wrap">
               <table class="data">
-                <thead><tr><th>Carrier company</th><th>VINs</th><th>Sold</th><th>Pending</th><th>Avg days</th></tr></thead>
-                <tbody id="coord-report-body"></tbody>
+                <thead><tr><th>VIN</th><th>Carrier company</th><th>City</th><th>Coordinator</th><th>Status</th><th>Days</th><th>Assigned</th></tr></thead>
+                <tbody id="coord-detail-body"></tbody>
               </table>
             </div>
           </div>
@@ -420,6 +461,6 @@
   <div class="app-toasts" id="app-toasts" aria-live="polite"></div>
 
   <script src="shared.js?v=20261212a"></script>
-  <script src="employee.js?v=20261213d"></script>
+  <script src="employee.js?v=20261213f"></script>
 </body>
 </html>
