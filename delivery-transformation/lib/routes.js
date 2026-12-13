@@ -2471,49 +2471,7 @@ function createDeliveryTransformationRouter(opts = {}) {
         autoAssign: true,
         savedAt: now,
       };
-      let autoAssigned = 0;
-      buildAssignmentView().rows.forEach((row) => {
-        if (!row || row.cancelChanged || !row.suggestedEmployeeId) return;
-        if (!uploadedVins.has(normVin(row.vin))) return;
-        const waiting = pendingMap();
-        const key = waiting[row.vin] ? row.vin : (waiting[normVin(row.vin)] ? normVin(row.vin) : '');
-        const p = key ? waiting[key] : null;
-        if (!p || p.cancelChanged || store.getVehicle(row.vin)) return;
-        const emp = findAssignable(row.suggestedEmployeeId);
-        if (!emp || onVacation(emp.id)) return;
-        store.upsertVehicle(row.vin, {
-          vin: row.vin,
-          storeKey: row.vin,
-          raw: { ...emptyRaw(), ...rawFromSales(row.vin), ...p.raw, vin: row.vin },
-          ops: {
-            ...emptyOps(),
-            assignedEmployeeId: emp.id,
-            assignedEmployeeName: emp.name,
-            assignedBy: req.dtUser.name,
-            assignedAt: now,
-            updatedAt: now,
-            updatedBy: req.dtUser.name,
-            inventoryOwnerId: p.inventoryOwnerId || '',
-            inventoryOwnerName: p.inventoryOwnerName || '',
-            inventoryClaimedAt: p.inventoryClaimedAt || '',
-            sheetMonth: currentMonthKey(),
-            keptOnMonth: currentMonthKey(),
-          },
-          createdAt: now,
-          createdBy: req.dtUser.name,
-          rawUpdatedAt: now,
-        });
-        delete waiting[key];
-        autoAssigned += 1;
-        store.pushAudit({
-          vin: row.vin,
-          user: req.dtUser.name,
-          action: 'auto_assign_schedule',
-          oldValue: '(sales raw)',
-          newValue: emp.name,
-        });
-      });
-      summary.autoAssigned = autoAssigned;
+      summary.autoAssigned = autoAssignWaiting(req.dtUser.name, { onlyVins: uploadedVins, source: '(sales raw)' });
       store.pushAudit({
         vin: '',
         user: req.dtUser.name,
@@ -3325,8 +3283,48 @@ function createDeliveryTransformationRouter(opts = {}) {
     const body = req.body || {};
     const vins = Array.isArray(body.vins) ? body.vins.map(normVin).filter(Boolean) : [];
     const target = String(body.employee || '').trim().toLowerCase();
-    const emp = findAssignable(target);
     if (!vins.length) return res.status(400).json({ error: 'Select at least one VIN' });
+    if (target === 'auto') {
+      if (!['admin', 'hanouf'].includes(req.dtUser.role)) return res.status(403).json({ error: 'Only Hanouf or Admin can auto assign' });
+      const picker = makeRulePicker();
+      const now = new Date().toISOString();
+      const results = vins.map((vin) => {
+        const v = store.getVehicle(vin);
+        if (!v) return { vin, ok: false, error: 'VIN not found' };
+        if (!v.ops) v.ops = emptyOps();
+        picker.release(v);
+        const { pick, reason } = picker.pickFor(v.raw || {});
+        if (!pick) {
+          const old = v.ops.assignedEmployeeId;
+          if (old && picker.total[old] != null && inMonth(v, picker.month)) {
+            const t = picker.typeLabel(v.raw && v.raw.salesType);
+            picker.byType[old][t] = (picker.byType[old][t] || 0) + 1;
+            picker.total[old] += 1;
+          }
+          return { vin, ok: false, error: 'No auto-assign rule matches' };
+        }
+        if (v.ops.assignedEmployeeId === pick.id) return { vin, ok: true, employee: pick.name, reason, same: true };
+        const old = v.ops.assignedEmployeeName || '';
+        v.ops.assignedEmployeeId = pick.id;
+        v.ops.assignedEmployeeName = pick.name;
+        v.ops.assignedBy = req.dtUser.name;
+        v.ops.assignedAt = now;
+        v.ops.updatedBy = req.dtUser.name;
+        v.ops.updatedAt = now;
+        store.upsertVehicle(store.vehicleKey(vin) || vin, v);
+        store.pushAudit({
+          vin,
+          user: req.dtUser.name,
+          action: 'auto_assign_rules_apply',
+          oldValue: old || '(unassigned)',
+          newValue: `${pick.name} · ${reason}`,
+        });
+        return { vin, ok: true, employee: pick.name, reason };
+      });
+      store.save();
+      return res.json({ ok: true, results });
+    }
+    const emp = findAssignable(target);
     if (!emp) return res.status(400).json({ error: 'Unknown employee' });
     if (onVacation(emp.id)) return res.status(400).json({ error: `${emp.name} is on vacation` });
     const now = new Date().toISOString();
@@ -3560,27 +3558,11 @@ function createDeliveryTransformationRouter(opts = {}) {
   }
 
   /**
-   * Keep unique pending VINs that have Proforma Date (column P) and no Invoice Date (column V),
-   * and that are not already on the system. Auto-split evenly by sales type.
+   * The admin auto-assign rules as one picker. Order: sales advisor rule, then Hanouf for an
+   * unlisted advisor, then the even split by sales type, then the leftover employee.
+   * Counts start from this month's Live Sheet and grow with every pick so the split stays even.
    */
-  function buildAssignmentView() {
-    const today = todayKey();
-    const pending = pendingMap();
-    let dropped = false;
-    Object.keys(pending).forEach((key) => {
-      const row = pending[key];
-      const raw = (row && row.raw) || {};
-      const hasProforma = !!String(raw.proformaDate || '').trim();
-      const hasInvoice = !!String(raw.invoiceDate || '').trim();
-      const vin = (row && row.vin) || key;
-      if (row && row.cancelChanged) return;
-      if (store.getVehicle(vin) || !hasProforma || hasInvoice) {
-        delete pending[key];
-        dropped = true;
-      }
-    });
-    if (dropped) store.save();
-
+  function makeRulePicker() {
     const employees = USERS.filter(isAssignable);
     const rules = readAutoAssign();
     const poolIds = new Set(rules.configured ? rules.employees : employees.map((u) => u.id));
@@ -3604,56 +3586,146 @@ function createDeliveryTransformationRouter(opts = {}) {
       total[id] += 1;
     });
     const before = JSON.parse(JSON.stringify(byType));
+    const hanouf = employees.find((u) => u.id === 'hanouf');
+
+    function pickFor(raw, { count = true } = {}) {
+      const t = typeLabel(raw && raw.salesType);
+      const advisor = String((raw && raw.salesAdvisor) || '').trim();
+      const mappedId = advisorMap.get(advisorKey(advisor));
+      const blocked = excludedIds(rules, t);
+      let pick = null;
+      let reason = '';
+      const evenSplit = () => available.filter((u) => !blocked.has(u.id)).reduce((best, u) => {
+        if (!best) return u;
+        const a = byType[u.id][t] || 0;
+        const b = byType[best.id][t] || 0;
+        return a < b || (a === b && total[u.id] < total[best.id]) ? u : best;
+      }, null);
+      if (mappedId) {
+        const mapped = employees.find((u) => u.id === mappedId);
+        if (mapped && !onVacation(mapped.id) && !blocked.has(mapped.id)) {
+          pick = mapped;
+          reason = 'advisor';
+        }
+      }
+      if (!pick && advisor) {
+        if (hanouf && !onVacation(hanouf.id) && !blocked.has(hanouf.id)) {
+          pick = hanouf;
+          reason = 'fallback';
+        } else if (typeAllowed(t)) {
+          pick = evenSplit();
+          if (pick) reason = 'sales-type';
+        }
+      } else if (!pick && typeAllowed(t)) {
+        pick = evenSplit();
+        if (pick) reason = 'sales-type';
+      }
+      if (!pick && rules.fallbackEmployeeId && !blocked.has(rules.fallbackEmployeeId)) {
+        const fallback = employees.find((u) => u.id === rules.fallbackEmployeeId);
+        if (fallback && !onVacation(fallback.id)) {
+          pick = fallback;
+          reason = 'fallback';
+        }
+      }
+      if (pick && count) {
+        byType[pick.id][t] = (byType[pick.id][t] || 0) + 1;
+        total[pick.id] += 1;
+      }
+      return { pick, reason, type: t, advisor };
+    }
+
+    /** Take a Live Sheet VIN out of its owner's count before it is picked again. */
+    function release(v) {
+      const id = v && v.ops && v.ops.assignedEmployeeId;
+      if (!(id in total) || !inMonth(v, month)) return;
+      const t = typeLabel(v.raw && v.raw.salesType);
+      if (byType[id][t]) byType[id][t] -= 1;
+      if (total[id]) total[id] -= 1;
+    }
+
+    return { employees, rules, byType, total, before, typeLabel, month, pickFor, release };
+  }
+
+  /**
+   * Put every waiting VIN that the rules can place straight onto the Live Sheet.
+   * VINs with no rule match, and الغاء VINs whose customer changed, stay waiting for Hanouf.
+   */
+  function autoAssignWaiting(userName, { onlyVins = null, action = 'auto_assign_schedule', source = '(waiting)' } = {}) {
+    const now = new Date().toISOString();
+    let assigned = 0;
+    buildAssignmentView().rows.forEach((row) => {
+      if (!row || row.cancelChanged || !row.suggestedEmployeeId) return;
+      if (onlyVins && !onlyVins.has(normVin(row.vin))) return;
+      const waiting = pendingMap();
+      const key = waiting[row.vin] ? row.vin : (waiting[normVin(row.vin)] ? normVin(row.vin) : '');
+      const p = key ? waiting[key] : null;
+      if (!p || p.cancelChanged || store.getVehicle(row.vin)) return;
+      const emp = findAssignable(row.suggestedEmployeeId);
+      if (!emp || onVacation(emp.id)) return;
+      store.upsertVehicle(row.vin, {
+        vin: row.vin,
+        storeKey: row.vin,
+        raw: { ...emptyRaw(), ...rawFromSales(row.vin), ...p.raw, vin: row.vin },
+        ops: {
+          ...emptyOps(),
+          assignedEmployeeId: emp.id,
+          assignedEmployeeName: emp.name,
+          assignedBy: userName,
+          assignedAt: now,
+          updatedAt: now,
+          updatedBy: userName,
+          inventoryOwnerId: p.inventoryOwnerId || '',
+          inventoryOwnerName: p.inventoryOwnerName || '',
+          inventoryClaimedAt: p.inventoryClaimedAt || '',
+          sheetMonth: currentMonthKey(),
+          keptOnMonth: currentMonthKey(),
+        },
+        createdAt: now,
+        createdBy: userName,
+        rawUpdatedAt: now,
+      });
+      delete waiting[key];
+      assigned += 1;
+      store.pushAudit({
+        vin: row.vin,
+        user: userName,
+        action,
+        oldValue: source,
+        newValue: `${emp.name} · ${row.suggestReason || 'rule'}`,
+      });
+    });
+    return assigned;
+  }
+
+  /**
+   * Keep unique pending VINs that have Proforma Date (column P) and no Invoice Date (column V),
+   * and that are not already on the system. Auto-split evenly by sales type.
+   */
+  function buildAssignmentView() {
+    const today = todayKey();
+    const pending = pendingMap();
+    let dropped = false;
+    Object.keys(pending).forEach((key) => {
+      const row = pending[key];
+      const raw = (row && row.raw) || {};
+      const hasProforma = !!String(raw.proformaDate || '').trim();
+      const hasInvoice = !!String(raw.invoiceDate || '').trim();
+      const vin = (row && row.vin) || key;
+      if (row && row.cancelChanged) return;
+      if (store.getVehicle(vin) || !hasProforma || hasInvoice) {
+        delete pending[key];
+        dropped = true;
+      }
+    });
+    if (dropped) store.save();
+
+    const picker = makeRulePicker();
+    const { employees, byType, before, typeLabel, month } = picker;
 
     const rows = Object.values(pending)
       .sort((a, b) => typeLabel(a.raw.salesType).localeCompare(typeLabel(b.raw.salesType)) || a.vin.localeCompare(b.vin))
       .map((p) => {
-        const t = typeLabel(p.raw.salesType);
-        const advisor = String((p.raw && p.raw.salesAdvisor) || '').trim();
-        const mappedId = advisorMap.get(advisorKey(advisor));
-        const blocked = excludedIds(rules, t);
-        let pick = null;
-        let suggestReason = '';
-        const hanouf = employees.find((u) => u.id === 'hanouf');
-        const evenSplit = () => {
-          const pool = available.filter((u) => !blocked.has(u.id));
-          return pool.reduce((best, u) => {
-            if (!best) return u;
-            const a = byType[u.id][t] || 0;
-            const b = byType[best.id][t] || 0;
-            return a < b || (a === b && total[u.id] < total[best.id]) ? u : best;
-          }, null);
-        };
-        if (mappedId) {
-          const mapped = employees.find((u) => u.id === mappedId);
-          if (mapped && !onVacation(mapped.id) && !blocked.has(mapped.id)) {
-            pick = mapped;
-            suggestReason = 'advisor';
-          }
-        }
-        if (!pick && advisor) {
-          if (hanouf && !onVacation(hanouf.id) && !blocked.has(hanouf.id)) {
-            pick = hanouf;
-            suggestReason = 'fallback';
-          } else if (typeAllowed(t)) {
-            pick = evenSplit();
-            if (pick) suggestReason = 'sales-type';
-          }
-        } else if (!pick && typeAllowed(t)) {
-          pick = evenSplit();
-          if (pick) suggestReason = 'sales-type';
-        }
-        if (!pick && rules.fallbackEmployeeId && !blocked.has(rules.fallbackEmployeeId)) {
-          const fallback = employees.find((u) => u.id === rules.fallbackEmployeeId);
-          if (fallback && !onVacation(fallback.id)) {
-            pick = fallback;
-            suggestReason = 'fallback';
-          }
-        }
-        if (pick && !p.cancelChanged) {
-          byType[pick.id][t] = (byType[pick.id][t] || 0) + 1;
-          total[pick.id] += 1;
-        }
+        const { pick, reason: suggestReason, type: t, advisor } = picker.pickFor(p.raw, { count: !p.cancelChanged });
         return {
           id: p.id || p.vin,
           vin: p.vin,
@@ -3736,8 +3808,9 @@ function createDeliveryTransformationRouter(opts = {}) {
       oldValue: was ? 'vacation' : 'working',
       newValue: body.onVacation ? `vacation${until ? ` until ${until}` : ''}` : 'working',
     });
+    const autoAssigned = autoAssignWaiting(req.dtUser.name, { source: '(vacation change)' });
     store.save();
-    return res.json({ ok: true, ...buildAssignmentView(), canConfirm: true });
+    return res.json({ ok: true, ...buildAssignmentView(), canConfirm: true, autoAssigned });
   });
 
   /** Admin assigns VINs immediately: on the sheet, waiting, or new. */
@@ -3977,9 +4050,10 @@ function createDeliveryTransformationRouter(opts = {}) {
       oldValue: '',
       newValue: `${employees.length} employees · ${salesTypes.length} sales types · ${advisors.length} advisors · ${excludes.length} blocked · leftover ${fallback ? fallback.name : 'none'}`,
     });
+    const autoAssigned = autoAssignWaiting(req.dtUser.name, { source: '(rules saved)' });
     store.save();
     const rules = readAutoAssign();
-    return res.json({ ok: true, ...rules });
+    return res.json({ ok: true, ...rules, autoAssigned });
   });
 
   function monthParam(val) {

@@ -3215,10 +3215,11 @@
     const excludes = (autoAssign && autoAssign.excludes) || [];
     const fallbackEmployeeId = String(($('aa-fallback') && $('aa-fallback').value) || '').trim();
     const advisorOnlyIds = [...document.querySelectorAll('.aa-only:checked')].map((el) => el.value);
-    await api('/auto-assign', { method: 'PUT', json: { employees, salesTypes, advisors, excludes, fallbackEmployeeId, advisorOnlyIds } });
-    toast('Auto assign saved');
+    const res = await api('/auto-assign', { method: 'PUT', json: { employees, salesTypes, advisors, excludes, fallbackEmployeeId, advisorOnlyIds } });
+    const n = (res && res.autoAssigned) || 0;
+    toast(n ? `Auto assign saved · ${n} waiting VIN(s) assigned now` : 'Auto assign saved');
     await loadAutoAssign();
-    if ($('aa-hint')) $('aa-hint').textContent = 'Saved. The next Assignment confirm uses these rules.';
+    if ($('aa-hint')) $('aa-hint').textContent = `Saved. The rules apply right away${n ? ` (${n} waiting VIN(s) assigned)` : ''} and on every Sales Raw upload and Hanouf assign.`;
   }
 
   document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));

@@ -1854,6 +1854,9 @@
       }).join('')}</div>
       ${limitedSheet() ? '' : `<div class="sel-actions">
         <span class="lbl">Assign to:</span>
+        ${['admin', 'hanouf'].includes(state.user.role)
+          ? '<button type="button" class="btn sel-assign sel-auto" data-emp="auto" title="Pick each employee with the admin auto-assign rules">⚡ Auto (rules)</button>'
+          : ''}
         ${meBtn}
         ${others.filter((n) => n !== soleOwner).map((n) => assignBtn(n, `→ ${n}`)).join('')}
         <span class="sel-sep"></span>
@@ -1898,8 +1901,11 @@
     const vins = [...state.selected];
     if (!vins.length) return;
     const n = vins.length;
+    const auto = kind === 'assign' && employee === 'auto';
     const ask = {
-      assign: `Assign ${n} VIN(s) to ${employee}?`,
+      assign: auto
+        ? `Assign ${n} VIN(s) with the auto-assign rules?\nSales advisor rule first, then Hanouf for an unlisted advisor, then the even split by sales type.`
+        : `Assign ${n} VIN(s) to ${employee}?`,
       unassign: `Unassign ${n} VIN(s)? They stay on the Live Sheet with no employee.`,
       remove: `Remove ${n} VIN(s) from the Live Sheet for everyone?\n\n${vins.join('\n')}`,
     }[kind];
@@ -1913,14 +1919,19 @@
       const fail = results.filter((r) => !r.ok);
       if (kind === 'remove') ok.forEach((r) => state.selected.delete(r.vin));
       saveSelection();
-      const verb = { assign: `assigned to ${employee}`, unassign: 'unassigned', remove: 'removed' }[kind];
-      alert(`${ok.length} VIN(s) ${verb}${fail.length
+      const verb = { assign: auto ? 'assigned by the rules' : `assigned to ${employee}`, unassign: 'unassigned', remove: 'removed' }[kind];
+      const picks = auto && ok.length ? `\n${ok.map((r) => `${r.vin} → ${r.employee}${reasonLabel(r.reason) ? ` (${reasonLabel(r.reason)})` : ''}`).join('\n')}` : '';
+      alert(`${ok.length} VIN(s) ${verb}${picks}${fail.length
         ? `\n${fail.length} skipped:\n${fail.map((f) => `${f.vin} — ${f.error}`).join('\n')}` : ''}`);
     } catch (err) {
       alert(err.message || 'Action failed');
     }
     state.liveFingerprint = '';
     refreshView();
+  }
+
+  function reasonLabel(reason) {
+    return { advisor: 'sales advisor rule', fallback: 'leftover rule', 'sales-type': 'even split' }[reason] || '';
   }
 
   // ——— Assignment (VIN numbers only · auto-split evenly by sales type) ———
@@ -1951,9 +1962,12 @@
     if (cancelBtn) cancelBtn.style.display = can && review.length ? '' : 'none';
     const chip = (r) => {
       const id = rowId(r);
+      const pick = r.suggestedEmployeeName
+        ? `<span class="asg-pick" title="${esc(reasonLabel(r.suggestReason))}">→ ${esc(r.suggestedEmployeeName)}${reasonLabel(r.suggestReason) ? ` · ${esc(reasonLabel(r.suggestReason))}` : ''}</span>`
+        : '<span class="asg-pick is-none">No rule matches</span>';
       const note = r.cancelChanged
-        ? `<small>الغاء changed · was ${esc(r.cancelFromCustomer || '—')} · now ${esc(r.customer || '—')}${r.suggestedEmployeeName ? ` · ${esc(r.suggestedEmployeeName)}` : ''}</small>`
-        : '';
+        ? `<small>الغاء changed · was ${esc(r.cancelFromCustomer || '—')} · now ${esc(r.customer || '—')}</small>${pick}`
+        : pick;
       return `<button type="button" class="asg-vin ${r.cancelChanged ? 'is-cancel' : ''} ${state.asgSel.has(id) ? 'selected' : ''}" data-id="${esc(id)}">${esc(r.vin)}${note}</button>`;
     };
     const reviewHost = $('#asg-review');
@@ -2002,6 +2016,7 @@
     const setVac = async (empId, on, until) => {
       const res = await api('/vacation', { method: 'PUT', json: { employeeId: empId, onVacation: on, until } });
       await loadAssignment(res);
+      if (res.autoAssigned) alert(`${res.autoAssigned} waiting VIN(s) were assigned right away with the auto-assign rules.`);
     };
     $$('.vac-cb').forEach((cb) => cb.addEventListener('change', () => {
       const date = $(`.vac-date[data-emp="${cb.dataset.emp}"]`);
@@ -2017,7 +2032,7 @@
   async function confirmAssignments() {
     const rows = (state.asg.rows || []).filter((r) => !r.cancelChanged);
     if (!rows.length) return alert('Nothing to assign. الغاء changes are assigned separately.');
-    if (!confirm(`Assign ${rows.length} VIN(s) automatically so each employee has the same number in every sales type?`)) return;
+    if (!confirm(`Assign ${rows.length} VIN(s) with the auto-assign rules?\nSales advisor rule first, then Hanouf for an unlisted advisor, then the even split by sales type.`)) return;
     const res = await api('/assignment/confirm', { method: 'POST', json: { vins: rows.map((r) => r.id || r.vin) } });
     const ok = (res.results || []).filter((r) => r.ok);
     const fail = (res.results || []).filter((r) => !r.ok);
@@ -2513,7 +2528,7 @@
       },
       { key: 'employee', label: 'Employee', html: (r) => `<b>${esc(na(r.ops.assignedEmployeeName))}</b>` },
       { key: 'status', label: 'Status', html: (r) => cell(r, 'opsStatus', 'status') },
-      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(rowKey(r))}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}${rawChangeNote(r.ops)}` },
+      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(rowKey(r))}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}` },
       { key: 'proforma', label: 'Proforma', html: (r) => esc(na(r.raw.proformaDate)) },
       { key: 'order', label: 'Order', html: (r) => esc(na(r.raw.salesOrder)) },
       { key: 'product', label: 'Product', html: (r) => esc(na(r.raw.product)) },
@@ -3463,7 +3478,7 @@
       },
       { key: 'employee', label: 'Employee', html: (r) => `<b>${esc(na(r.ops.assignedEmployeeName))}</b>` },
       { key: 'status', label: 'Status', html: (r) => (r.canEdit ? editableControl(r.vin, 'opsStatus', 'status', r.ops.opsStatus) : readOnlyValue('status', r.ops.opsStatus)) },
-      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}${rawChangeNote(r.ops)}` },
+      { key: 'vin', label: 'VIN', html: (r) => `<button type="button" class="vin-link" data-vin="${esc(r.vin)}">${esc(r.vin)}</button>${r.ops && r.ops.replacementOf ? `<div class="hint">Replacement for ${esc(r.ops.replacementOf)} removed</div>` : ''}` },
       { key: 'proforma', label: 'Proforma', html: (r) => esc(na(r.raw.proformaDate)) },
       { key: 'order', label: 'Order', html: (r) => esc(na(r.raw.salesOrder)) },
       { key: 'product', label: 'Product', html: (r) => esc(na(r.raw.product)) },
