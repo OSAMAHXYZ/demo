@@ -3361,6 +3361,10 @@
         $('#login-error').textContent = 'This page is for delivery employees. Open the coordinator page to sign in.';
         return;
       }
+      if (data.user.role === 'tracker') {
+        $('#login-error').textContent = 'This account opens the tracker page.';
+        return;
+      }
       try { localStorage.setItem('dt_xform_last_user', username); } catch { /* ignore */ }
       setSession(data.token, data.user);
       state.user = data.user;

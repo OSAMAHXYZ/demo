@@ -86,9 +86,15 @@ function canManageAppointments(sessionUser, extraIds) {
   return !!(extraIds && extraIds.has(id));
 }
 
+let extraUsersRef = () => [];
+
 function userRecord(sessionUser) {
   if (!sessionUser) return null;
-  return USERS.find((x) => x.id === sessionUser.userId || x.id === sessionUser.id) || null;
+  const id = sessionUser.userId || sessionUser.id;
+  const built = USERS.find((x) => x.id === id);
+  if (built) return built;
+  const extras = extraUsersRef();
+  return extras.find((x) => x.id === id) || null;
 }
 
 /** Coordinator page + print / attendance. Ruba stays an employee on employee.html. */
@@ -288,6 +294,11 @@ function createDeliveryTransformationRouter(opts = {}) {
   const dataFile = opts.dataFile
     || path.join(opts.root || process.cwd(), 'delivery-transformation-data.json');
   const store = createStore(dataFile);
+  extraUsersRef = () => {
+    if (!store.data.meta || typeof store.data.meta !== 'object') return [];
+    if (!Array.isArray(store.data.meta.extraUsers)) store.data.meta.extraUsers = [];
+    return store.data.meta.extraUsers;
+  };
   monthClose.startMonthCloseScanner(store);
 
   function peekMemoInvoice() {
@@ -424,6 +435,71 @@ function createDeliveryTransformationRouter(opts = {}) {
   function passwordFor(userId) {
     const own = String(userPasswordMap()[userId] || '').trim();
     return own || password;
+  }
+
+  const PAGE_KEYS = ['employee', 'coordinator', 'tracker'];
+  const PAGE_LABEL = {
+    employee: 'Employee page',
+    coordinator: 'Coordinator page',
+    tracker: 'Tracker page',
+  };
+
+  function pagesFor(user) {
+    if (!user) return [];
+    if (user.id === 'collector' || user.role === 'admin') return ['admin'];
+    if (Array.isArray(user.pages) && user.pages.length) {
+      return PAGE_KEYS.filter((key) => user.pages.includes(key));
+    }
+    if (user.role === 'tracker') return ['tracker'];
+    if (user.role === 'coordinator') return ['coordinator'];
+    if (user.canCoordinate) return ['employee', 'coordinator'];
+    return ['employee'];
+  }
+
+  function ensureTrackerUser() {
+    const list = extraUsersRef();
+    if (list.some((u) => u.id === 'tracker')) return;
+    list.push({
+      id: 'tracker',
+      name: 'Tracker',
+      role: 'tracker',
+      pages: ['tracker'],
+      canCoordinate: false,
+      createdAt: new Date().toISOString(),
+    });
+    store.save();
+  }
+
+  function signInPeople() {
+    ensureTrackerUser();
+    const seen = new Set();
+    const out = [];
+    USERS.forEach((u) => {
+      if (!u || u.role === 'admin' || u.id === 'admin' || seen.has(u.id)) return;
+      seen.add(u.id);
+      out.push(u);
+    });
+    extraUsersRef().forEach((u) => {
+      if (!u || !u.id || seen.has(u.id)) return;
+      seen.add(u.id);
+      out.push(u);
+    });
+    return out;
+  }
+
+  function publicPerson(user) {
+    const pages = pagesFor(user);
+    const builtIn = USERS.some((u) => u.id === user.id) || user.id === 'tracker';
+    return {
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      pages,
+      page: pages.map((key) => PAGE_LABEL[key] || key).join(' and '),
+      canCoordinate: pages.includes('coordinator') || user.role === 'coordinator' || !!user.canCoordinate,
+      canInventory: !!user.canInventory,
+      builtIn,
+    };
   }
 
   function normalizePhone(value) {
@@ -662,15 +738,17 @@ function createDeliveryTransformationRouter(opts = {}) {
       carriers: allCarriers(),
       transferCities: allCities(),
       yesNo: YES_NO,
-      users: USERS
-        .filter((u) => u.role !== 'admin' && u.id !== 'admin')
-        .map((u) => ({
-          id: u.id,
-          name: u.name,
-          role: u.role,
-          canCoordinate: !!u.canCoordinate,
-          canInventory: !!u.canInventory,
-        })),
+      users: signInPeople().map((u) => {
+        const pub = publicPerson(u);
+        return {
+          id: pub.id,
+          name: pub.name,
+          role: pub.role,
+          pages: pub.pages,
+          canCoordinate: pub.canCoordinate,
+          canInventory: pub.canInventory,
+        };
+      }),
       employees: vacationList(),
       currentMonth: currentMonthKey(),
       previousMonth: monthClose.previousMonthKey(currentMonthKey()),
@@ -749,6 +827,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     const pass = String((req.body && req.body.password) || '').trim();
     if (pass !== passwordFor(user.id)) return res.status(401).json({ error: 'Invalid password' });
     const token = store.createSession(user);
+    const pub = publicPerson(user);
     return res.json({
       ok: true,
       token,
@@ -756,6 +835,7 @@ function createDeliveryTransformationRouter(opts = {}) {
         id: user.id,
         name: user.name,
         role: user.role,
+        pages: pub.pages,
         ...publicUserFlags({ userId: user.id, role: user.role }, guestExpIds()),
       },
     });
@@ -768,9 +848,8 @@ function createDeliveryTransformationRouter(opts = {}) {
   function passwordPage(user) {
     if (!user) return '';
     if (user.id === 'collector') return 'Admin page';
-    if (user.role === 'coordinator') return 'Coordinator page';
-    if (user.canCoordinate) return 'Employee and coordinator pages';
-    return 'Employee page';
+    const pages = pagesFor(user);
+    return pages.map((key) => PAGE_LABEL[key] || key).join(' and ') || 'Sign in';
   }
 
   router.get('/users/passwords', auth, (req, res) => {
@@ -778,7 +857,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     const map = userPasswordMap();
     const users = [
       { id: 'collector', name: 'Data collector', role: 'admin' },
-      ...USERS.filter((u) => u.role !== 'admin' && u.id !== 'admin'),
+      ...signInPeople(),
     ].map((u) => ({
       id: u.id,
       name: u.name,
@@ -794,7 +873,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     const next = String((req.body && req.body.password) || '').trim();
     const user = userId === 'collector'
       ? { id: 'collector', name: 'Data collector', role: 'admin' }
-      : USERS.find((u) => u.id === userId && u.role !== 'admin');
+      : signInPeople().find((u) => u.id === userId && u.role !== 'admin');
     if (!user) return res.status(400).json({ error: 'Choose a user' });
     if (next.length < 4) return res.status(400).json({ error: 'Use at least 4 characters' });
     userPasswordMap()[userId] = next;
@@ -819,6 +898,7 @@ function createDeliveryTransformationRouter(opts = {}) {
         id: req.dtUser.userId,
         name: req.dtUser.name,
         role: req.dtUser.role,
+        pages: pagesFor(userRecord(req.dtUser) || { id: req.dtUser.userId, role: req.dtUser.role }),
         ...publicUserFlags(req.dtUser, guestExpIds()),
       },
     });
@@ -2806,7 +2886,7 @@ function createDeliveryTransformationRouter(opts = {}) {
   }
 
   router.get('/prints', auth, (req, res) => {
-    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin') {
+    if (!canCoordinate(req.dtUser) && req.dtUser.role !== 'admin' && req.dtUser.role !== 'tracker') {
       return res.status(403).json({ error: 'Forbidden' });
     }
     let list = store.data.prints || [];
@@ -4434,6 +4514,52 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
     res.json({ rows: rows.slice(0, limit) });
   });
+
+  router.get('/admin/users', auth, requireRole('admin'), (_req, res) => {
+    res.json({ users: signInPeople().map(publicPerson) });
+  });
+
+  router.post('/admin/users', auth, requireRole('admin'), (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const name = String(body.name || '').trim();
+    const id = String(body.username || body.id || '').trim().toLowerCase();
+    const nextPass = String(body.password || '').trim();
+    const pages = PAGE_KEYS.filter((key) => Array.isArray(body.pages) && body.pages.includes(key));
+    if (!name) return res.status(400).json({ error: 'Type a name' });
+    if (!/^[a-z][a-z0-9]{1,31}$/.test(id)) {
+      return res.status(400).json({ error: 'Username must start with a letter and use only letters and numbers' });
+    }
+    if (nextPass.length < 4) return res.status(400).json({ error: 'Use at least 4 characters' });
+    if (!pages.length) return res.status(400).json({ error: 'Choose at least one page' });
+    if (id === 'collector' || id === 'admin' || id === 'tracker' || USERS.some((u) => u.id === id)) {
+      return res.status(400).json({ error: 'That username is already used' });
+    }
+    const list = extraUsersRef();
+    if (list.some((u) => u.id === id)) return res.status(400).json({ error: 'That username is already used' });
+    const role = pages.length === 1 && pages[0] === 'tracker'
+      ? 'tracker'
+      : (pages.includes('coordinator') && !pages.includes('employee') ? 'coordinator' : 'employee');
+    const user = {
+      id,
+      name,
+      role,
+      pages,
+      canCoordinate: pages.includes('coordinator'),
+      createdAt: new Date().toISOString(),
+    };
+    list.push(user);
+    userPasswordMap()[id] = nextPass;
+    store.pushAudit({
+      user: req.dtUser.name,
+      action: 'create_user',
+      oldValue: '',
+      newValue: `${id} · ${pages.join(',')}`,
+    });
+    store.save();
+    return res.json({ ok: true, user: publicPerson(user) });
+  });
+
+  ensureTrackerUser();
 
   return { router, store };
 }

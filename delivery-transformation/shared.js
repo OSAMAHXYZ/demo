@@ -6,6 +6,7 @@
     collector: { token: 'dt_xform_collector_token', user: 'dt_xform_collector_user' },
     employee: { token: 'dt_xform_employee_token', user: 'dt_xform_employee_user' },
     coordinator: { token: 'dt_xform_coordinator_token', user: 'dt_xform_coordinator_user' },
+    tracker: { token: 'dt_xform_tracker_token', user: 'dt_xform_tracker_user' },
     inventory: { token: 'dt_xform_inventory_token', user: 'dt_xform_inventory_user' },
   };
   let activeScope = 'default';

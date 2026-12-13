@@ -55,9 +55,11 @@
       <button type="button" class="tab-btn" data-tab="assign">Auto assign</button>
       <button type="button" class="tab-btn" data-tab="weights">KPI weights</button>
       <button type="button" class="tab-btn" data-tab="passwords">Passwords</button>
+      <button type="button" class="tab-btn" data-tab="users">Users</button>
       <p class="lx-nav-label">Other pages</p>
       <a href="coordinator.html">Coordinator</a>
       <a href="employee.html">Employee</a>
+      <a href="tracker.html">Tracker</a>
     </nav>
     <div class="lx-side-foot">
       <span id="who" class="badge">—</span>
@@ -649,6 +651,47 @@
       <p class="hint" id="list-hint">Only the collector can add or edit these lists.</p>
     </section>
 
+    <section class="panel-tab" id="tab-users">
+      <section class="hero">
+        <h1>Users</h1>
+        <p>Add a person and choose which page they can open. Tracker is already created: username <b>tracker</b>, password <b>1234</b> until you change it on the Passwords tab. That page shows each coordinator’s progress and a read-only Live Sheet.</p>
+      </section>
+      <div class="card" style="max-width:720px">
+        <h2>New user</h2>
+        <p class="hint" id="user-hint">Choose at least one page.</p>
+        <div class="toolbar" style="margin-top:12px">
+          <label class="month-filter-label">Name
+            <input id="user-name" type="text" autocomplete="off" placeholder="Name they see" />
+          </label>
+          <label class="month-filter-label">Username
+            <input id="user-id" type="text" autocomplete="off" placeholder="letters and numbers" />
+          </label>
+          <label class="month-filter-label">Password
+            <input id="user-pass" type="text" autocomplete="off" placeholder="At least 4 characters" />
+          </label>
+        </div>
+        <div class="aa-checks" id="user-pages" style="margin-top:12px">
+          <label><input type="checkbox" id="user-page-employee" /> Employee page</label>
+          <label><input type="checkbox" id="user-page-coordinator" /> Coordinator page</label>
+          <label><input type="checkbox" id="user-page-tracker" /> Tracker page</label>
+        </div>
+        <button type="button" class="btn-primary" id="user-save" style="margin-top:12px">Add user</button>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Who can sign in</h2>
+        <div style="overflow-x:auto">
+          <table class="data" id="user-table">
+            <thead>
+              <tr><th>Name</th><th>Username</th><th>Pages</th><th></th></tr>
+            </thead>
+            <tbody id="user-body">
+              <tr><td colspan="4">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="panel-tab" id="tab-passwords">
       <section class="hero">
         <h1>Passwords</h1>
@@ -695,6 +738,6 @@
   <script src="shared.js?v=20261003scope2"></script>
   <script src="live.js?v=20261130i"></script>
   <script src="admin-insights.js?v=20261202c"></script>
-  <script src="admin.js?v=20261203a"></script>
+  <script src="admin.js?v=20261213b"></script>
 </body>
 <

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tracker — Delivery Transformation</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { margin: 0; background: #f5f6f8; color: #111827; font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; }
+    .tk-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    .tk-card { width: min(420px, 100%); background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 28px; }
+    .tk-card h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .tk-card p { color: #6b7280; margin: 0 0 16px; }
+    .tk-card label { display: block; font-size: .8rem; font-weight: 600; color: #6b7280; margin: 12px 0 6px; }
+    .tk-card input, .tk-card select { width: 100%; min-height: 44px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0 12px; font: inherit; }
+    .tk-card button { width: 100%; min-height: 44px; margin-top: 16px; }
+    .tk-err { color: #eb0a1e; font-weight: 600; min-height: 1.2em; margin-top: 8px; }
+    .tk-app { display: none; }
+    .tk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 3px solid #eb0a1e; position: sticky; top: 0; z-index: 5; }
+    .tk-top h1 { margin: 0; font-size: 1.15rem; }
+    .tk-top span { color: #6b7280; font-size: .85rem; }
+    .tk-wrap { padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 16px; }
+    .tk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .tk-stat { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 14px; }
+    .tk-stat b { display: block; font-size: 1.6rem; }
+    .tk-stat span, .tk-stat small { color: #6b7280; }
+    .tk-section { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 14px; }
+    .tk-section h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    .tk-table-wrap { overflow: auto; max-height: 70vh; }
+    table.tk { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    table.tk th, table.tk td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: start; white-space: nowrap; }
+    table.tk th { position: sticky; top: 0; background: #f5f6f8; }
+    .vin { font-family: ui-monospace, Consolas, monospace; direction: ltr; unicode-bidi: isolate; }
+    .tk-search { min-height: 40px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0 12px; min-width: 240px; font: inherit; }
+    .tk-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; font-size: .75rem; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="tk-gate" id="gate">
+    <div class="tk-card">
+      <h1>Tracker</h1>
+      <p>Coordinator progress and the Live Sheet. Nothing here can be edited.</p>
+      <label for="login-user">User</label>
+      <select id="login-user"></select>
+      <label for="login-pass">Password</label>
+      <input id="login-pass" type="password" value="1234" autocomplete="current-password" />
+      <button type="button" class="btn-primary" id="login-btn">Enter</button>
+      <div class="tk-err" id="login-error"></div>
+    </div>
+  </div>
+
+  <div class="tk-app" id="app">
+    <header class="tk-top">
+      <div>
+        <h1>Tracker</h1>
+        <span id="sync">Read only</span>
+      </div>
+      <div>
+        <strong id="who"></strong>
+        <button type="button" class="btn" id="logout-btn">Logout</button>
+      </div>
+    </header>
+    <main class="tk-wrap">
+      <section class="tk-section">
+        <h2>Each coordinator</h2>
+        <p class="hint" id="prog-hint">Memos printed this month.</p>
+        <div class="tk-grid" id="progress"></div>
+      </section>
+      <section class="tk-section">
+        <h2>Coordinator page</h2>
+        <p class="hint">Cars already given to a carrier. This is the same list the coordinator prints from.</p>
+        <div class="tk-grid" id="carriers"></div>
+      </section>
+      <section class="tk-section">
+        <h2>Live Sheet</h2>
+        <div class="tk-tools">
+          <input type="search" class="tk-search" id="sheet-q" placeholder="Search VIN, order, product, employee" />
+          <span id="sheet-count"></span>
+        </div>
+        <div class="tk-table-wrap">
+          <table class="tk">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Status</th>
+                <th>VIN</th>
+                <th>Order</th>
+                <th>Product</th>
+                <th>Carrier</th>
+                <th>City</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody id="sheet-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="shared.js?v=20261213users"></script>
+  <script>
+    (function () {
+      const { api, esc, getToken, getUser, setSession, clearSession, useSessionScope } = window.DTX;
+      useSessionScope('tracker');
+      const $ = (id) => document.getElementById(id);
+      let rows = [];
+      let people = [];
+
+      function canTrack(user) {
+        if (!user) return false;
+        if (user.role === 'tracker') return true;
+        return Array.isArray(user.pages) && user.pages.includes('tracker');
+      }
+
+      function showApp(user) {
+        $('gate').style.display = 'none';
+        $('app').style.display = 'block';
+        $('who').textContent = user.name || 'Tracker';
+      }
+
+      async function login() {
+        const err = $('login-error');
+        err.textContent = '';
+        const username = $('login-user').value;
+        const password = $('login-pass').value;
+        if (!username) { err.textContent = 'Choose a user'; return; }
+        if (!String(password || '').trim()) { err.textContent = 'Enter the password'; return; }
+        try {
+          const data = await api('/auth/login', { method: 'POST', json: { username, password } });
+          if (!canTrack(data.user)) {
+            err.textContent = 'This account does not open the tracker page';
+            return;
+          }
+          setSession(data.token, data.user);
+          showApp(data.user);
+          refresh().catch((e) => { $('sync').textContent = e.message; });
+        } catch (e) {
+          err.textContent = e.message || 'Login failed';
+        }
+      }
+
+      function coordinators() {
+        return people.filter((u) => u.role === 'coordinator' || u.canCoordinate || (u.pages || []).includes('coordinator'));
+      }
+
+      function renderProgress(prints) {
+        const list = coordinators();
+        const host = $('progress');
+        host.innerHTML = list.map((u) => {
+          const mine = prints.filter((p) => p.printedBy === u.name || p.editedBy === u.name);
+          const last = mine[0];
+          return `<article class="tk-stat">
+            <span>${esc(u.name)}</span>
+            <b>${mine.length}</b>
+            <small>${last ? `Last memo ${esc(last.invoiceNumber || '—')} · ${esc(String(last.at || '').replace('T', ' ').slice(0, 16))}` : 'No memos this month'}</small>
+          </article>`;
+        }).join('') || '<p>No coordinator accounts yet.</p>';
+        $('prog-hint').textContent = `${list.length} coordinator account${list.length === 1 ? '' : 's'} · memos this month`;
+      }
+
+      function renderCarriers() {
+        const groups = new Map();
+        rows.forEach((r) => {
+          const carrier = String((r.ops && r.ops.carrier) || '').trim();
+          if (!carrier) return;
+          if (!groups.has(carrier)) groups.set(carrier, []);
+          groups.get(carrier).push(r);
+        });
+        const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+        $('carriers').innerHTML = ordered.map(([name, items]) => `<article class="tk-stat">
+          <span>${esc(name)}</span>
+          <b>${items.length}</b>
+          <small>${items.slice(0, 3).map((r) => esc(r.vin)).join(' · ')}</small>
+        </article>`).join('') || '<p>No cars have a carrier yet.</p>';
+      }
+
+      function renderSheet() {
+        const q = String($('sheet-q').value || '').trim().toLowerCase();
+        const list = rows.filter((r) => {
+          if (!q) return true;
+          const hay = [
+            r.vin, r.raw && r.raw.product, r.raw && r.raw.salesOrder,
+            r.ops && r.ops.assignedEmployeeName, r.ops && r.ops.opsStatus,
+            r.ops && r.ops.carrier, r.ops && r.ops.transferCity,
+          ].join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+        $('sheet-count').textContent = `${list.length} VIN${list.length === 1 ? '' : 's'}`;
+        $('sheet-body').innerHTML = list.map((r) => `<tr>
+          <td>${esc((r.ops && r.ops.assignedEmployeeName) || '—')}</td>
+          <td><span class="pill">${esc((r.ops && r.ops.opsStatus) || '—')}</span></td>
+          <td class="vin">${esc(r.vin)}</td>
+          <td>${esc((r.raw && r.raw.salesOrder) || '—')}</td>
+          <td>${esc((r.raw && r.raw.product) || '—')}</td>
+          <td>${esc((r.ops && r.ops.carrier) || '—')}</td>
+          <td>${esc((r.ops && r.ops.transferCity) || '—')}</td>
+          <td>${esc(String((r.ops && r.ops.updatedAt) || '').replace('T', ' ').slice(0, 16) || '—')}</td>
+        </tr>`).join('') || '<tr><td colspan="8">No rows</td></tr>';
+      }
+
+      async function refresh() {
+        const meta = await api('/meta');
+        people = meta.users || [];
+        const month = meta.currentMonth || '';
+        const [live, printed] = await Promise.all([
+          api('/live-sheet'),
+          api(`/prints?month=${encodeURIComponent(month)}`),
+        ]);
+        rows = live.rows || [];
+        renderProgress(printed.prints || []);
+        renderCarriers();
+        renderSheet();
+        const at = new Date().toLocaleTimeString();
+        $('sync').textContent = `Live · ${rows.length} VIN · updated ${at}`;
+      }
+
+      async function boot() {
+        const meta = await api('/meta');
+        const users = (meta.users || []).filter(canTrack);
+        $('login-user').innerHTML = users.map((u) => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('');
+        if (getToken() && getUser()) {
+          try {
+            const me = await api('/auth/me');
+            if (!canTrack(me.user)) return;
+            showApp(me.user);
+            refresh().catch((e) => { $('sync').textContent = e.message; });
+            return;
+          } catch (_) { clearSession(); }
+        }
+      }
+
+      $('login-btn').addEventListener('click', login);
+      $('login-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+      $('logout-btn').addEventListener('click', () => {
+        api('/auth/logout', { method: 'POST' }).catch(() => {});
+        clearSession();
+        location.reload();
+      });
+      $('sheet-q').addEventListener('input', renderSheet);
+      boot().catch((e) => { $('login-error').textContent = e.message; });
+      setInterval(() => {
+        if ($('app').style.display === 'block') refresh().catch(() => {});
+      }, 8000);
+    })();
+  </script>
+</body>
+</html>

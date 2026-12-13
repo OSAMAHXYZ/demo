@@ -228,7 +228,10 @@ function createStore(filePath) {
 
   function getUserByLogin(name) {
     const key = String(name || '').trim().toLowerCase();
-    return USERS.find((u) => u.id === key || u.name.toLowerCase() === key) || null;
+    const built = USERS.find((u) => u.id === key || u.name.toLowerCase() === key);
+    if (built) return built;
+    const extras = data.meta && Array.isArray(data.meta.extraUsers) ? data.meta.extraUsers : [];
+    return extras.find((u) => u.id === key || String(u.name || '').toLowerCase() === key) || null;
   }
 
   function createSession(user) {

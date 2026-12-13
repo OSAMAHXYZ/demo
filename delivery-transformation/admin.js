@@ -2811,12 +2811,66 @@
     await loadPasswords();
   }
 
+  async function loadUsers() {
+    const data = await api('/admin/users');
+    const body = $('user-body');
+    if (!body) return;
+    const pageLabel = { employee: 'Employee', coordinator: 'Coordinator', tracker: 'Tracker' };
+    body.innerHTML = (data.users || []).map((u) => `<tr>
+      <td>${esc(u.name)}</td>
+      <td>${esc(u.id)}</td>
+      <td>${esc((u.pages || []).map((p) => pageLabel[p] || p).join(', ') || '—')}</td>
+      <td>${u.builtIn ? 'Built in' : 'Added'}</td>
+    </tr>`).join('') || '<tr><td colspan="4">No users yet</td></tr>';
+  }
+
+  async function addUser() {
+    const hint = $('user-hint');
+    const name = String(($('user-name') && $('user-name').value) || '').trim();
+    const username = String(($('user-id') && $('user-id').value) || '').trim().toLowerCase();
+    const password = String(($('user-pass') && $('user-pass').value) || '').trim();
+    const pages = ['employee', 'coordinator', 'tracker'].filter((key) => {
+      const box = $(`user-page-${key}`);
+      return box && box.checked;
+    });
+    if (hint) hint.textContent = '';
+    if (!name) { if (hint) hint.textContent = 'Type a name'; return; }
+    if (!/^[a-z][a-z0-9]{1,31}$/.test(username)) {
+      if (hint) hint.textContent = 'Username must start with a letter and use only letters and numbers';
+      return;
+    }
+    if (password.length < 4) { if (hint) hint.textContent = 'Use at least 4 characters'; return; }
+    if (!pages.length) { if (hint) hint.textContent = 'Choose at least one page'; return; }
+    const btn = $('user-save');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api('/admin/users', { method: 'POST', json: { name, username, password, pages } });
+      if ($('user-name')) $('user-name').value = '';
+      if ($('user-id')) $('user-id').value = '';
+      if ($('user-pass')) $('user-pass').value = '';
+      ['employee', 'coordinator', 'tracker'].forEach((key) => {
+        const box = $(`user-page-${key}`);
+        if (box) box.checked = false;
+      });
+      if (hint) hint.textContent = `Added ${res.user.name}. They sign in on ${res.user.page}.`;
+      toast(`User ${res.user.name} added`);
+      await loadUsers();
+    } catch (err) {
+      if (hint) hint.textContent = err.message || 'Could not add that user';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   if ($('pw-save')) {
     $('pw-save').addEventListener('click', () => {
       savePassword().catch((err) => {
         if ($('pw-hint')) $('pw-hint').textContent = err.message || 'Could not save the password';
       });
     });
+  }
+  if ($('user-save')) {
+    $('user-save').addEventListener('click', () => addUser());
   }
 
   function setTab(tab) {
@@ -2842,6 +2896,7 @@
     if (tab === 'org') loadOrg().catch((err) => { if ($('org-hint')) $('org-hint').textContent = err.message; });
     if (tab === 'archive') renderPrints();
     if (tab === 'passwords') loadPasswords().catch((err) => { if ($('pw-hint')) $('pw-hint').textContent = err.message; });
+    if (tab === 'users') loadUsers().catch((err) => { if ($('user-hint')) $('user-hint').textContent = err.message; });
   }
 
   let orgData = { cities: [], companies: [] };
