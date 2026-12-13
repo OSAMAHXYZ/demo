@@ -480,7 +480,11 @@
       </div>
       <div class="card">
         <h2>Waiting from Sales Raw</h2>
-        <p class="hint">Choosing an employee assigns that VIN immediately. The suggested name comes from the auto-assign rules. This list is this month and last month.</p>
+        <p class="hint">The suggested employee comes from the Auto assign rules. Assign suggested applies that choice to every waiting VIN. You can still pick someone else in the row.</p>
+        <div class="toolbar" style="margin:8px 0">
+          <button type="button" class="btn-primary" id="give-auto">Assign suggested</button>
+          <span class="hint" id="give-auto-hint"></span>
+        </div>
         <div class="table-wrap">
           <table class="data" id="give-pending">
             <thead><tr><th>VIN</th><th>Sales type</th><th>S/A</th><th>Proforma</th><th>Suggested</th><th>Assign to</th></tr></thead>
@@ -738,6 +742,6 @@
   <script src="shared.js?v=20261003scope2"></script>
   <script src="live.js?v=20261130i"></script>
   <script src="admin-insights.js?v=20261202c"></script>
-  <script src="admin.js?v=20261213b"></script>
+  <script src="admin.js?v=20261213c"></script>
 </body>
 <

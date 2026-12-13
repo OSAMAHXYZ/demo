@@ -3011,6 +3011,7 @@
   }
 
   let giveEmployees = [];
+  let giveSuggest = new Map();
 
   function giveVinList(text) {
     return [...new Set(String(text || '').toUpperCase().split(/[^A-Z0-9]+/).filter((s) => s.length >= 8))];
@@ -3044,20 +3045,28 @@
       const m = ymOfIso(r.proformaDate);
       return !ym || m === ym || m === prev;
     });
+    giveSuggest = new Map(rows.map((r) => [String(r.vin || '').toUpperCase(), r.suggestedEmployeeId || '']));
     body.innerHTML = rows.map((r) => `<tr>
       <td>${esc(r.vin)}</td>
       <td>${esc(r.salesType || '')}</td>
       <td>${esc(r.salesAdvisor || '')}</td>
       <td>${esc(r.proformaDate || '')}</td>
       <td>${esc(r.suggestedEmployeeName || '—')}</td>
-      <td><select class="give-row-emp" data-vin="${esc(r.vin)}">${giveOptions('')}</select></td>
+      <td><select class="give-row-emp" data-vin="${esc(r.vin)}" data-cancel="${r.cancelChanged ? '1' : '0'}">${giveOptions(r.suggestedEmployeeId || '')}</select></td>
     </tr>`).join('') || `<tr><td colspan="6">No VINs waiting in ${esc(monthLabel(ym) || ym)} or ${esc(monthLabel(prev) || prev)}. Type a VIN above to assign it now.</td></tr>`;
-    body.querySelectorAll('.give-row-emp').forEach((sel) => {
-      sel.addEventListener('change', () => {
-        if (!sel.value) return;
-        assignGiven([sel.dataset.vin], sel.value).catch((err) => alert(err.message || 'Could not assign'));
+    body.querySelectorAll('.give-row-emp').forEach((rowSel) => {
+      rowSel.addEventListener('change', () => {
+        if (!rowSel.value) return;
+        assignGiven([rowSel.dataset.vin], rowSel.value).catch((err) => alert(err.message || 'Could not assign'));
       });
     });
+    const autoHint = $('give-auto-hint');
+    if (autoHint) {
+      const ready = rows.filter((r) => r.suggestedEmployeeId && !r.cancelChanged).length;
+      autoHint.textContent = ready
+        ? `${ready} waiting VIN${ready === 1 ? '' : 's'} already have a suggested employee.`
+        : 'No suggested employee yet. Save the Auto assign rules, then open this list again.';
+    }
   }
 
   function giveVinMessage(raw) {
@@ -3072,6 +3081,30 @@
     const res = await api('/assignment/give', { method: 'POST', json: { vins, employeeId, guestExp: !!($('give-guest') && $('give-guest').checked) } });
     const ok = (res.results || []).filter((r) => r.ok);
     const msg = `${ok.length} assigned`;
+    if (hint) hint.textContent = msg;
+    toast(msg);
+    await loadGive();
+  }
+
+  async function assignSuggested() {
+    const hint = $('give-auto-hint');
+    const items = [...document.querySelectorAll('#give-pending .give-row-emp')].map((sel) => ({
+      vin: sel.dataset.vin,
+      employeeId: sel.value,
+      cancel: sel.dataset.cancel === '1',
+    })).filter((it) => it.vin && it.employeeId && !it.cancel);
+    if (!items.length) {
+      if (hint) hint.textContent = 'No suggested employee is ready to assign';
+      return;
+    }
+    if (hint) hint.textContent = 'Assigning…';
+    const res = await api('/assignment/confirm', {
+      method: 'POST',
+      json: { vins: items.map((it) => it.vin), items },
+    });
+    const ok = (res.results || []).filter((r) => r.ok);
+    const fail = (res.results || []).filter((r) => !r.ok);
+    const msg = `${ok.length} assigned${fail.length ? ` · ${fail.length} skipped` : ''}`;
     if (hint) hint.textContent = msg;
     toast(msg);
     await loadGive();
@@ -3219,6 +3252,14 @@
     el.classList.toggle('ekpi-err', !!msg);
   }
 
+  if ($('give-auto')) {
+    $('give-auto').addEventListener('click', () => {
+      assignSuggested().catch((err) => {
+        const hint = $('give-auto-hint');
+        if (hint) hint.textContent = err.message || 'Could not assign';
+      });
+    });
+  }
   if ($('give-form')) {
     $('give-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3234,10 +3275,30 @@
         return;
       }
       if (!$('give-employee').value) {
-        if (hint) {
-          hint.textContent = 'Choose an employee';
-          hint.classList.add('ekpi-err');
+        const items = vins.map((vin) => ({ vin, employeeId: giveSuggest.get(vin) || '' }));
+        const ready = items.filter((it) => it.employeeId);
+        if (!ready.length || ready.length !== vins.length) {
+          if (hint) {
+            hint.textContent = 'Choose an employee, or use Assign suggested for VINs already on the waiting list';
+            hint.classList.add('ekpi-err');
+          }
+          return;
         }
+        api('/assignment/confirm', { method: 'POST', json: { vins, items: ready } }).then((res) => {
+          const ok = (res.results || []).filter((r) => r.ok).length;
+          $('give-vins').value = '';
+          if (hint) {
+            hint.classList.remove('ekpi-err');
+            hint.textContent = `${ok} assigned from the auto-assign rules`;
+          }
+          toast(`${ok} assigned`);
+          return loadGive();
+        }).catch((err) => {
+          if (hint) {
+            hint.textContent = err.message || 'Could not assign';
+            hint.classList.add('ekpi-err');
+          }
+        });
         return;
       }
       assignGiven(vins, $('give-employee').value).then(() => {
