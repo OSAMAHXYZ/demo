@@ -742,6 +742,22 @@
     return 'Original';
   }
 
+  function printChangeCount(p) {
+    const n = Array.isArray(p && p.changes) ? p.changes.length : 0;
+    if (!Array.isArray(p && p.changes)) return 'Reprint';
+    if (!n) return 'Reprint · no changes';
+    return n === 1 ? '1 change' : `${n} changes`;
+  }
+
+  function printChangesHtml(p) {
+    if (!p || !p.editedFrom) return '';
+    const list = Array.isArray(p.changes) ? p.changes : null;
+    if (!list) return '<p class="arch-chg-none">Reprinted before change tracking was added.</p>';
+    if (!list.length) return '<p class="arch-chg-none">Reprinted with no changes.</p>';
+    return `<table class="arch-chg"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>${list.map((c) => `
+      <tr><td>${esc(c.field)}</td><td class="arch-chg-from">${esc(c.from || '—')}</td><td class="arch-chg-to">${esc(c.to || '—')}</td></tr>`).join('')}</tbody></table>`;
+  }
+
   function filteredPrints() {
     const q = pdfQuery.trim().toLowerCase();
     const rows = archivePrints();
@@ -785,7 +801,7 @@
       const who = edited ? `${p.editedBy || p.printedBy || '—'} · edit` : (p.printedBy || '—');
       return `<tr data-print-id="${esc(p.id)}" class="${edited ? 'arch-row-edit' : (p.supersededBy ? 'arch-row-old' : '')}">
         <td>${esc(fmtWhen(p.at))}</td>
-        <td><span class="arch-ver ${edited ? 'arch-ver--edit' : 'arch-ver--old'}">${esc(printVersionLabel(p))}</span></td>
+        <td><span class="arch-ver ${edited ? 'arch-ver--edit' : 'arch-ver--old'}">${esc(printVersionLabel(p))}</span>${edited ? `<div class="arch-chg-count">${esc(printChangeCount(p))}</div>` : ''}</td>
         <td>${esc(printKindLabel(p))}</td>
         <td>${esc(p.invoiceNumber || '—')}</td>
         <td>${esc(p.company || '—')}</td>
@@ -824,8 +840,9 @@
       return `<article class="arch-ver-card ${p.id === print.id ? 'is-current' : ''}">
         <b>${esc(printVersionLabel(p))}</b>
         <span>${esc(fmtWhen(p.at))}${edited && p.editedBy ? ` · ${esc(p.editedBy)}` : p.printedBy ? ` · ${esc(p.printedBy)}` : ''}</span>
-        <span>${esc(p.company || '—')} · ${esc(p.city || '—')}</span>
+        <span>${esc(p.company || '—')} · ${esc(p.city || '—')}${p.invoiceNumber ? ` · invoice ${esc(p.invoiceNumber)}` : ''}</span>
         <span class="detail-vin">${esc(pvins || '—')}</span>
+        ${printChangesHtml(p)}
       </article>`;
     }).join('')}</div>` : '';
     openDrawer(`
@@ -837,6 +854,7 @@
         <button type="button" class="btn" id="detail-close">Close</button>
       </div>
       ${familyHtml}
+      ${family.length > 1 ? '' : printChangesHtml(print)}
       <form id="arch-edit-form" class="arch-edit-form">
         <p class="hint">${esc(printVersionLabel(print))} · ${esc(printKindLabel(print))} · ${esc(print.printedBy || '—')} · ${esc(fmtWhen(print.at))}${print.editedBy ? ` · edited by ${esc(print.editedBy)}` : ''}</p>
         <label>Invoice

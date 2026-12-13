@@ -249,6 +249,62 @@ function canEditVehicle(v, viewer) {
   return false;
 }
 
+const PRINT_FIELD_LABELS = [
+  ['doc_date', 'Date'],
+  ['invoice_number', 'Invoice'],
+  ['dep_hour', 'Departure hour'],
+  ['dep_minute', 'Departure minute'],
+  ['company_rep', 'Company'],
+  ['customer_name', 'Driver / customer'],
+  ['transfer_date', 'Transfer date'],
+  ['corresponding_date', 'Hijri date'],
+  ['day_name', 'Day'],
+  ['trailer_number', 'Trailer'],
+  ['car_count', 'Car count'],
+  ['branch_to', 'Branch'],
+  ['attachments', 'Attachments'],
+];
+const PRINT_WAREHOUSE_LABELS = [
+  ['owner_name', 'Warehouse owner'],
+  ['user_name', 'Warehouse user'],
+  ['user_phone', 'Warehouse phone'],
+  ['user_id', 'Warehouse ID'],
+  ['print_date', 'Warehouse print date'],
+  ['print_time', 'Warehouse print time'],
+];
+const PRINT_CAR_LABELS = [['chassis', 'VIN'], ['model', 'Model'], ['plate', 'Plate'], ['remarks', 'Remarks']];
+
+/** Field-by-field difference between two printed copies of one delivery note. */
+function printChanges(prev, next) {
+  const txt = (v) => String(v == null ? '' : v).trim();
+  const out = [];
+  const add = (field, from, to) => {
+    if (txt(from) !== txt(to)) out.push({ field, from: txt(from), to: txt(to) });
+  };
+  const a = (prev && prev.snapshot) || {};
+  const b = (next && next.snapshot) || {};
+  add('Kind', prev && prev.kind, next && next.kind);
+  add('City', prev && prev.city, next && next.city);
+  PRINT_FIELD_LABELS.forEach(([key, label]) => {
+    if (key === 'company_rep') add(label, a[key] || (prev && prev.company), b[key] || (next && next.company));
+    else add(label, a[key], b[key]);
+  });
+  const wa = a.warehouse || {};
+  const wb = b.warehouse || {};
+  PRINT_WAREHOUSE_LABELS.forEach(([key, label]) => add(label, wa[key], wb[key]));
+  const carsOf = (p, snap) => (Array.isArray(snap.cars) && snap.cars.length
+    ? snap.cars
+    : ((p && p.vins) || []).map((v) => ({ chassis: v.vin, model: v.product, plate: v.plate, remarks: v.remarks })));
+  const ca = carsOf(prev, a);
+  const cb = carsOf(next, b);
+  for (let i = 0; i < Math.max(ca.length, cb.length); i += 1) {
+    const x = ca[i] || {};
+    const y = cb[i] || {};
+    PRINT_CAR_LABELS.forEach(([key, label]) => add(`Car ${i + 1} ${label}`, x[key], y[key]));
+  }
+  return out;
+}
+
 function isCoordinatorPrinted(v) {
   return !!(v && v.ops && String(v.ops.coordinatorPrintedAt || '').trim());
 }
@@ -426,6 +482,15 @@ function createDeliveryTransformationRouter(opts = {}) {
     };
   }
 
+  /** Same as requireRole, and also lets Saeed (city / carrier editor) through. */
+  function requireRoleOrCityCarrier(...roles) {
+    const check = requireRole(...roles);
+    return (req, res, next) => {
+      if (req.dtUser && canEditCityCarrier(req.dtUser)) return next();
+      return check(req, res, next);
+    };
+  }
+
   function guestExpIds() {
     const saved = store.data.meta && store.data.meta.guestExpUserIds;
     const ids = new Set((Array.isArray(saved) ? saved : []).map((id) => String(id || '').trim().toLowerCase()).filter(Boolean));
@@ -486,8 +551,8 @@ function createDeliveryTransformationRouter(opts = {}) {
         id: 'saeed',
         name: 'Saeed',
         role: 'employee',
-        pages: ['employee'],
-        canCoordinate: false,
+        pages: ['employee', 'coordinator'],
+        canCoordinate: true,
         canEditCityCarrier: true,
         createdAt: new Date().toISOString(),
       });
@@ -496,12 +561,12 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
     let changed = false;
     if (user.role !== 'employee') { user.role = 'employee'; changed = true; }
-    if (!Array.isArray(user.pages) || user.pages.join(',') !== 'employee') {
-      user.pages = ['employee'];
+    if (!Array.isArray(user.pages) || user.pages.join(',') !== 'employee,coordinator') {
+      user.pages = ['employee', 'coordinator'];
       changed = true;
     }
     if (!user.canEditCityCarrier) { user.canEditCityCarrier = true; changed = true; }
-    if (user.canCoordinate) { user.canCoordinate = false; changed = true; }
+    if (!user.canCoordinate) { user.canCoordinate = true; changed = true; }
     if (changed) store.save();
   }
 
@@ -1088,15 +1153,20 @@ function createDeliveryTransformationRouter(opts = {}) {
         rec.revision = (Number(prev.revision) || 1) + 1;
         rec.editedBy = req.dtUser.name;
         rec.editedAt = now;
+        rec.editedAtSaudi = printedAtSaudi;
         rec.urgent = true;
+        rec.changes = printChanges(prev, rec);
         prev.supersededBy = newId;
         prev.supersededAt = now;
+        const summary = rec.changes.length
+          ? rec.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(' · ')
+          : 'Reprinted with no changes';
         store.pushAudit({
           vin: (rec.vins[0] && rec.vins[0].vin) || '',
           user: req.dtUser.name,
           action: 'urgent_edit_print',
-          oldValue: prev.id,
-          newValue: newId,
+          oldValue: `${prev.id} · rev ${Number(prev.revision) || 1} · invoice ${prev.invoiceNumber || '—'}`,
+          newValue: `${newId} · rev ${rec.revision} · ${summary}`.slice(0, 2000),
         });
       }
       store.data.prints.unshift(rec);
@@ -2855,7 +2925,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     });
   });
 
-  router.post('/admin/lists', auth, requireRole('admin'), (req, res) => {
+  router.post('/admin/lists', auth, requireRoleOrCityCarrier('admin'), (req, res) => {
     const type = String((req.body && req.body.type) || '').trim();
     const name = String((req.body && req.body.name) || '').trim();
     if (!name) return res.status(400).json({ error: 'Enter a name' });
@@ -2916,6 +2986,7 @@ function createDeliveryTransformationRouter(opts = {}) {
       supersededBy: p.supersededBy || '',
       supersededAt: p.supersededAt || '',
       urgent: !!p.urgent,
+      changes: Array.isArray(p.changes) ? p.changes : [],
     };
     if (snapshot) out.snapshot = p.snapshot || null;
     return out;
@@ -2980,18 +3051,45 @@ function createDeliveryTransformationRouter(opts = {}) {
     return res.json({ ok: true, print });
   });
 
-  router.get('/export/archive', auth, requireRole('admin'), (req, res) => {
-    const month = String((req.query && req.query.month) || '').slice(0, 7);
+  router.get('/export/archive', auth, requireRoleOrCityCarrier('admin'), (req, res) => {
+    const q = req.query || {};
+    const month = String(q.month || '').slice(0, 7);
+    const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    let from = String(q.from || '').slice(0, 10);
+    let to = String(q.to || '').slice(0, 10);
+    if (isDay(from) && isDay(to) && from > to) [from, to] = [to, from];
+    const companies = String(q.companies || '').split('|').map((s) => s.trim()).filter(Boolean);
     let prints = store.data.prints || [];
-    if (/^\d{4}-\d{2}$/.test(month)) {
+    if (isDay(from) || isDay(to)) {
+      prints = prints.filter((p) => {
+        const day = exportExcel.saudiDay(p.at);
+        if (isDay(from) && (!day || day < from)) return false;
+        if (isDay(to) && (!day || day > to)) return false;
+        return true;
+      });
+    } else if (/^\d{4}-\d{2}$/.test(month)) {
       prints = prints.filter((p) => String(p.at || '').slice(0, 7) === month);
     }
+    if (companies.length) {
+      prints = prints.filter((p) => companies.includes(String(p.company || '').trim() || '—'));
+    }
+    if (canEditCityCarrier(req.dtUser) && req.dtUser.role !== 'admin') {
+      prints = prints.filter((p) => p.kind !== 'warehouse');
+    }
+    store.pushAudit({
+      vin: '',
+      user: req.dtUser.name,
+      action: 'export_archive',
+      oldValue: '',
+      newValue: `${prints.length} copies · ${isDay(from) || isDay(to) ? `${from || '…'} → ${to || '…'}` : (month || 'all')}${companies.length ? ` · ${companies.join(', ')}` : ''}`,
+    });
     const wb = exportExcel.buildArchiveWorkbook({
       prints,
       carriers: allCarriers(),
       cities: allCities(),
     });
-    return sendXlsx(res, wb, `DT-Archive-${month || exportExcel.stamp()}.xlsx`);
+    const tag = isDay(from) || isDay(to) ? `${from || 'start'}_${to || 'now'}` : (month || exportExcel.stamp());
+    return sendXlsx(res, wb, `DT-Delivery-Notes-${tag}.xlsx`);
   });
 
   router.post('/vehicles', auth, requireRole('admin'), (req, res) => {
@@ -4144,7 +4242,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     return sendXlsx(res, wb, `DT-Printed-Live-Assignments-${exportExcel.stamp()}.xlsx`);
   });
 
-  router.get('/export/live-sheet', auth, requireRole('admin', 'hanouf'), (req, res) => {
+  router.get('/export/live-sheet', auth, requireRoleOrCityCarrier('admin', 'hanouf'), (req, res) => {
     const month = String((req.query && req.query.month) || '').trim().slice(0, 7);
     let list = store.allVehicles();
     if (/^\d{4}-\d{2}$/.test(month)) list = list.filter((v) => inMonth(v, month));

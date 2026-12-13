@@ -1434,6 +1434,41 @@ body.lx .arch-ver-card.is-current {
   background: #f0fdfa;
   border-color: #99f6e4;
 }
+body.lx .arch-chg-count {
+  margin-top: 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #b45309;
+}
+body.lx .arch-chg {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  background: #fff;
+  border: 1px solid var(--ix-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+body.lx .arch-chg th,
+body.lx .arch-chg td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #eef2f7;
+  text-align: start;
+  vertical-align: top;
+}
+body.lx .arch-chg th {
+  background: #f1f5f9;
+  font-size: 0.68rem;
+  color: #475569;
+}
+body.lx .arch-chg-from { color: #991b1b; text-decoration: line-through; text-decoration-color: rgba(153, 27, 27, 0.4); }
+body.lx .arch-chg-to { color: #166534; font-weight: 700; }
+body.lx .arch-chg-none {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  color: #64748b;
+}
 @media (max-width: 900px) {
   body.lx .arch-actions { width: 100%; }
   body.lx .arch-actions input[type="search"] { flex: 1 1 160px; }

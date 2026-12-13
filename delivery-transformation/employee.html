@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="employee.css?v=20261213f" />
+  <link rel="stylesheet" href="employee.css?v=20261213k" />
 </head>
 <body>
   <div class="login-screen" id="login-screen">
@@ -195,10 +195,29 @@
               <p class="hint" id="coord-report-meta">This month’s coordinator assignments and the Live Sheet.</p>
             </div>
             <div class="saeed-report-tools">
-              <input type="search" id="coord-report-q" placeholder="Search VIN, company, city, coordinator" />
+              <div class="vin-finder">
+                <input type="search" id="coord-report-q" placeholder="Search any VIN, or company, city, coordinator" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="coord-report-hits" />
+                <div class="vin-finder-pop" id="coord-report-hits" role="listbox" hidden></div>
+              </div>
               <button type="button" class="btn" id="coord-report-clear">Clear</button>
             </div>
           </div>
+          <div class="report-actions" id="coord-report-actions" hidden>
+            <button type="button" class="btn" id="coord-export-notes" title="Delivery notes with the companies and dates chosen below">Excel · delivery notes</button>
+            <button type="button" class="btn" id="coord-export-live">Excel · Live Sheet</button>
+            <button type="button" class="btn btn-primary" id="coord-lists-toggle" aria-expanded="false" aria-controls="coord-lists">Add company or city</button>
+            <span class="hint" id="coord-export-hint"></span>
+          </div>
+          <form class="report-lists" id="coord-lists" hidden>
+            <div class="report-lists-type" role="radiogroup" aria-label="What to add">
+              <label><input type="radio" name="list-type" value="company" checked /> Carrier company</label>
+              <label><input type="radio" name="list-type" value="city" /> City</label>
+            </div>
+            <input type="text" id="coord-list-name" placeholder="Type the name" autocomplete="off" maxlength="80" />
+            <button type="submit" class="btn btn-primary">Add</button>
+            <span class="hint" id="coord-list-msg" role="status"></span>
+          </form>
+          <div class="company-chips" id="coord-report-companies" aria-label="Filter by carrier company"></div>
           <div class="kpi-row" id="coord-report-kpis"></div>
           <div class="saeed-report-grid">
             <div class="card">
@@ -242,9 +261,18 @@
           </div>
           <div class="card">
             <h2>Printed memos</h2>
+            <div class="memo-date-filter" id="coord-memo-dates">
+              <label>From <input type="date" id="coord-memo-from" /></label>
+              <label>To <input type="date" id="coord-memo-to" /></label>
+              <button type="button" class="memo-date-quick" data-memo-range="today">Today</button>
+              <button type="button" class="memo-date-quick" data-memo-range="yesterday">Yesterday</button>
+              <button type="button" class="memo-date-quick" data-memo-range="week">Last 7 days</button>
+              <button type="button" class="memo-date-quick" data-memo-range="clear">This month</button>
+              <span class="hint" id="coord-memo-count"></span>
+            </div>
             <div class="table-wrap">
               <table class="data">
-                <thead><tr><th>Memo</th><th>Coordinator</th><th>Carrier company</th><th>City</th><th>VINs</th><th>When</th></tr></thead>
+                <thead><tr><th>Memo</th><th>Coordinator</th><th>Carrier company</th><th>City</th><th>VINs</th><th>When</th><th id="coord-memo-action-head" hidden></th></tr></thead>
                 <tbody id="coord-memo-body"></tbody>
               </table>
             </div>
@@ -461,6 +489,6 @@
   <div class="app-toasts" id="app-toasts" aria-live="polite"></div>
 
   <script src="shared.js?v=20261212a"></script>
-  <script src="employee.js?v=20261213f"></script>
+  <script src="employee.js?v=20261213k"></script>
 </body>
 </html>

@@ -779,3 +779,99 @@ body.app-mode textarea:focus {
   .co-action,
   .fleet-card { animation: none !important; transition: none !important; }
 }
+
+/* Printed memos: company filter chips + VIN highlight */
+.co-company-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.co-company-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 999px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.co-company-chip b {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.72rem;
+  text-align: center;
+}
+.co-company-chip:hover { border-color: #94a3b8; }
+.co-company-chip.is-on {
+  background: #0f2742;
+  border-color: #0f2742;
+  color: #fff;
+}
+.co-company-chip.is-on b { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.co-prints-table td.vin-ltr mark {
+  background: #fde68a;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* Printed memos: created-date filter */
+.co-date-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.co-date-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+.co-date-filter input[type="date"] {
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid #dbe3ee;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+}
+.co-date-filter input[type="date"]:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+.co-date-quick {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 999px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.co-date-quick:hover { border-color: #94a3b8; }
+.co-date-quick.is-on {
+  background: #EB0A1E;
+  border-color: #EB0A1E;
+  color: #fff;
+}

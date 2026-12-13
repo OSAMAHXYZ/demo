@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../delivery-hub/delivery-user-ui.css?v=20260906a" />
   <link rel="stylesheet" href="coordinator.css?v=20261130l" />
   <link rel="stylesheet" href="ui-theme.css?v=20261130y" />
-  <link rel="stylesheet" href="coordinator-ui.css?v=20261213b" />
+  <link rel="stylesheet" href="coordinator-ui.css?v=20261213e" />
 </head>
 <body class="user-ui dt-ui">
   <div id="gateLogin">
@@ -190,6 +190,15 @@
             autocomplete="off" spellcheck="false" />
           <span class="fleet-search-count" id="printedMemoCount"></span>
         </div>
+        <div class="co-date-filter" id="printedMemoDates">
+          <label>من تاريخ <input type="date" id="printedMemoFrom" /></label>
+          <label>إلى تاريخ <input type="date" id="printedMemoTo" /></label>
+          <button type="button" class="co-date-quick" data-memo-range="today">اليوم</button>
+          <button type="button" class="co-date-quick" data-memo-range="yesterday">أمس</button>
+          <button type="button" class="co-date-quick" data-memo-range="week">آخر ٧ أيام</button>
+          <button type="button" class="co-date-quick" data-memo-range="clear">كل التواريخ</button>
+        </div>
+        <div class="co-company-chips" id="printedMemoCompanies" aria-label="تصفية حسب الشركة"></div>
         <div class="table-wrap co-prints-wrap">
           <table class="coord-sheet co-prints-table" id="printedMemoTable">
             <thead>
@@ -505,6 +514,6 @@
   <script src="../scripts/muthakara-field-layout.js"></script>
   <script src="../scripts/check-note-field-layout.js"></script>
   <script src="shared.js?v=20261003scope2"></script>
-  <script src="coordinator.js?v=20261213b"></script>
+  <script src="coordinator.js?v=20261213e"></script>
 </body>
 </html>

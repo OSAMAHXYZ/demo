@@ -407,38 +407,145 @@
     return ['num', 'employee', 'status', 'vin'].every((key, i) => cols[i] && cols[i].key === key);
   }
 
-  function bindColDrag(table) {
-    if (!table) return;
-    table.querySelectorAll('thead tr.live-hrow th[data-col]').forEach((th) => {
-      if (th.dataset.col === 'num') return;
-      th.draggable = true;
-      th.title = 'Drag to move this column. The order is saved for you only.';
-      th.addEventListener('dragstart', (e) => {
-        e.dataTransfer.setData('text/plain', th.dataset.col);
-        e.dataTransfer.effectAllowed = 'move';
-        th.classList.add('is-dragging');
-      });
-      th.addEventListener('dragend', () => th.classList.remove('is-dragging'));
-      th.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        th.classList.add('is-drop');
-      });
-      th.addEventListener('dragleave', () => th.classList.remove('is-drop'));
-      th.addEventListener('drop', (e) => {
-        e.preventDefault();
-        th.classList.remove('is-drop');
-        const from = e.dataTransfer.getData('text/plain');
-        const to = th.dataset.col;
-        if (!from || !to || from === to || to === 'num') return;
-        const order = currentColOrder();
-        const a = order.indexOf(from);
-        const b = order.indexOf(to);
-        if (a < 0 || b < 0) return;
-        order.splice(a, 1);
-        order.splice(b, 0, from);
-        applyColOrder(order);
-      });
+  function headCell(c) {
+    if (c.raw) return c.label;
+    if (c.key === 'num') return esc(c.label);
+    return `<span class="th-inner"><span class="col-grip" data-grip="${esc(c.key)}" title="Drag to move this column" aria-hidden="true"></span><span class="th-label">${esc(c.label)}</span></span>`;
+  }
+
+  let colDrag = null;
+
+  function endColDrag(commit) {
+    const d = colDrag;
+    colDrag = null;
+    if (!d) return;
+    cancelAnimationFrame(d.frame);
+    d.ghost.remove();
+    d.line.remove();
+    d.source.classList.remove('is-col-source');
+    d.table.querySelectorAll(`td.col-${CSS.escape(d.key)}`).forEach((td) => td.classList.remove('is-col-source'));
+    document.body.classList.remove('is-col-dragging');
+    if (!commit || !d.target) return;
+    const order = currentColOrder();
+    const from = order.indexOf(d.key);
+    if (from < 0) return;
+    order.splice(from, 1);
+    let to = order.indexOf(d.target);
+    if (to < 0) return;
+    if (d.after) to += 1;
+    order.splice(to, 0, d.key);
+    applyColOrder(order);
+  }
+
+  function dropSpot(d, x) {
+    const heads = [...d.table.querySelectorAll('thead tr.live-hrow th[data-col]')].filter((th) => th.dataset.col !== 'num');
+    let best = null;
+    heads.forEach((th) => {
+      const r = th.getBoundingClientRect();
+      if (x >= r.left && x <= r.right) best = { th, r };
     });
+    if (!best && heads.length) {
+      const first = heads[0].getBoundingClientRect();
+      const last = heads[heads.length - 1].getBoundingClientRect();
+      best = x < first.left ? { th: heads[0], r: first } : { th: heads[heads.length - 1], r: last };
+    }
+    if (!best) return null;
+    const after = x > best.r.left + best.r.width / 2;
+    return { key: best.th.dataset.col, after, edge: after ? best.r.right : best.r.left };
+  }
+
+  function moveColDrag(e) {
+    const d = colDrag;
+    if (!d) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    d.ghost.style.transform = `translate(${d.x + 12}px, ${d.y + 10}px)`;
+    const spot = dropSpot(d, d.x);
+    const box = d.scroller.getBoundingClientRect();
+    const same = !spot || spot.key === d.key
+      || (spot.key === d.prev && spot.after) || (spot.key === d.next && !spot.after);
+    if (same) {
+      d.target = '';
+      d.line.hidden = true;
+    } else {
+      d.target = spot.key;
+      d.after = spot.after;
+      d.line.hidden = false;
+      d.line.style.left = `${Math.round(spot.edge) - 2}px`;
+      d.line.style.top = `${Math.round(box.top)}px`;
+      d.line.style.height = `${Math.round(Math.min(box.height, window.innerHeight - box.top))}px`;
+    }
+  }
+
+  function startColDrag(e, table) {
+    const grip = e.target.closest('.col-grip');
+    const th = grip && grip.closest('th[data-col]');
+    if (!th || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const scroller = th.closest('.live-sheet-wrap') || table.parentElement;
+    const heads = [...table.querySelectorAll('thead tr.live-hrow th[data-col]')];
+    const at = heads.indexOf(th);
+    const ghost = document.createElement('div');
+    ghost.className = 'col-drag-ghost';
+    ghost.textContent = (th.querySelector('.th-label') || th).textContent;
+    const line = document.createElement('div');
+    line.className = 'col-drop-line';
+    line.hidden = true;
+    document.body.append(ghost, line);
+    th.classList.add('is-col-source');
+    table.querySelectorAll(`td.col-${CSS.escape(th.dataset.col)}`).forEach((td) => td.classList.add('is-col-source'));
+    document.body.classList.add('is-col-dragging');
+    colDrag = {
+      key: th.dataset.col,
+      prev: heads[at - 1] ? heads[at - 1].dataset.col : '',
+      next: heads[at + 1] ? heads[at + 1].dataset.col : '',
+      table,
+      scroller,
+      source: th,
+      ghost,
+      line,
+      target: '',
+      after: false,
+      x: e.clientX,
+      y: e.clientY,
+      frame: 0,
+    };
+    moveColDrag(e);
+    const tick = () => {
+      const d = colDrag;
+      if (!d) return;
+      const box = d.scroller.getBoundingClientRect();
+      const edge = 60;
+      let dx = 0;
+      if (d.x < box.left + edge) dx = -Math.ceil((box.left + edge - d.x) / 4);
+      else if (d.x > box.right - edge) dx = Math.ceil((d.x - (box.right - edge)) / 4);
+      if (dx) {
+        d.scroller.scrollLeft += dx;
+        moveColDrag({ clientX: d.x, clientY: d.y });
+      }
+      d.frame = requestAnimationFrame(tick);
+    };
+    colDrag.frame = requestAnimationFrame(tick);
+  }
+
+  if (!window.__dtxColDrag) {
+    window.__dtxColDrag = true;
+    document.addEventListener('pointermove', (e) => { if (colDrag) moveColDrag(e); });
+    document.addEventListener('pointerup', () => { if (colDrag) endColDrag(true); });
+    document.addEventListener('pointercancel', () => { if (colDrag) endColDrag(false); });
+    document.addEventListener('keydown', (e) => {
+      if (colDrag && e.key === 'Escape') {
+        e.stopPropagation();
+        endColDrag(false);
+      }
+    }, true);
+  }
+
+  function bindColDrag(table) {
+    if (!table || table.dataset.colDragBound) return;
+    table.dataset.colDragBound = '1';
+    table.addEventListener('pointerdown', (e) => startColDrag(e, table), true);
   }
 
   function applyDensity() {
@@ -1175,6 +1282,7 @@
       return [
         { id: 'coordinator-report', label: 'Report' },
         { id: 'live', label: 'Live Sheet' },
+        ...(state.user && state.user.canCoordinate ? [{ id: 'delivery-notes', label: 'Delivery notes' }] : []),
       ];
     }
     return [
@@ -1207,6 +1315,7 @@
       dashboard: p('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
       live: p('M4 6h16v12H4zM8 10h8M8 14h5'),
       'coordinator-report': p('M5 19V9M12 19V5M19 19v-7'),
+      'delivery-notes': p('M7 8V4h10v4M6 17H4v-7h16v7h-2M7 14h10v6H7z'),
       mine: p('M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM6 20a6 6 0 0 1 12 0'),
       my: p('M4 6h16M4 12h16M4 18h10'),
       assignment: p('M12 3l8 4v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'),
@@ -1224,7 +1333,7 @@
     const items = navItems();
     const groups = [
       { label: 'Overview', ids: ['dashboard'] },
-      { label: 'Work', ids: ['live', 'coordinator-report', 'mine', 'my'] },
+      { label: 'Work', ids: ['live', 'coordinator-report', 'delivery-notes', 'mine', 'my'] },
       { label: 'Manage', ids: ['assignment', 'targets'] },
       { label: 'Data', ids: ['upload', 'sales-raw', 'passwords', 'appointment'] },
     ];
@@ -1267,7 +1376,21 @@
     return Promise.resolve();
   }
 
+  /** coordinator.html keeps its own sign-in, so hand this session over before opening it. */
+  function openCoordinatorPage(params = {}) {
+    try {
+      localStorage.setItem('dt_xform_coordinator_token', getToken() || '');
+      localStorage.setItem('dt_xform_coordinator_user', JSON.stringify(getUser() || null));
+    } catch (_) { /* ignore */ }
+    const qs = new URLSearchParams(params).toString();
+    window.open(`coordinator.html${qs ? `?${qs}` : ''}`, '_blank');
+  }
+
   function setView(view) {
+    if (view === 'delivery-notes') {
+      openCoordinatorPage({ view: 'prints' });
+      return;
+    }
     if (limitedSheet() && view !== 'live' && view !== 'coordinator-report') view = 'live';
     state.view = view;
     stopLivePoll();
@@ -1302,8 +1425,133 @@
     live: null,
     totals: {},
     month: '',
-    filter: { company: '', city: '', who: '', bucket: '', q: '' },
+    filter: { companies: [], city: '', who: '', bucket: '', q: '' },
+    memoFrom: '',
+    memoTo: '',
+    allPrints: null,
   };
+
+  /** Saudi calendar day of a print stamp, e.g. "2026-12-10". */
+  function printDay(at) {
+    const s = String(at || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s) || /\+03:00$/.test(s)) return s.slice(0, 10);
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return s.slice(0, 10);
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+  }
+
+  const saudiDayOffset = (days) => new Date(Date.now() + days * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+
+  function memoRange() {
+    let { memoFrom: from, memoTo: to } = coordReport;
+    if (from && to && from > to) [from, to] = [to, from];
+    return { from, to };
+  }
+
+  async function setMemoRange(from, to) {
+    coordReport.memoFrom = from || '';
+    coordReport.memoTo = to || '';
+    if ($('#coord-memo-from')) $('#coord-memo-from').value = coordReport.memoFrom;
+    if ($('#coord-memo-to')) $('#coord-memo-to').value = coordReport.memoTo;
+    if ((from || to) && !coordReport.allPrints) {
+      const data = await api('/prints');
+      coordReport.allPrints = ((data && data.prints) || []).filter((print) => print && print.kind !== 'warehouse');
+    }
+    renderCoordinatorReport();
+  }
+
+  const compactVin = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  /** Plain text match, plus a VIN match that ignores spaces, dashes, and case. */
+  function reportMatch(q, vins, words) {
+    if (!q) return true;
+    const low = q.toLowerCase();
+    const cq = compactVin(q);
+    if (cq.length >= 3 && vins.some((v) => compactVin(v).includes(cq))) return true;
+    return [...vins, ...words].join(' ').toLowerCase().includes(low);
+  }
+
+  function companyOn(name) {
+    const list = coordReport.filter.companies;
+    return !list.length || list.includes(String(name || '').trim() || '—');
+  }
+
+  function renderCompanyChips() {
+    const host = $('#coord-report-companies');
+    if (!host) return;
+    const counts = new Map();
+    const keyOf = (name) => String(name || '').trim() || '—';
+    coordReport.rows.forEach((row) => counts.set(keyOf(row.company), (counts.get(keyOf(row.company)) || 0) + 1));
+    coordReport.prints.forEach((print) => { if (!counts.has(keyOf(print.company))) counts.set(keyOf(print.company), 0); });
+    const names = [...counts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'ar'));
+    const on = coordReport.filter.companies;
+    host.innerHTML = `<button type="button" class="company-chip${on.length ? '' : ' is-on'}" data-company-all>All companies <b>${esc(coordReport.rows.length)}</b></button>${names.map(([name, n]) => `<button type="button" class="company-chip${on.includes(name) ? ' is-on' : ''}" data-company="${esc(name)}" aria-pressed="${on.includes(name)}">${esc(name)} <b>${esc(n)}</b></button>`).join('')}`;
+  }
+
+  function toggleCompany(name) {
+    const list = coordReport.filter.companies;
+    const at = list.indexOf(name);
+    if (at >= 0) list.splice(at, 1);
+    else list.push(name);
+  }
+
+  function hlVin(vin, q) {
+    const cq = compactVin(q);
+    const v = String(vin || '');
+    const at = cq.length >= 3 ? v.toUpperCase().indexOf(cq) : -1;
+    if (at < 0) return esc(v);
+    return `${esc(v.slice(0, at))}<mark>${esc(v.slice(at, at + cq.length))}</mark>${esc(v.slice(at + cq.length))}`;
+  }
+
+  let finderIndex = -1;
+
+  function finderHits(q) {
+    const cq = compactVin(q);
+    if (cq.length < 3) return [];
+    const seen = new Map();
+    const add = (vin, company, status, where) => {
+      const key = compactVin(vin);
+      if (!key || !key.includes(cq)) return;
+      const hit = seen.get(key) || { vin: String(vin).trim(), company: '', status: '', where: [] };
+      if (!hit.company && company) hit.company = company;
+      if (!hit.status && status) hit.status = status;
+      if (!hit.where.includes(where)) hit.where.push(where);
+      seen.set(key, hit);
+    };
+    ((coordReport.live && coordReport.live.rows) || []).forEach((row) => add(row.vin, row.ops && row.ops.carrier, row.ops && row.ops.opsStatus, 'Live Sheet'));
+    coordReport.rows.forEach((row) => add(row.vin, row.company, '', 'Report'));
+    coordReport.prints.forEach((print) => (print.vins || []).forEach((v) => add((v && v.vin) || v, print.company, '', `Memo ${print.invoiceNumber || ''}`.trim())));
+    const hits = [...seen.values()]
+      .sort((a, b) => (compactVin(a.vin).startsWith(cq) ? 0 : 1) - (compactVin(b.vin).startsWith(cq) ? 0 : 1) || a.vin.localeCompare(b.vin))
+      .slice(0, 8);
+    if (!hits.length && cq.length >= 11) hits.push({ vin: cq, company: '', status: '', where: ['Look up on the server'] });
+    return hits;
+  }
+
+  function renderFinder() {
+    const input = $('#coord-report-q');
+    const pop = $('#coord-report-hits');
+    if (!input || !pop) return;
+    const q = input.value.trim();
+    const hits = finderHits(q);
+    if (finderIndex >= hits.length) finderIndex = hits.length - 1;
+    pop.hidden = !hits.length;
+    input.setAttribute('aria-expanded', hits.length ? 'true' : 'false');
+    pop.innerHTML = hits.map((hit, i) => `<button type="button" role="option" class="vin-hit${i === finderIndex ? ' is-active' : ''}" data-finder-vin="${esc(hit.vin)}" aria-selected="${i === finderIndex}">
+      <span class="vin-hit-vin">${hlVin(hit.vin, q)}</span>
+      <span class="vin-hit-meta">${esc([hit.status, hit.company].filter(Boolean).join(' · ') || '—')}</span>
+      <span class="vin-hit-where">${esc(hit.where.join(' · '))}</span>
+    </button>`).join('');
+  }
+
+  function closeFinder() {
+    const pop = $('#coord-report-hits');
+    if (pop) pop.hidden = true;
+    finderIndex = -1;
+    const input = $('#coord-report-q');
+    if (input) input.setAttribute('aria-expanded', 'false');
+  }
 
   function reportTally(rows, pick) {
     const map = new Map();
@@ -1317,7 +1565,8 @@
   function reportBars(host, pairs, active, kind, live) {
     if (!host) return;
     const max = Math.max(1, ...pairs.map((pair) => pair[1]));
-    host.innerHTML = pairs.slice(0, 8).map(([label, count]) => `<button type="button" class="bar-chart-row${active && active === label ? ' is-on' : ''}" data-report-kind="${esc(kind)}" data-report-value="${esc(label)}"${live ? ' data-report-live="1"' : ''}>
+    const isOn = (label) => (Array.isArray(active) ? active.includes(label) : active && active === label);
+    host.innerHTML = pairs.slice(0, 8).map(([label, count]) => `<button type="button" class="bar-chart-row${isOn(label) ? ' is-on' : ''}" data-report-kind="${esc(kind)}" data-report-value="${esc(label)}"${live ? ' data-report-live="1"' : ''}>
       <span class="bar-chart-label">${esc(label)}</span>
       <span class="bar-chart-track"><span class="bar-chart-fill saeed-fill" style="width:${Math.max(4, Math.round((count / max) * 100))}%"></span></span>
       <b class="bar-chart-count">${esc(count)}</b>
@@ -1326,14 +1575,12 @@
 
   function filteredReportRows() {
     const f = coordReport.filter;
-    const q = String(f.q || '').toLowerCase();
     return coordReport.rows.filter((row) => {
-      if (f.company && row.company !== f.company) return false;
+      if (!companyOn(row.company)) return false;
       if (f.city && (row.city || '—') !== f.city) return false;
       if (f.who && (row.printedBy || '—') !== f.who) return false;
       if (f.bucket && row.bucket !== f.bucket) return false;
-      if (!q) return true;
-      return [row.vin, row.company, row.city, row.printedBy, row.status, row.bucket].join(' ').toLowerCase().includes(q);
+      return reportMatch(f.q, [row.vin], [row.company, row.city, row.printedBy, row.status, row.bucket]);
     });
   }
 
@@ -1357,7 +1604,10 @@
       ].map(([label, value, cls]) => kpiHtml(label, value, cls)).join('');
     }
     const f = coordReport.filter;
-    reportBars($('#coord-chart-company'), reportTally(coordReport.rows, (row) => row.company), f.company, 'company');
+    const actions = $('#coord-report-actions');
+    if (actions) actions.hidden = !canEditCityCarrier();
+    renderCompanyChips();
+    reportBars($('#coord-chart-company'), reportTally(coordReport.rows, (row) => row.company), f.companies, 'company');
     reportBars($('#coord-chart-city'), reportTally(coordReport.rows, (row) => row.city), f.city, 'city');
     reportBars($('#coord-chart-who'), reportTally(coordReport.rows, (row) => row.printedBy), f.who, 'who');
     const days = $('#coord-chart-days');
@@ -1383,7 +1633,7 @@
     if (title) title.textContent = shown.length === coordReport.rows.length ? 'VINs in this report' : 'Filtered VINs';
     const detailMeta = $('#coord-detail-meta');
     if (detailMeta) {
-      const bits = [f.company, f.city, f.who, f.bucket, f.q].filter(Boolean);
+      const bits = [f.companies.join(' + '), f.city, f.who, f.bucket, f.q].filter(Boolean);
       detailMeta.textContent = bits.length
         ? `Showing ${shown.length} of ${coordReport.rows.length} · ${bits.join(' · ')}. Click a VIN to open it.`
         : `Showing ${shown.length} VINs. Click a chart to filter. Click a VIN to open it.`;
@@ -1406,22 +1656,45 @@
     }
     const memos = $('#coord-memo-body');
     if (memos) {
-      const q = String(f.q || '').toLowerCase();
-      const rows = coordReport.prints.filter((print) => {
-        if (f.company && print.company !== f.company) return false;
+      const range = memoRange();
+      const ranged = !!(range.from || range.to);
+      const source = ranged && coordReport.allPrints ? coordReport.allPrints : coordReport.prints;
+      const rows = source.filter((print) => {
+        if (ranged) {
+          const day = printDay(print.at);
+          if (range.from && (!day || day < range.from)) return false;
+          if (range.to && (!day || day > range.to)) return false;
+        }
+        if (!companyOn(print.company)) return false;
         if (f.city && (print.city || '—') !== f.city) return false;
         if (f.who && (print.printedBy || '—') !== f.who) return false;
-        if (!q) return true;
-        return [print.invoiceNumber, print.printedBy, print.company, print.city, ...(print.vins || [])].join(' ').toLowerCase().includes(q);
+        return reportMatch(f.q, (print.vins || []).map((v) => (v && v.vin) || v), [print.invoiceNumber, print.printedBy, print.editedBy, print.company, print.city]);
       });
-      memos.innerHTML = rows.map((print) => `<tr>
-        <td>${esc(print.invoiceNumber || '')}</td>
+      const canReprint = !!(state.user && state.user.canCoordinate);
+      memos.innerHTML = rows.map((print) => `<tr class="${print.supersededBy ? 'is-old-memo' : ''}">
+        <td>${esc(print.invoiceNumber || '')}${print.editedFrom ? `<div class="memo-rev">Edit ${esc(print.revision || 2)} · ${esc(print.editedBy || '')}</div>` : print.supersededBy ? '<div class="memo-rev">Original · replaced</div>' : ''}</td>
         <td>${esc(print.printedBy || '')}</td>
         <td>${esc(print.company || '')}</td>
         <td>${esc(print.city || '')}</td>
         <td class="num">${Array.isArray(print.vins) ? print.vins.length : 0}</td>
-        <td>${esc(String(print.at || '').replace('T', ' ').slice(0, 16))}</td>
-      </tr>`).join('') || '<tr><td colspan="6">No memos match this filter.</td></tr>';
+        <td>${esc(String(print.editedAt || print.at || '').replace('T', ' ').slice(0, 16))}</td>
+        ${canReprint ? `<td><button type="button" class="btn btn-sm" data-open-print="${esc(print.id)}">Edit &amp; reprint</button></td>` : ''}
+      </tr>`).join('') || `<tr><td colspan="${canReprint ? 7 : 6}">No memos match this filter.</td></tr>`;
+      const head = $('#coord-memo-action-head');
+      if (head) head.hidden = !canReprint;
+      const memoCount = $('#coord-memo-count');
+      if (memoCount) {
+        const span = range.from && range.to && range.from === range.to ? range.from
+          : ranged ? `${range.from || '…'} → ${range.to || '…'}` : (coordReport.month || 'this month');
+        memoCount.textContent = `${rows.length} memo${rows.length === 1 ? '' : 's'} · ${span}`;
+      }
+      const today = saudiDayOffset(0);
+      const yesterday = saudiDayOffset(-1);
+      const activeRange = !ranged ? 'clear'
+        : range.from === today && range.to === today ? 'today'
+          : range.from === yesterday && range.to === yesterday ? 'yesterday'
+            : range.from === saudiDayOffset(-6) && range.to === today ? 'week' : '';
+      $$('#coord-memo-dates [data-memo-range]').forEach((b) => b.classList.toggle('is-on', b.dataset.memoRange === activeRange));
     }
   }
 
@@ -1441,6 +1714,11 @@
     coordReport.totals = (perf && perf.totals) || {};
     coordReport.prints = ((prints && prints.prints) || []).filter((print) => print && print.kind !== 'warehouse');
     coordReport.live = live && live.rows ? live : coordReport.live;
+    coordReport.allPrints = null;
+    if (coordReport.memoFrom || coordReport.memoTo) {
+      await setMemoRange(coordReport.memoFrom, coordReport.memoTo);
+      return;
+    }
     renderCoordinatorReport();
   }
 
@@ -2279,7 +2557,7 @@
       ? 'No VINs match your search/filters'
       : 'No VINs on the Live Sheet yet.';
     table.classList.toggle('has-custom-order', !stickyLooksDefault(visCols));
-    table.innerHTML = `<thead><tr class="live-hrow">${visCols.map((c) => `<th class="col-${c.key}" data-col="${esc(c.key)}">${c.raw ? c.label : esc(c.label)}</th>`).join('')}</tr>${frow}</thead>
+    table.innerHTML = `<thead><tr class="live-hrow">${visCols.map((c) => `<th class="col-${c.key}" data-col="${esc(c.key)}">${headCell(c)}</th>`).join('')}</tr>${frow}</thead>
       <tbody>${shown.map((r, i) => `<tr class="${statusRowClass(r.ops.opsStatus)}${isGuestYes(r) ? ' row-guest-exp' : ''}${state.selected.has(rowKey(r)) ? ' selected' : ''}" data-vin="${esc(rowKey(r))}">${visCols.map((c) =>
         `<td class="col-${c.key}">${c.html(r, i)}</td>`).join('')}</tr>`).join('')
         || emptySheetRow(visCols.length, emptyMsg, 'live')}</tbody>`;
@@ -2872,6 +3150,7 @@
       if (e.button !== 0) return;
       use();
       const th = e.target.closest('thead tr.live-hrow th');
+      if (e.target.closest('.col-grip')) return;
       if (th && !e.target.closest('input, label')) {
         e.preventDefault();
         selectLiveColumn(th.cellIndex, e.shiftKey);
@@ -3222,7 +3501,7 @@
       ? 'No VINs match your search/filters'
       : (own ? 'No VINs assigned to you yet.' : 'No VINs on the sheet yet.');
     table.classList.toggle('has-custom-order', !stickyLooksDefault(visCols));
-    table.innerHTML = `<thead><tr class="live-hrow">${visCols.map((c) => `<th class="col-${c.key}" data-col="${esc(c.key)}">${c.raw ? c.label : esc(c.label)}</th>`).join('')}</tr>${frow}</thead>
+    table.innerHTML = `<thead><tr class="live-hrow">${visCols.map((c) => `<th class="col-${c.key}" data-col="${esc(c.key)}">${headCell(c)}</th>`).join('')}</tr>${frow}</thead>
       <tbody>${w.rows.map((r, i) => `<tr class="${statusRowClass(r.ops.opsStatus)}${isGuestYes(r) ? ' row-guest-exp' : ''}${state.selected.has(r.vin) ? ' selected' : ''}" data-vin="${esc(r.vin)}">${visCols.map((c) =>
         `<td class="col-${c.key}">${c.html(r, i)}</td>`).join('')}</tr>`).join('')
         || emptySheetRow(visCols.length, empty, 'my')}</tbody>`;
@@ -3992,24 +4271,163 @@
           openLiveWith(patch);
           return;
         }
-        coordReport.filter[kind] = coordReport.filter[kind] === value ? '' : value;
+        if (kind === 'company') toggleCompany(value);
+        else coordReport.filter[kind] = coordReport.filter[kind] === value ? '' : value;
         renderCoordinatorReport();
+        return;
+      }
+      const chip = e.target.closest('[data-company], [data-company-all]');
+      if (chip) {
+        if (chip.hasAttribute('data-company-all')) coordReport.filter.companies = [];
+        else toggleCompany(chip.dataset.company);
+        renderCoordinatorReport();
+        return;
+      }
+      const hit = e.target.closest('[data-finder-vin]');
+      if (hit) {
+        closeFinder();
+        openVin(hit.dataset.finderVin).catch((err) => alert(err.message || 'Could not open VIN'));
+        return;
+      }
+      const rangeBtn = e.target.closest('[data-memo-range]');
+      if (rangeBtn) {
+        const today = saudiDayOffset(0);
+        const ranges = {
+          today: [today, today],
+          yesterday: [saudiDayOffset(-1), saudiDayOffset(-1)],
+          week: [saudiDayOffset(-6), today],
+          clear: ['', ''],
+        };
+        const [from, to] = ranges[rangeBtn.dataset.memoRange] || ['', ''];
+        setMemoRange(from, to).catch((err) => alert(err.message || 'Could not load memos'));
+        return;
+      }
+      const printBtn = e.target.closest('[data-open-print]');
+      if (printBtn) {
+        openCoordinatorPage({ view: 'prints', print: printBtn.dataset.openPrint });
         return;
       }
       const vinBtn = e.target.closest('[data-report-vin]');
       if (vinBtn) openVin(vinBtn.dataset.reportVin).catch((err) => alert(err.message || 'Could not open VIN'));
       if (e.target.id === 'coord-report-clear') {
-        coordReport.filter = { company: '', city: '', who: '', bucket: '', q: '' };
+        coordReport.filter = { companies: [], city: '', who: '', bucket: '', q: '' };
         const q = $('#coord-report-q');
         if (q) q.value = '';
-        renderCoordinatorReport();
+        closeFinder();
+        setMemoRange('', '').catch(() => renderCoordinatorReport());
       }
     });
-    const reportQ = $('#coord-report-q');
-    if (reportQ) reportQ.addEventListener('input', () => {
-      coordReport.filter.q = reportQ.value.trim();
-      renderCoordinatorReport();
+    const exportHint = (msg) => { if ($('#coord-export-hint')) $('#coord-export-hint').textContent = msg; };
+    const exportNotes = $('#coord-export-notes');
+    if (exportNotes) exportNotes.addEventListener('click', async () => {
+      const range = memoRange();
+      const qs = new URLSearchParams();
+      if (range.from || range.to) {
+        if (range.from) qs.set('from', range.from);
+        if (range.to) qs.set('to', range.to);
+      } else if (coordReport.month) {
+        qs.set('month', coordReport.month);
+      }
+      if (coordReport.filter.companies.length) qs.set('companies', coordReport.filter.companies.join('|'));
+      const tag = range.from || range.to ? `${range.from || 'start'}_${range.to || 'now'}` : (coordReport.month || 'all');
+      exportNotes.disabled = true;
+      exportHint('Preparing the Excel file…');
+      try {
+        await downloadFile(`/export/archive?${qs.toString()}`, `DT-Delivery-Notes-${tag}.xlsx`);
+        exportHint(`Saved · ${tag}${coordReport.filter.companies.length ? ` · ${coordReport.filter.companies.join(', ')}` : ''}`);
+      } catch (err) {
+        exportHint(err.message || 'Could not export');
+      } finally {
+        exportNotes.disabled = false;
+      }
     });
+    const exportLive = $('#coord-export-live');
+    if (exportLive) exportLive.addEventListener('click', async () => {
+      const month = coordReport.month || (state.meta && state.meta.currentMonth) || '';
+      exportLive.disabled = true;
+      exportHint('Preparing the Excel file…');
+      try {
+        await downloadFile(`/export/live-sheet${month ? `?month=${encodeURIComponent(month)}` : ''}`, `DT-Live-Sheet-${month || 'all'}.xlsx`);
+        exportHint(`Saved · Live Sheet ${month}`);
+      } catch (err) {
+        exportHint(err.message || 'Could not export');
+      } finally {
+        exportLive.disabled = false;
+      }
+    });
+    const listsToggle = $('#coord-lists-toggle');
+    const listsForm = $('#coord-lists');
+    if (listsToggle && listsForm) {
+      listsToggle.addEventListener('click', () => {
+        listsForm.hidden = !listsForm.hidden;
+        listsToggle.setAttribute('aria-expanded', listsForm.hidden ? 'false' : 'true');
+        if (!listsForm.hidden) $('#coord-list-name').focus();
+      });
+      listsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = $('#coord-list-name');
+        const msg = $('#coord-list-msg');
+        const type = (listsForm.querySelector('input[name="list-type"]:checked') || {}).value || 'company';
+        const name = input.value.trim();
+        if (!name) {
+          msg.textContent = 'Type a name first.';
+          input.focus();
+          return;
+        }
+        try {
+          const data = await api('/admin/lists', { method: 'POST', json: { type, name } });
+          if (state.meta) {
+            state.meta.carriers = data.carriers || state.meta.carriers;
+            state.meta.transferCities = data.cities || state.meta.transferCities;
+          }
+          msg.textContent = `${type === 'company' ? 'Company' : 'City'} “${name}” added. It shows on the Live Sheet and the coordinator page now.`;
+          input.value = '';
+          input.focus();
+        } catch (err) {
+          msg.textContent = err.message || 'Could not add';
+        }
+      });
+    }
+    ['#coord-memo-from', '#coord-memo-to'].forEach((sel) => {
+      const input = $(sel);
+      if (input) input.addEventListener('change', () => {
+        setMemoRange($('#coord-memo-from').value, $('#coord-memo-to').value).catch((err) => alert(err.message || 'Could not load memos'));
+      });
+    });
+    const reportQ = $('#coord-report-q');
+    if (reportQ) {
+      let reportQTimer = null;
+      reportQ.addEventListener('input', () => {
+        finderIndex = -1;
+        renderFinder();
+        clearTimeout(reportQTimer);
+        reportQTimer = setTimeout(() => {
+          coordReport.filter.q = reportQ.value.trim();
+          renderCoordinatorReport();
+        }, 140);
+      });
+      reportQ.addEventListener('focus', renderFinder);
+      reportQ.addEventListener('keydown', (e) => {
+        const items = $$('#coord-report-hits [data-finder-vin]');
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if (!items.length) return;
+          e.preventDefault();
+          finderIndex = (finderIndex + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          renderFinder();
+        } else if (e.key === 'Enter') {
+          const pick = items[finderIndex >= 0 ? finderIndex : 0];
+          if (!pick || (finderIndex < 0 && items.length > 1)) return;
+          e.preventDefault();
+          closeFinder();
+          openVin(pick.dataset.finderVin).catch((err) => alert(err.message || 'Could not open VIN'));
+        } else if (e.key === 'Escape') {
+          closeFinder();
+        }
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.vin-finder')) closeFinder();
+      });
+    }
   }
 
   let myQTimer;

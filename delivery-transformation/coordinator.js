@@ -59,6 +59,7 @@
   let minVisibleCars = 1;
   let printedMemos = [];
   let printedMemoQuery = '';
+  const printedMemoCompanies = new Set();
   const fieldEls = {};
 
   function showView(name) {
@@ -212,6 +213,17 @@
       if (meta) meta.textContent = 'تعذّر تحميل أداء الشركات';
     });
     loadWorkspace().catch((e) => alert(e.message));
+    openDeepLink();
+  }
+
+  function openDeepLink() {
+    const params = new URLSearchParams(location.search);
+    const view = params.get('view');
+    const printId = params.get('print');
+    if (!view && !printId) return;
+    history.replaceState(null, '', location.pathname);
+    if (view === 'prints' || printId) setViewTab('prints');
+    if (printId) openPrintedMemo(printId).catch((e) => alert(e.message));
   }
 
   function setViewTab(tab) {
@@ -275,14 +287,85 @@
     renderPrintedMemos();
   }
 
+  /** Saudi calendar day of a print stamp, e.g. "2026-12-10". */
+  function printDay(at) {
+    const s = String(at || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s) || /\+03:00$/.test(s)) return s.slice(0, 10);
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return s.slice(0, 10);
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+  }
+
+  function saudiDayOffset(days) {
+    const d = new Date(Date.now() + days * 86400000);
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+  }
+
+  function memoDateRange() {
+    let from = String(($('printedMemoFrom') && $('printedMemoFrom').value) || '');
+    let to = String(($('printedMemoTo') && $('printedMemoTo').value) || '');
+    if (from && to && from > to) [from, to] = [to, from];
+    return { from, to };
+  }
+
+  function syncMemoQuickButtons() {
+    const { from, to } = memoDateRange();
+    const today = saudiDayOffset(0);
+    const yesterday = saudiDayOffset(-1);
+    const active = !from && !to ? 'clear'
+      : from === today && to === today ? 'today'
+        : from === yesterday && to === yesterday ? 'yesterday'
+          : from === saudiDayOffset(-6) && to === today ? 'week' : '';
+    document.querySelectorAll('[data-memo-range]').forEach((b) => b.classList.toggle('is-on', b.dataset.memoRange === active));
+  }
+
+  function compactVin(s) {
+    return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function markVin(vin, cq) {
+    const v = String(vin || '');
+    const at = cq && cq.length >= 3 ? v.toUpperCase().indexOf(cq) : -1;
+    if (at < 0) return esc(v);
+    return `${esc(v.slice(0, at))}<mark>${esc(v.slice(at, at + cq.length))}</mark>${esc(v.slice(at + cq.length))}`;
+  }
+
+  function renderPrintedMemoCompanies(companyKey, list) {
+    const host = $('printedMemoCompanies');
+    if (!host) return;
+    const counts = new Map();
+    printedMemoCompanies.forEach((name) => counts.set(name, 0));
+    list.forEach((p) => counts.set(companyKey(p), (counts.get(companyKey(p)) || 0) + 1));
+    const names = [...counts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'ar'));
+    host.innerHTML = `<button type="button" class="co-company-chip${printedMemoCompanies.size ? '' : ' is-on'}" data-memo-company-all>كل الشركات <b>${list.length}</b></button>${names.map(([name, n]) => {
+      const on = printedMemoCompanies.has(name);
+      return `<button type="button" class="co-company-chip${on ? ' is-on' : ''}" data-memo-company="${esc(name)}" aria-pressed="${on}">${esc(name)} <b>${n}</b></button>`;
+    }).join('')}`;
+  }
+
   function renderPrintedMemos() {
     const host = $('printedMemoBody');
     if (!host) return;
     const q = printedMemoQuery.trim().toLowerCase();
+    const cq = compactVin(q);
+    const companyKey = (p) => String((p && p.company) || '').trim() || '—';
+    const range = memoDateRange();
+    const inRange = (p) => {
+      const day = printDay(p.at);
+      if (range.from && (!day || day < range.from)) return false;
+      if (range.to && (!day || day > range.to)) return false;
+      return true;
+    };
+    renderPrintedMemoCompanies(companyKey, printedMemos.filter(inRange));
+    syncMemoQuickButtons();
     const rows = printedMemos.filter((p) => {
+      if (!inRange(p)) return false;
+      if (printedMemoCompanies.size && !printedMemoCompanies.has(companyKey(p))) return false;
       if (!q) return true;
-      const vins = (p.vins || []).map((v) => v.vin || v).join(' ');
-      return [p.invoiceNumber, p.company, p.city, p.printedBy, p.editedBy, p.kind, vins, printKindAr(p)].join(' ').toLowerCase().includes(q);
+      const vinList = (p.vins || []).map((v) => v.vin || v);
+      if (cq.length >= 3 && vinList.some((v) => compactVin(v).includes(cq))) return true;
+      return [p.invoiceNumber, p.company, p.city, p.printedBy, p.editedBy, p.kind, vinList.join(' '), printKindAr(p)].join(' ').toLowerCase().includes(q);
     });
     if ($('printedMemoCount')) $('printedMemoCount').textContent = `${rows.length} مذكرة`;
     if (!printedMemos.length) {
@@ -290,11 +373,13 @@
       return;
     }
     if (!rows.length) {
-      host.innerHTML = `<tr><td colspan="9">لا نتائج لـ “${esc(printedMemoQuery)}”</td></tr>`;
+      host.innerHTML = printedMemoQuery.trim()
+        ? `<tr><td colspan="9">لا نتائج لـ “${esc(printedMemoQuery)}”</td></tr>`
+        : '<tr><td colspan="9">لا مذكرات بهذه التصفية</td></tr>';
       return;
     }
     host.innerHTML = rows.map((p) => {
-      const vins = (p.vins || []).map((v) => v.vin || v).filter(Boolean).join(' · ') || '—';
+      const vins = (p.vins || []).map((v) => markVin(v.vin || v, cq)).filter(Boolean).join(' · ') || '—';
       const edited = !!p.editedFrom;
       const old = !!p.supersededBy && !edited;
       const who = edited ? (p.editedBy || p.printedBy || '—') : (p.printedBy || '—');
@@ -305,7 +390,7 @@
         <td>${esc(printKindAr(p))}</td>
         <td>${esc(p.company || '—')}</td>
         <td>${esc(p.city || '—')}</td>
-        <td class="vin-ltr">${esc(vins)}</td>
+        <td class="vin-ltr">${vins}</td>
         <td>${esc(who)}</td>
         <td><button type="button" class="btn-ghost" data-edit-print="${esc(p.id)}">تعديل عاجل</button></td>
       </tr>`;
@@ -2231,8 +2316,40 @@
       $('btnPrintedMemos').addEventListener('click', () => setViewTab('prints'));
     }
     if ($('printedMemoSearch')) {
+      let memoTimer = null;
       $('printedMemoSearch').addEventListener('input', () => {
-        printedMemoQuery = $('printedMemoSearch').value;
+        clearTimeout(memoTimer);
+        memoTimer = setTimeout(() => {
+          printedMemoQuery = $('printedMemoSearch').value;
+          renderPrintedMemos();
+        }, 120);
+      });
+    }
+    ['printedMemoFrom', 'printedMemoTo'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('change', renderPrintedMemos);
+    });
+    document.querySelectorAll('[data-memo-range]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const today = saudiDayOffset(0);
+        const ranges = {
+          today: [today, today],
+          yesterday: [saudiDayOffset(-1), saudiDayOffset(-1)],
+          week: [saudiDayOffset(-6), today],
+          clear: ['', ''],
+        };
+        const [from, to] = ranges[b.dataset.memoRange] || ['', ''];
+        $('printedMemoFrom').value = from;
+        $('printedMemoTo').value = to;
+        renderPrintedMemos();
+      });
+    });
+    if ($('printedMemoCompanies')) {
+      $('printedMemoCompanies').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-memo-company], [data-memo-company-all]');
+        if (!chip) return;
+        if (chip.hasAttribute('data-memo-company-all')) printedMemoCompanies.clear();
+        else if (printedMemoCompanies.has(chip.dataset.memoCompany)) printedMemoCompanies.delete(chip.dataset.memoCompany);
+        else printedMemoCompanies.add(chip.dataset.memoCompany);
         renderPrintedMemos();
       });
     }
