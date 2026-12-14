@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sales Dashboard · demo</title>
+  <style>body{margin:0;padding:16px;background:#070d1c}</style>
+</head>
+<body>
+  <div id="host"></div>
+  <script src="sales-dashboard.js"></script>
+  <script>
+    // Replace this sample with your Sales Raw rows: SalesDashboard.fromGrid(arrayOfRows)
+    const today = new Date();
+    const d = (n) => { const x = new Date(today.getFullYear(), today.getMonth(), Math.max(1, today.getDate() - n)); return x.toISOString().slice(0, 10); };
+    const rows = [
+      { salesman: "Ahmed Al Fitni", proformaDate: d(6), deliveryDate: d(2), salesType: "Cash", product: "CAMRY", showroom: "Riyadh" },
+      { salesman: "Ahmed Al Fitni", proformaDate: d(3), deliveryDate: "", salesType: "Bank", product: "CAMRY", showroom: "Riyadh" },
+      { salesman: "Ghina Alameer", proformaDate: d(5), deliveryDate: d(1), salesType: "ALJUF", product: "YARIS", showroom: "Jeddah" },
+      { salesman: "Ghina Alameer", proformaDate: d(4), deliveryDate: "", cancelled: true, product: "YARIS", showroom: "Jeddah" },
+      { salesman: "Amjad Alwafi", proformaDate: d(2), deliveryDate: "", salesType: "Fleet", product: "HILUX", showroom: "Riyadh" },
+    ];
+    const dash = new SalesDashboard(document.getElementById("host"), { workingDays: 22 });
+    dash.setData({ rows, targets: { "Ahmed Al Fitni": 20, "Ghina Alameer": 18, "Amjad Alwafi": 15 } });
+    dash.render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,405 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const Core = require('./announcements-core');
+
+function emptyStore() {
+  return {
+    announcements: [],
+    templates: Core.DEFAULT_TEMPLATES.map((t) => Object.assign({}, t)),
+    log: {},
+    templateLog: []
+  };
+}
+
+module.exports = function createAnnouncementsRouter(options) {
+  const express = options && options.express;
+  if (!express) throw new Error('createAnnouncementsRouter requires express');
+  const dataFile = options.dataFile;
+  const adminPassword = options.adminPassword;
+  const isAdminFn = typeof options.isAdmin === 'function' ? options.isAdmin : null;
+  const resolveEmployeeFn = typeof options.resolveEmployee === 'function' ? options.resolveEmployee : null;
+  const getBackOrderTable = typeof options.getBackOrderTable === 'function' ? options.getBackOrderTable : null;
+  const selfBaseUrl = options.selfBaseUrl || '';
+  const router = express.Router();
+
+  let corrupt = false;
+  let boCache = { at: 0, table: null, fileName: '' };
+
+  function copyCorrupt(reason) {
+    try {
+      if (!dataFile || !fs.existsSync(dataFile)) return;
+      const dest = `${dataFile}.corrupt-${Date.now()}`;
+      fs.copyFileSync(dataFile, dest);
+      console.error('[announcements] corrupt store preserved at', dest, reason || '');
+    } catch (e) {
+      console.error('[announcements] could not preserve corrupt file', e.message || e);
+    }
+  }
+
+  function load() {
+    if (!dataFile) return emptyStore();
+    if (!fs.existsSync(dataFile)) return emptyStore();
+    try {
+      const raw = fs.readFileSync(dataFile, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') throw new Error('not an object');
+      return {
+        announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
+        templates: Array.isArray(parsed.templates) && parsed.templates.length
+          ? parsed.templates
+          : Core.DEFAULT_TEMPLATES.map((t) => Object.assign({}, t)),
+        log: parsed.log && typeof parsed.log === 'object' ? parsed.log : {},
+        templateLog: Array.isArray(parsed.templateLog) ? parsed.templateLog : []
+      };
+    } catch (err) {
+      corrupt = true;
+      copyCorrupt(err.message || err);
+      console.error('[announcements] load failed — refusing writes', err.message || err);
+      return emptyStore();
+    }
+  }
+
+  function save(store) {
+    if (corrupt) {
+      const err = new Error('Announcement data could not be read — nothing was changed');
+      err.code = 'ANN_CORRUPT';
+      throw err;
+    }
+    fs.mkdirSync(path.dirname(dataFile), { recursive: true });
+    const next = {
+      announcements: Array.isArray(store.announcements) ? store.announcements : [],
+      templates: Array.isArray(store.templates) ? store.templates.slice(0, 40) : [],
+      log: store.log && typeof store.log === 'object' ? store.log : {},
+      templateLog: Array.isArray(store.templateLog) ? store.templateLog : []
+    };
+    const logKeys = Object.keys(next.log);
+    if (logKeys.length > 20000) {
+      logKeys.sort((a, b) => String((next.log[a] && next.log[a].lastAt) || (next.log[a] && next.log[a].at) || '')
+        .localeCompare(String((next.log[b] && next.log[b].lastAt) || (next.log[b] && next.log[b].at) || '')));
+      logKeys.slice(0, logKeys.length - 20000).forEach((k) => { delete next.log[k]; });
+    }
+    if (next.templateLog.length > 3000) next.templateLog = next.templateLog.slice(-3000);
+    if (fs.existsSync(dataFile)) {
+      try { fs.copyFileSync(dataFile, `${dataFile}.bak`); } catch (_) { /* ignore */ }
+    }
+    const tmp = `${dataFile}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
+    fs.renameSync(tmp, dataFile);
+    return next;
+  }
+
+  function refuseIfCorrupt(res) {
+    if (!corrupt) return false;
+    res.status(503).json({ error: 'Announcement data could not be read — nothing was changed' });
+    return true;
+  }
+
+  function checkAdmin(req, res) {
+    if (isAdminFn) {
+      if (isAdminFn(req)) return true;
+      res.status(401).json({ error: 'Unauthorized', needsPassword: true });
+      return false;
+    }
+    if (!adminPassword) {
+      res.status(401).json({ error: 'Admin password is not configured', needsPassword: true });
+      return false;
+    }
+    const given = String(
+      (req.body && req.body.password)
+      || (req.query && req.query.password)
+      || req.headers['x-admin-password']
+      || ''
+    );
+    if (given !== String(adminPassword)) {
+      res.status(401).json({ error: 'Unauthorized', needsPassword: true });
+      return false;
+    }
+    return true;
+  }
+
+  function employeeName(req) {
+    if (resolveEmployeeFn) {
+      try {
+        const v = resolveEmployeeFn(req);
+        if (v) return Core.cell(v);
+      } catch (_) { /* fall through */ }
+    }
+    return Core.cell((req.query && req.query.employee) || (req.body && req.body.employee) || '');
+  }
+
+  async function loadBoTable() {
+    const now = Date.now();
+    if (boCache.table && now - boCache.at < 60000) return boCache;
+    let table = { headers: [], rows: [] };
+    let fileName = '';
+    if (getBackOrderTable) {
+      const t = await Promise.resolve(getBackOrderTable());
+      if (t && Array.isArray(t.headers)) {
+        table = { headers: t.headers, rows: Array.isArray(t.rows) ? t.rows : [] };
+        fileName = t.fileName || '';
+      }
+    } else {
+      try {
+        const XLSX = require('xlsx');
+        const base = selfBaseUrl || `http://127.0.0.1:${process.env.PORT || 3000}`;
+        const url = `${base.replace(/\/$/, '')}/api/report-sheet/file/backorder`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const buf = Buffer.from(await res.arrayBuffer());
+          const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+          let Boe = null;
+          try { Boe = require('./report-sheet/bo-error-conditions'); } catch (_) { Boe = require('./bo-error-conditions'); }
+          table = Boe.parseMatrix(matrix);
+          fileName = 'backorder';
+        }
+      } catch (err) {
+        console.error('[announcements] BO read failed', err.message || err);
+      }
+    }
+    boCache = { at: now, table, fileName };
+    return boCache;
+  }
+
+  function overviewFrom(table, fileName) {
+    const headers = table.headers || [];
+    const rows = table.rows || [];
+    const fields = Core.fieldsOf(headers);
+    const productHeader = fields.product;
+    const counts = new Map();
+    rows.forEach((row) => {
+      const name = Core.cell(Core.rowValue(row, productHeader)) || '—';
+      counts.set(name, (counts.get(name) || 0) + 1);
+    });
+    const products = Array.from(counts.entries())
+      .map(([name, n]) => ({ name, rows: n }))
+      .sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name));
+    return {
+      fileName: fileName || '',
+      rowCount: rows.length,
+      headers,
+      dateHeaders: Core.dateHeaders(table),
+      fields,
+      products
+    };
+  }
+
+  router.get('/', async (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      const store = load();
+      const bo = await loadBoTable();
+      res.json({
+        announcements: store.announcements,
+        templates: store.templates,
+        overview: overviewFrom(bo.table, bo.fileName)
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/', (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      if (refuseIfCorrupt(res)) return;
+      const cleaned = Core.cleanAnnouncement(req.body && req.body.announcement);
+      if (!cleaned.message) return res.status(400).json({ error: 'Message is required' });
+      const conds = cleaned.condition && cleaned.condition.conditions;
+      const products = cleaned.condition && cleaned.condition.products;
+      if (!Array.isArray(conds) || !conds.length) return res.status(400).json({ error: 'Conditions are required' });
+      if (!Array.isArray(products)) return res.status(400).json({ error: 'Products are required' });
+      const tokens = Core.dateTokens(cleaned.message);
+      for (let i = 0; i < tokens.length; i += 1) {
+        if (!Core.dateSpecValid(cleaned.dates[tokens[i]])) {
+          return res.status(400).json({ error: `Invalid date spec for {${tokens[i]}}` });
+        }
+      }
+      const literals = Core.detectDates(cleaned.message);
+      if (literals.length) return res.status(400).json({ error: 'Untagged literal dates remain in the message' });
+      const store = load();
+      const idx = store.announcements.findIndex((a) => a.id === cleaned.id);
+      if (idx >= 0) {
+        cleaned.createdAt = store.announcements[idx].createdAt || cleaned.createdAt;
+        store.announcements[idx] = cleaned;
+      } else store.announcements.push(cleaned);
+      save(store);
+      res.json({ announcement: cleaned, announcements: store.announcements });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/remove', (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      if (refuseIfCorrupt(res)) return;
+      const id = Core.cell(req.body && req.body.id);
+      if (!id) return res.status(400).json({ error: 'id required' });
+      const store = load();
+      store.announcements = store.announcements.filter((a) => a.id !== id);
+      Object.keys(store.log).forEach((k) => {
+        if (k.startsWith(`${id}::`)) delete store.log[k];
+      });
+      save(store);
+      res.json({ ok: true, announcements: store.announcements });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/templates', (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      if (refuseIfCorrupt(res)) return;
+      const list = Array.isArray(req.body && req.body.templates) ? req.body.templates : [];
+      const cleaned = [];
+      const seen = new Set();
+      list.forEach((raw) => {
+        const t = Core.cleanTemplate(raw);
+        if (!t.id || seen.has(t.id)) return;
+        seen.add(t.id);
+        cleaned.push(t);
+      });
+      const store = load();
+      store.templates = cleaned.slice(0, 40);
+      save(store);
+      res.json({ templates: store.templates });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/preview', async (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      const ann = Core.cleanAnnouncement(req.body && req.body.announcement);
+      const bo = await loadBoTable();
+      const fields = Core.fieldsOf(bo.table.headers || []);
+      const rows = Core.matchedRows(ann, bo.table);
+      const employees = new Set();
+      let noPhone = 0;
+      rows.forEach((row) => {
+        employees.add(Core.cell(Core.rowValue(row, fields.salesman)) || '—');
+        if (!Core.normalizePhone(Core.rowValue(row, fields.phone))) noPhone += 1;
+      });
+      const previews = rows.slice(0, 5).map((row) => {
+        const employee = Core.cell(Core.rowValue(row, fields.salesman));
+        return {
+          employee,
+          orderNumber: Core.cell(Core.rowValue(row, fields.order)),
+          car: Core.cell(Core.rowValue(row, fields.product)),
+          customer: Core.cell(Core.rowValue(row, fields.customer)),
+          message: Core.render(ann.message, {
+            row, fields, employeeName: employee, sentAt: new Date(), dates: ann.dates, dateFormat: ann.dateFormat
+          })
+        };
+      });
+      res.json({
+        orderCount: rows.length,
+        employeeCount: employees.size,
+        noPhone,
+        fields,
+        previews
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.get('/tracking', async (req, res) => {
+    try {
+      if (!checkAdmin(req, res)) return;
+      const store = load();
+      const bo = await loadBoTable();
+      const templateUse = {};
+      (store.templateLog || []).forEach((item) => {
+        const id = item && item.templateId;
+        if (!id) return;
+        templateUse[id] = (templateUse[id] || 0) + 1;
+      });
+      res.json({
+        at: new Date().toISOString(),
+        fileName: bo.fileName || '',
+        announcements: Core.tracking(store, bo.table),
+        templateUse
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.get('/mine', async (req, res) => {
+    try {
+      const employee = employeeName(req);
+      if (!employee) return res.status(400).json({ error: 'employee required' });
+      const store = load();
+      const bo = await loadBoTable();
+      const tasks = Core.employeeTasks(store, bo.table, employee, new Date());
+      const orders = Core.employeeOrders(bo.table, employee, 400);
+      const templates = (store.templates || []).filter((t) => t && t.active !== false);
+      res.json({ employee, tasks, orders, templates });
+    } catch (err) {
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  router.post('/sent', async (req, res) => {
+    try {
+      if (refuseIfCorrupt(res)) return;
+      const employee = employeeName(req);
+      if (!employee) return res.status(400).json({ error: 'employee required' });
+      const store = load();
+      const bo = await loadBoTable();
+      const fields = Core.fieldsOf(bo.table.headers || []);
+      const body = req.body || {};
+
+      if (body.templateId) {
+        const templateId = Core.cell(body.templateId);
+        const key = Core.cell(body.key);
+        if (!templateId || !key) return res.status(400).json({ error: 'templateId and key required' });
+        const orders = Core.employeeOrders(bo.table, employee, 400);
+        if (!orders.some((o) => o.key === key)) return res.status(403).json({ error: 'Order not allowed' });
+        store.templateLog.push({ templateId, key, by: employee, at: new Date().toISOString() });
+        save(store);
+        return res.json({ ok: true });
+      }
+
+      const annId = Core.cell(body.annId);
+      const key = Core.cell(body.key);
+      const message = Core.cell(body.message);
+      if (!annId || !key) return res.status(400).json({ error: 'annId and key required' });
+      const ann = (store.announcements || []).find((a) => a.id === annId);
+      if (!ann || ann.active === false) return res.status(400).json({ error: 'Announcement not found' });
+      const rows = Core.matchedRows(ann, bo.table);
+      const row = rows.find((r) => Core.orderKey(r, fields) === key);
+      if (!row) return res.status(403).json({ error: 'Order does not match announcement' });
+      if (!Core.sameEmployee(Core.rowValue(row, fields.salesman), employee)) {
+        return res.status(403).json({ error: 'Order belongs to another employee' });
+      }
+      const logKey = `${annId}::${key}`;
+      const prev = store.log[logKey];
+      const now = new Date().toISOString();
+      store.log[logKey] = {
+        at: prev && prev.at ? prev.at : now,
+        lastAt: now,
+        by: employee,
+        count: (prev && prev.count ? prev.count : 0) + 1,
+        message: message || (prev && prev.message) || ''
+      };
+      save(store);
+      res.json({ ok: true, entry: store.log[logKey] });
+    } catch (err) {
+      if (err.code === 'ANN_CORRUPT') return res.status(503).json({ error: err.message });
+      res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
+  return router;
+};

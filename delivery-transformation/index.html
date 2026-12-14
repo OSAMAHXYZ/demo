@@ -5,33 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Delivery Transformation — Sign in</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261105lay3" />
 </head>
 <body>
-  <div class="login-card">
-    <div class="brand">
-      <div class="brand-mark">T</div>
-      <div>
-        <strong>TOYOTA</strong>
-        <span>Delivery Transformation</span>
+  <main class="auth">
+    <section class="auth-brand">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <div>
+          <strong>TOYOTA</strong>
+          <span>Delivery Transformation</span>
+        </div>
       </div>
-    </div>
-    <h1>Sign in</h1>
-    <p>Delivery Coordinator · Delivery Employee</p>
-    <div class="user-pills" id="login-pills"></div>
-    <div class="field">
-      <label for="login-user">User</label>
-      <select id="login-user"></select>
-    </div>
-    <div class="field">
-      <label for="login-pass">Password</label>
-      <input id="login-pass" type="password" value="1234" autocomplete="current-password" />
-    </div>
-    <button type="button" class="btn-primary" id="login-btn" style="width:100%">Enter</button>
-    <div class="login-error" id="login-error"></div>
-  </div>
+      <div class="auth-copy">
+        <h1>Every delivery,<br />one live sheet.</h1>
+        <p>Coordinators print delivery notes, employees move each VIN through its status, and the dashboard keeps the whole team on schedule.</p>
+        <ul class="auth-points">
+          <li><i aria-hidden="true">&#9638;</i>Live Sheet shared by the whole team</li>
+          <li><i aria-hidden="true">&#9201;</i>SLA timers on every status</li>
+          <li><i aria-hidden="true">&#9993;</i>Delivery notes printed in one click</li>
+        </ul>
+      </div>
+      <p class="auth-foot">Toyota · Delivery Transformation</p>
+    </section>
 
-  <script src="shared.js?v=20261213users"></script>
+    <section class="auth-panel">
+      <div class="login-card">
+        <h1>Sign in</h1>
+        <p>Delivery Coordinator · Delivery Employee</p>
+        <div class="user-pills" id="login-pills"></div>
+        <div class="field">
+          <label for="login-user">User</label>
+          <select id="login-user"></select>
+        </div>
+        <div class="field">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" type="password" value="1234" autocomplete="current-password" />
+        </div>
+        <button type="button" class="btn-primary" id="login-btn" style="width:100%">Enter</button>
+        <div class="login-error" id="login-error"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="shared.js?v=20261003scope2"></script>
   <script>
     (function () {
       const { api, esc, setSession, getUser, getToken } = DTX;
@@ -39,67 +56,19 @@
         hanouf: 'employee.html',
         coordinator: 'coordinator.html',
         employee: 'employee.html',
-        tracker: 'tracker.html',
-      };
-      const PAGE_BY_KEY = {
-        employee: 'employee.html',
-        coordinator: 'coordinator.html',
-        tracker: 'tracker.html',
       };
       const ROLE_LABEL = {
         hanouf: 'Hanouf · uploads',
         coordinator: 'Coordinator',
         employee: 'Employee',
-        tracker: 'Tracker',
       };
-
-      function pagesOf(user) {
-        if (user && Array.isArray(user.pages) && user.pages.length) return user.pages;
-        if (user && user.role === 'tracker') return ['tracker'];
-        if (user && user.role === 'coordinator') return ['coordinator'];
-        if (user && user.canCoordinate) return ['employee', 'coordinator'];
-        return ['employee'];
-      }
-
-      function scopeFor(user) {
-        const pages = pagesOf(user);
-        if (pages.length === 1 && pages[0] === 'tracker') return 'tracker';
-        if (pages.length === 1 && pages[0] === 'coordinator') return 'coordinator';
-        if (user && (user.role === 'hanouf' || user.role === 'employee')) return 'employee';
-        if (user && user.role === 'coordinator') return 'coordinator';
-        return 'default';
-      }
-
-      function showChooser(user) {
-        const pages = pagesOf(user);
-        const card = document.querySelector('.login-card');
-        const host = document.getElementById('page-chooser') || document.createElement('div');
-        host.id = 'page-chooser';
-        host.innerHTML = `<p>Open a page for ${esc(user.name)}</p>`
-          + pages.map((key) => `<button type="button" class="btn-primary" data-page="${esc(key)}" style="width:100%;margin-top:8px">${esc(ROLE_LABEL[key] || key)}</button>`).join('');
-        if (!host.parentNode) card.appendChild(host);
-        host.querySelectorAll('button').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const key = btn.dataset.page;
-            const scope = key === 'tracker' ? 'tracker' : key === 'coordinator' ? 'coordinator' : 'employee';
-            DTX.useSessionScope(scope);
-            DTX.setSession(window.__dtLogin.token, window.__dtLogin.user);
-            location.href = PAGE_BY_KEY[key] || 'index.html';
-          });
-        });
-      }
 
       function goToRolePage(user) {
         if (user && (user.id === 'collector' || user.role === 'admin')) {
           location.href = 'admin.html';
           return;
         }
-        const pages = pagesOf(user);
-        if (pages.length > 1) {
-          showChooser(user);
-          return;
-        }
-        location.href = PAGE_BY_KEY[pages[0]] || PAGE_BY_ROLE[user.role] || 'index.html';
+        location.href = PAGE_BY_ROLE[user.role] || 'index.html';
       }
 
       async function boot() {
@@ -138,13 +107,10 @@
               password: document.getElementById('login-pass').value,
             },
           });
-          const scope = scopeFor(data.user);
+          const scope = data.user.role === 'coordinator' ? 'coordinator'
+            : (data.user.role === 'hanouf' || data.user.role === 'employee') ? 'employee'
+              : 'default';
           DTX.useSessionScope(scope);
-          if (pagesOf(data.user).length > 1) {
-            window.__dtLogin = data;
-            showChooser(data.user);
-            return;
-          }
           setSession(data.token, data.user);
           goToRolePage(data.user);
         } catch (e) {

@@ -1,52 +1,9 @@
 'use strict';
 
 const XLSX = require('xlsx');
-const { STATUSES } = require('./constants');
-
-function canonicalStatus(value) {
-  let s = String(value || '').trim().replace(/^[a-zA-Z]\.\s*/u, '').trim();
-  if (!s) return '';
-  const lower = s.toLowerCase();
-  if (lower === 'claimed') return 'Claimed';
-  if (lower === 'psfu') return 'PSFU';
-  if (s === 'صادر') return 'صادرة';
-  if (s === 'معلقه') return 'معلقة';
-  if (s === 'إلغاء' || s === 'إلغا') return 'الغاء';
-  const exact = STATUSES.find((st) => st.toLowerCase() === lower);
-  return exact || s;
-}
 
 function stamp() {
-  return new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-/** Coordinator print clock, shown as Saudi time. A date with no clock stays a date, so it does not become 03:00. */
-function formatSaudi(value) {
-  const s = String(value || '').trim();
-  if (!s) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (/T\d{2}:\d{2}/.test(s) && /\+03:?00$/.test(s)) return s.slice(0, 16).replace('T', ' ');
-  const t = Date.parse(s);
-  if (Number.isNaN(t)) return s;
-  return new Date(t + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
-}
-
-function saudiMonth(value) {
-  const s = String(value || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(0, 7);
-  if (/T/.test(s) && /\+03:?00$/.test(s)) return s.slice(0, 7);
-  const t = Date.parse(s);
-  if (Number.isNaN(t)) return '';
-  return new Date(t + 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
-}
-
-function saudiDay(value) {
-  const s = String(value || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (/T/.test(s) && /\+03:?00$/.test(s)) return s.slice(0, 10);
-  const t = Date.parse(s);
-  if (Number.isNaN(t)) return '';
-  return new Date(t + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return new Date().toISOString().slice(0, 10);
 }
 
 function sheetName(name) {
@@ -79,7 +36,7 @@ function liveSheetRows(vehicles) {
     return {
       '#': i + 1,
       Employee: ops.assignedEmployeeName || '',
-      Status: canonicalStatus(ops.opsStatus),
+      Status: ops.opsStatus || '',
       VIN: v.vin || '',
       'Proforma Date': raw.proformaDate || '',
       'Sales Order': raw.salesOrder || '',
@@ -139,7 +96,7 @@ function coordinatorDetailRows(prints) {
         Invoice: p.invoiceNumber || '',
         Label: p.label || '',
         'Printed by': p.printedBy || '',
-        At: formatSaudi(p.at),
+        At: p.at || '',
         Note: p.note || p.notes || '',
       });
     });
@@ -171,126 +128,12 @@ function printedVinRows(prints) {
         Plate: (x && (x.plate || x.plateNo)) || car.plate || '',
         Remarks: (x && x.remarks) || car.remarks || '',
         'Printed by': p.printedBy || '',
-        At: formatSaudi(p.at),
+        At: p.at || '',
         Note: p.note || p.notes || '',
       });
     });
   });
   return rows;
-}
-
-function noteVins(p) {
-  return (Array.isArray(p.vins) ? p.vins : []).map((x) => String((x && x.vin) || x || '').trim()).filter(Boolean);
-}
-
-function chartPrintedByWho(prints) {
-  const map = new Map();
-  (prints || []).forEach((p) => {
-    if (!p || p.kind === 'warehouse') return;
-    const who = String(p.printedBy || '').trim() || '—';
-    const cur = map.get(who) || { who, notes: 0, vins: 0, last: '' };
-    cur.notes += 1;
-    cur.vins += noteVins(p).length;
-    const at = formatSaudi(p.at);
-    if (at > cur.last) cur.last = at;
-    map.set(who, cur);
-  });
-  return [...map.values()].sort((a, b) => b.vins - a.vins).map((r) => ({
-    'Printed by': r.who,
-    Notes: r.notes,
-    VINs: r.vins,
-    'Last print': r.last,
-  }));
-}
-
-function chartPrintedByTime(prints) {
-  return (prints || []).filter((p) => p && p.kind !== 'warehouse').map((p) => ({
-    Time: formatSaudi(p.at),
-    'Printed by': p.printedBy || '',
-    Company: p.company || '',
-    City: p.city || '',
-    Invoice: p.invoiceNumber || '',
-    VINs: noteVins(p).length,
-    VIN: noteVins(p).join(', '),
-  })).sort((a, b) => String(b.Time).localeCompare(String(a.Time)));
-}
-
-function chartCompanyCity(prints) {
-  const map = new Map();
-  (prints || []).forEach((p) => {
-    if (!p || p.kind === 'warehouse') return;
-    const company = String(p.company || '').trim() || '—';
-    const city = String(p.city || '').trim() || '—';
-    const key = `${company}\u0000${city}`;
-    const cur = map.get(key) || { company, city, vins: 0 };
-    cur.vins += noteVins(p).length || 1;
-    map.set(key, cur);
-  });
-  return [...map.values()].sort((a, b) => b.vins - a.vins).map((r) => ({
-    Company: r.company,
-    City: r.city,
-    VINs: r.vins,
-  }));
-}
-
-function chartStock(vehicles, prints) {
-  const noteByVin = new Map();
-  (prints || []).forEach((p) => {
-    if (!p || p.kind === 'warehouse') return;
-    noteVins(p).forEach((vin) => {
-      const key = vin.toUpperCase();
-      if (!noteByVin.has(key)) noteByVin.set(key, p);
-    });
-  });
-  return (vehicles || []).filter((v) => {
-    const raw = v.raw || {};
-    return [raw.vehicleLocation, raw.gtLocation].some((x) => String(x || '').includes('7022'));
-  }).map((v) => {
-    const note = noteByVin.get(String(v.vin || '').toUpperCase());
-    const inv = (v.raw && v.raw.invoiceDate) || '';
-    const outBy = note ? 'Delivery note' : (inv ? 'Invoice' : '');
-    return {
-      VIN: v.vin || '',
-      Product: (v.raw && v.raw.product) || '',
-      'Vehicle Location': (v.raw && v.raw.vehicleLocation) || '',
-      'GT Location': (v.raw && v.raw.gtLocation) || '',
-      Stock: outBy ? 'Out' : 'In',
-      'Out by': outBy,
-      'Proforma Date': (v.raw && v.raw.proformaDate) || '',
-      'Invoice Date': inv,
-      'Printed at': note ? formatSaudi(note.at) : '',
-      'Printed by': note ? (note.printedBy || '') : '',
-      Company: note ? (note.company || '') : ((v.ops && v.ops.carrier) || ''),
-    };
-  });
-}
-
-function chartDeliveryTime(vehicles, prints) {
-  const byVin = new Map();
-  (vehicles || []).forEach((v) => byVin.set(String(v.vin || '').toUpperCase(), v));
-  const rows = [];
-  (prints || []).forEach((p) => {
-    if (!p || p.kind === 'warehouse') return;
-    noteVins(p).forEach((vin) => {
-      const v = byVin.get(vin.toUpperCase());
-      const inv = (v && v.raw && v.raw.invoiceDate) || '';
-      const noteMs = Date.parse(p.at);
-      const invMs = inv ? Date.parse(String(inv).slice(0, 10)) : NaN;
-      const days = (!Number.isNaN(noteMs) && !Number.isNaN(invMs))
-        ? Math.round((Math.abs(noteMs - invMs) / 86400000) * 10) / 10
-        : '';
-      rows.push({
-        VIN: vin,
-        Company: p.company || (v && v.ops && v.ops.carrier) || '',
-        City: p.city || '',
-        'Printed by': p.printedBy || '',
-        'Printed at': formatSaudi(p.at),
-        'Invoice Date': inv,
-        Days: days,
-      });
-    });
-  });
-  return rows.sort((a, b) => String(b['Printed at']).localeCompare(String(a['Printed at'])));
 }
 
 function assignmentRows(vehicles, pending) {
@@ -303,7 +146,7 @@ function assignmentRows(vehicles, pending) {
       VIN: v.vin || '',
       Employee: ops.assignedEmployeeName || '',
       'Employee Id': ops.assignedEmployeeId || '',
-      Status: canonicalStatus(ops.opsStatus),
+      Status: ops.opsStatus || '',
       'Sales Type': raw.salesType || '',
       'S/A': raw.salesAdvisor || '',
       'Proforma Date': raw.proformaDate || '',
@@ -336,53 +179,6 @@ function assignmentRows(vehicles, pending) {
   return rows;
 }
 
-function printKindLabel(p) {
-  if (!p) return 'Copy';
-  if (p.kind === 'warehouse') return 'Warehouse';
-  if (p.kind === 'display') return p.label === 'داخلي' ? 'Internal' : 'Display';
-  return 'Delivery note';
-}
-
-function buildArchiveWorkbook({ prints, carriers, cities }) {
-  const wb = XLSX.utils.book_new();
-  appendSheet(wb, 'Printed VINs', printedVinRows(prints));
-  appendSheet(wb, 'Printed copies', (prints || []).map((p) => ({
-    Id: p.id || '',
-    Kind: printKindLabel(p),
-    Label: p.label || '',
-    Invoice: p.invoiceNumber || '',
-    Company: p.company || '',
-    City: p.city || '',
-    VIN: (p.vins || []).map((x) => x.vin || x).join(', '),
-    'Printed by': p.printedBy || '',
-    At: formatSaudi(p.at),
-    Version: p.editedFrom ? `Edit ${Number(p.revision) || 2}` : (p.supersededBy ? 'Original · replaced' : 'Original'),
-    'Edited by': p.editedBy || '',
-    'Edited at': p.editedAt ? formatSaudi(p.editedAt) : '',
-    Changes: Array.isArray(p.changes) ? p.changes.map((c) => `${c.field}: ${c.from || '—'} → ${c.to || '—'}`).join(' · ') : '',
-    Note: p.note || p.notes || '',
-    Source: p.source || '',
-    'Updated by': p.updatedBy || '',
-    'Updated at': p.updatedAt || '',
-  })));
-  const changeRows = [];
-  (prints || []).forEach((p) => {
-    (Array.isArray(p.changes) ? p.changes : []).forEach((c) => changeRows.push({
-      Invoice: p.invoiceNumber || '',
-      Version: `Edit ${Number(p.revision) || 2}`,
-      'Edited by': p.editedBy || '',
-      'Edited at': p.editedAt ? formatSaudi(p.editedAt) : formatSaudi(p.at),
-      Field: c.field,
-      Before: c.from || '',
-      After: c.to || '',
-    }));
-  });
-  if (changeRows.length) appendSheet(wb, 'Reprint changes', changeRows);
-  appendSheet(wb, 'Companies', (carriers || []).map((name) => ({ Company: name })));
-  appendSheet(wb, 'Cities', (cities || []).map((name) => ({ City: name })));
-  return wb;
-}
-
 function buildLiveSheetWorkbook(vehicles, prints) {
   const wb = XLSX.utils.book_new();
   appendSheet(wb, 'Live Sheet', liveSheetRows(vehicles));
@@ -391,17 +187,9 @@ function buildLiveSheetWorkbook(vehicles, prints) {
 }
 
 function buildDataWorkbook(vehicles, prints, pending) {
-  const notes = (prints || []).filter((p) => p && p.kind !== 'warehouse');
   const wb = XLSX.utils.book_new();
+  appendSheet(wb, 'Printed VINs', printedVinRows(prints));
   appendSheet(wb, 'Live Sheet', liveSheetRows(vehicles));
-  appendSheet(wb, 'Coordinator printed', coordinatorDetailRows(notes));
-  appendSheet(wb, 'Chart printed by who', chartPrintedByWho(notes));
-  appendSheet(wb, 'Chart printed by time', chartPrintedByTime(notes));
-  appendSheet(wb, 'Chart company city', chartCompanyCity(notes));
-  appendSheet(wb, 'Chart VSND status', countMap(vehicles, (v) => canonicalStatus(v.ops && v.ops.opsStatus) || '(blank)'));
-  appendSheet(wb, 'Chart stock', chartStock(vehicles, notes));
-  appendSheet(wb, 'Chart carrier', countMap(vehicles, (v) => v.ops && v.ops.carrier));
-  appendSheet(wb, 'Chart delivery time', chartDeliveryTime(vehicles, notes));
   appendSheet(wb, 'Assignments', assignmentRows(vehicles, pending));
   return wb;
 }
@@ -424,13 +212,11 @@ function buildAdminWorkbook(opts) {
     kpiEngine,
   } = opts;
   const monthVehicles = (vehicles || []).filter((v) => inMonth(v, month));
-  const monthPrints = (prints || []).filter((p) => saudiMonth(p.at) === month);
-  const printed = monthVehicles.filter((v) => v.ops && v.ops.coordinatorPrintedAt);
+  const printed = (vehicles || []).filter((v) => v.ops && v.ops.coordinatorPrintedAt);
   const memos = printed.filter((v) => String(v.ops.coordinatorPrintKind || '') !== 'warehouse');
   const warehouse = printed.filter((v) => String(v.ops.coordinatorPrintKind || '') === 'warehouse');
-  const monthAttendance = (attendance || []).filter((e) => String((e && e.at) || '').slice(0, 7) === month);
-  const present = monthAttendance.filter((e) => !(e.leftAt || e.usedAt)).length;
-  const left = monthAttendance.filter((e) => e.leftAt || e.usedAt).length;
+  const present = (attendance || []).filter((e) => !(e.leftAt || e.usedAt)).length;
+  const left = (attendance || []).filter((e) => e.leftAt || e.usedAt).length;
 
   const wb = XLSX.utils.book_new();
 
@@ -439,15 +225,15 @@ function buildAdminWorkbook(opts) {
     'This month': month === currentMonth ? 'Yes' : 'No',
     'Present now': present,
     'Drivers left': left,
-    'Delivery notes': monthPrints.length || printed.length,
+    'Delivery notes': printed.length,
     Memos: memos.length,
     Warehouse: warehouse.length,
-    'Live Sheet VINs': monthVehicles.length,
+    'Live Sheet VINs': (vehicles || []).length,
     'VINs this month': monthVehicles.length,
     'Exported at': new Date().toISOString(),
   }]);
 
-  appendSheet(wb, 'Attendance', monthAttendance.map((e) => ({
+  appendSheet(wb, 'Attendance', (attendance || []).map((e) => ({
     Driver: e.name || '',
     Company: e.company || '',
     Phone: e.phone || '',
@@ -462,11 +248,14 @@ function buildAdminWorkbook(opts) {
   appendSheet(wb, 'Notes by user', (coordinators || []).map((u) => ({
     User: u.name,
     Role: u.role,
-    'Printed notes': monthPrints.filter((p) => p.printedBy === u.name || p.printedBy === u.id).length,
+    'Printed notes': (vehicles || []).filter((v) => (
+      v.ops && v.ops.coordinatorPrintedAt
+      && (v.ops.coordinatorPrintedBy === u.name || v.ops.coordinatorPrintedBy === u.id)
+    )).length,
   })));
 
   const cityRows = [];
-  monthVehicles.forEach((v) => {
+  (vehicles || []).forEach((v) => {
     if (!v.ops || !v.ops.coordinatorPrintedAt) return;
     if (String(v.ops.coordinatorPrintKind || '') === 'warehouse') return;
     cityRows.push({
@@ -475,7 +264,7 @@ function buildAdminWorkbook(opts) {
       VIN: v.vin,
       Product: (v.raw && v.raw.product) || '',
       Customer: (v.raw && v.raw.userName) || '',
-      'Printed at': formatSaudi(v.ops.coordinatorPrintedAt),
+      'Printed at': v.ops.coordinatorPrintedAt || '',
       'Printed by': v.ops.coordinatorPrintedBy || '',
       Invoice: v.ops.coordinatorPrintInvoice || '',
     });
@@ -543,30 +332,27 @@ function buildAdminWorkbook(opts) {
     })));
   }
 
-  appendSheet(wb, 'Printed copies', monthPrints.map((p) => ({
+  appendSheet(wb, 'Printed copies', (prints || []).map((p) => ({
     Kind: p.kind === 'warehouse' ? 'Warehouse' : 'Delivery note',
     Invoice: p.invoiceNumber || '',
     Company: p.company || '',
     City: p.city || '',
     VIN: (p.vins || []).map((x) => x.vin || x).join(', '),
     'Printed by': p.printedBy || '',
-    At: formatSaudi(p.at),
+    At: p.at || '',
   })));
 
   appendSheet(wb, 'Companies', (carriers || []).map((name) => ({ Company: name })));
   appendSheet(wb, 'Cities', (cities || []).map((name) => ({ City: name })));
-  appendSheet(wb, 'By status', countMap(monthVehicles, (v) => canonicalStatus(v.ops && v.ops.opsStatus) || '(blank)'));
-  appendSheet(wb, 'By employee', countMap(monthVehicles, (v) => v.ops && v.ops.assignedEmployeeName));
-  appendSheet(wb, 'By carrier', countMap(monthVehicles, (v) => v.ops && v.ops.carrier));
+  appendSheet(wb, 'By status', countMap(vehicles, (v) => v.ops && v.ops.opsStatus));
+  appendSheet(wb, 'By employee', countMap(vehicles, (v) => v.ops && v.ops.assignedEmployeeName));
+  appendSheet(wb, 'By carrier', countMap(vehicles, (v) => v.ops && v.ops.carrier));
 
   return wb;
 }
 
 module.exports = {
   stamp,
-  formatSaudi,
-  saudiMonth,
-  saudiDay,
   writeBuffer,
   appendSheet,
   liveSheetRows,
@@ -575,5 +361,4 @@ module.exports = {
   buildLiveSheetWorkbook,
   buildDataWorkbook,
   buildAdminWorkbook,
-  buildArchiveWorkbook,
 };

@@ -1,0 +1,50 @@
+/* Employee Reserved Orders page: Excel-style Live sheet (look comes from reserved-orders-excel.css).
+   Everyone sees every row; only your own rows have the status dropdown. */
+#app #admin-app.emp-xl-shell { margin: 10px 0 24px; }
+#app #admin-app.emp-xl-shell.hidden { display: none !important; }
+#app #admin-app #panel-sheet #emp-sheet-shell { display: flex; flex-direction: column; min-height: 0; }
+#app #admin-app #panel-sheet .excel-live { max-height: 72vh !important; min-height: 280px; }
+
+/* your rows: green row number + soft green fill, status dropdown highlighted */
+#app #admin-app #panel-sheet .excel-live tbody tr.is-mine > td { background: #f1f9ee !important; }
+#app #admin-app #panel-sheet .excel-live tbody tr.is-mine > th.xl-rn { background: #c6efce !important; color: #0b5d2a !important; font-weight: 700; }
+#app #admin-app #panel-sheet .excel-live tbody tr.row-cancelled > td { color: #8a8a8a !important; text-decoration: line-through; }
+#app #admin-app #panel-sheet .excel-live tbody tr.row-cancelled .s-pill,
+#app #admin-app #panel-sheet .excel-live tbody tr.row-cancelled .source-pill { text-decoration: none; }
+#app #admin-app #panel-sheet .excel-live tbody td.xl-sel { background: #e8f1fb !important; }
+#app #admin-app #panel-sheet .excel-live .xl-status-select {
+  min-width: 128px; border: 1px solid #217346 !important; background: #fff !important; color: #1f1f1f !important;
+  border-radius: 3px; font: 600 12px Calibri, "Segoe UI", "Tajawal", Arial, sans-serif; padding: 2px 4px; cursor: pointer;
+}
+#app #admin-app #panel-sheet .excel-live tbody tr:not(.is-mine) { cursor: default; }
+
+/* Sheet / Cards switch in the toolbar */
+#app .view-switch { display: inline-flex; margin-inline-start: auto; border-radius: 8px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.25); }
+#app .view-switch button { border-radius: 0 !important; margin: 0 !important; border: 0 !important; }
+#app .view-switch button.is-on { background: #217346 !important; color: #fff !important; }
+
+/* Note column + edit button */
+#app #admin-app #panel-sheet .excel-live td.col-note { min-width: 240px; max-width: 360px; white-space: normal !important; line-height: 1.3; }
+#app #admin-app #panel-sheet .excel-live .xl-note-text { display: inline; }
+#app #admin-app #panel-sheet .excel-live .xl-note-edit { margin-inline-start: 6px; border: 1px solid #217346; background: #fff; color: #217346; border-radius: 3px; cursor: pointer; font-size: 12px; line-height: 1; padding: 2px 5px; }
+#app #admin-app #panel-sheet .excel-live .q-of { color: #6b6b6b; font-weight: 600; }
+
+/* Note dialog (opens when a status is chosen) */
+.note-overlay { position: fixed; inset: 0; z-index: 2147482000; display: grid; place-items: center; padding: 18px; background: rgba(4, 8, 16, 0.72); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.note-overlay.hidden { display: none !important; }
+.note-panel { width: min(520px, 100%); background: #0f1726; color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; padding: 20px 22px 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+.note-panel h2 { margin: 0 0 4px; font-size: 20px; }
+.note-panel h2 b { color: #eb0a1e; }
+.note-panel label { display: block; margin: 12px 0 6px; font-weight: 700; font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+.note-panel textarea { width: 100%; box-sizing: border-box; resize: vertical; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.2); background: #0a101c; color: #fff; padding: 10px 12px; font: 500 14px/1.4 inherit; }
+.note-panel textarea:focus { outline: 2px solid #eb0a1e; outline-offset: 1px; }
+.note-panel .err { min-height: 18px; margin-top: 6px; color: #ff8a8a; font-weight: 600; font-size: 13px; }
+.note-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
+/* Banner that asks every user to allow computer pop-up alerts */
+#app .alerts-banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 12px; padding: 11px 16px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); color: #fde68a; font-size: 13.5px; line-height: 1.4; }
+#app .alerts-banner[hidden] { display: none !important; }
+#app .alerts-banner b { color: #fff; }
+#app .alerts-banner[data-state="blocked"] { border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.12); color: #fecdd3; }
+#app .alerts-banner button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 560px) { #app .alerts-banner { flex-direction: column; align-items: stretch; } }

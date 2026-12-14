@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Data logs</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Tajawal:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="reserved-orders.css">
+</head>
+<body>
+    <section id="gate" class="login-screen">
+        <form class="login-card" id="gate-form">
+            <h1>Data logs</h1>
+            <p>Use the same admin password as reserved orders. This page is kept apart from the live sheet.</p>
+            <label class="field"><span>Admin password</span><input id="admin-password" type="password" required></label>
+            <div class="err" id="gate-error"></div>
+            <button class="solid" type="submit">Continue</button>
+            <p style="margin-top:14px;"><a href="reserved-orders-admin.html">Back to admin</a></p>
+        </form>
+    </section>
+    <div id="log-app" class="hidden">
+        <header class="topbar">
+            <div class="brand">
+                <div><strong>Data logs</strong><span id="log-count">Isolated from data push</span></div>
+            </div>
+            <div class="top-links">
+                <a class="ghost" href="reserved-orders-admin.html">Admin</a>
+                <a class="ghost" href="reserved-orders.html">Employee page</a>
+                <button class="ghost" id="log-out" type="button">Sign out</button>
+            </div>
+        </header>
+        <main class="wrap">
+            <p class="sheet-note">A full copy of the employee page and the admin page is saved here every 30 minutes. Push last data puts that newest copy back on both pages. The admin Push live upload does not change this log.</p>
+            <div class="toolbar">
+                <input class="search" id="log-search" placeholder="Search person, order, VIN, status, message">
+                <button class="solid" id="log-push" type="button">Push last data</button>
+                <span id="log-push-note" class="sheet-count"></span>
+            </div>
+            <div class="panel" style="overflow:auto;">
+                <table>
+                    <thead><tr><th>Time</th><th>Page</th><th>Person</th><th>Action</th><th>Order</th><th>VIN</th><th>Entered data</th></tr></thead>
+                    <tbody id="log-rows"></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+    <script>
+    (function () {
+        const passKey = 'reserved-orders-admin-pass';
+        let events = [];
+        let lastSnapshotAt = '';
+        const $ = (id) => document.getElementById(id);
+        function password() { return sessionStorage.getItem(passKey) || ''; }
+        function esc(value) {
+            return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+        function laptopTime(value) {
+            const text = String(value || '').trim();
+            if (!text) return '';
+            const bare = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text);
+            const date = new Date(bare ? text + 'Z' : text);
+            if (Number.isNaN(date.getTime())) return text;
+            return new Intl.DateTimeFormat('en-GB', {
+                day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+            }).format(date);
+        }
+        function showGate(message) {
+            $('gate').classList.remove('hidden');
+            $('log-app').classList.add('hidden');
+            $('gate-error').textContent = message || '';
+        }
+        function pageName(event) {
+            if (event.page === 'reserved-orders-admin') return 'Admin';
+            if (event.page === 'reserved-orders') return 'Employee';
+            return event.source === 'admin' || event.role === 'admin' ? 'Admin' : 'Employee';
+        }
+        function enteredLines(event) {
+            const lines = [];
+            if (event.oldValue || event.newValue) lines.push([event.oldValue, event.newValue].filter((part) => part).join(' → '));
+            const entered = event.entered;
+            if (entered && typeof entered === 'object' && !Array.isArray(entered)) {
+                Object.keys(entered).forEach((key) => {
+                    const value = entered[key];
+                    if (value == null || value === '') return;
+                    if (Array.isArray(value)) {
+                        value.forEach((item) => {
+                            if (!item) return;
+                            if (item.label) lines.push(`${item.label}: ${item.value}`);
+                            else if (item.name && (item.employeeNumber || item.orders)) {
+                                const orders = Array.isArray(item.orders) ? item.orders.map((order) => order.orderNumber || order.vin || '').filter(Boolean).join(', ') : '';
+                                lines.push(`${item.name}${item.employeeNumber ? ' (' + item.employeeNumber + ')' : ''}${orders ? ': ' + orders : ''}`);
+                            }
+                            else lines.push(`${key}: ${typeof item === 'string' ? item : JSON.stringify(item)}`);
+                        });
+                        return;
+                    }
+                    if (typeof value === 'object') {
+                        lines.push(`${key}: ${JSON.stringify(value)}`);
+                        return;
+                    }
+                    lines.push(`${key}: ${value}`);
+                });
+            }
+            if (event.details && !lines.some((line) => line === event.details)) lines.push(event.details);
+            return lines.join('\n');
+        }
+        function render() {
+            const needle = $('log-search').value.trim().toLowerCase();
+            const rows = events.filter((event) => !needle || JSON.stringify(event).toLowerCase().includes(needle));
+            $('log-count').textContent = `${rows.length} saved entries. A full copy is saved every 30 minutes${lastSnapshotAt ? '. Last copy ' + laptopTime(lastSnapshotAt) : ''}.`;
+            $('log-rows').innerHTML = rows.map((event) => `<tr>
+                <td>${esc(laptopTime(event.at))}</td>
+                <td>${esc(pageName(event))}</td>
+                <td>${esc(event.user || '')}<br>${esc(event.employeeNumber || '')}</td>
+                <td>${esc(event.action || '')}</td>
+                <td>${esc(event.orderNumber || '')}</td>
+                <td>${esc(event.vin || '')}</td>
+                <td style="white-space:pre-wrap;min-width:280px;">${esc(enteredLines(event))}</td>
+            </tr>`).join('') || '<tr><td colspan="7">No saved entries yet.</td></tr>';
+        }
+        async function load() {
+            const res = await fetch('/api/reserved-orders/data-logs?password=' + encodeURIComponent(password()));
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 401) { sessionStorage.removeItem(passKey); showGate('Admin password was not accepted.'); return; }
+            if (!res.ok) throw new Error(data.error || 'Could not load the data log.');
+            events = data.events || [];
+            lastSnapshotAt = data.lastSnapshotAt || '';
+            $('gate').classList.add('hidden');
+            $('log-app').classList.remove('hidden');
+            const note = $('log-push-note');
+            if (note) note.textContent = lastSnapshotAt ? `Last copy ${laptopTime(lastSnapshotAt)}` : 'Waiting for the first automatic copy';
+            render();
+        }
+        $('log-push').addEventListener('click', async () => {
+            const note = $('log-push-note');
+            if (!lastSnapshotAt) { if (note) note.textContent = 'No saved copy yet.'; return; }
+            if (!window.confirm('Put the last saved copy back on the employee page and the admin page?')) return;
+            $('log-push').disabled = true;
+            if (note) note.textContent = 'Putting the last copy back…';
+            try {
+                const res = await fetch('/api/reserved-orders/data-logs/push', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: password() })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 401) { sessionStorage.removeItem(passKey); showGate('Admin password was not accepted.'); return; }
+                if (!res.ok) throw new Error(data.error || 'Could not push the last copy.');
+                const pushedAt = data.summary && data.summary.at;
+                await load();
+                if (note) note.textContent = `Pushed the copy from ${laptopTime(pushedAt)}. Both pages now use that data.`;
+            } catch (e) {
+                if (note) note.textContent = e.message;
+            } finally {
+                $('log-push').disabled = false;
+            }
+        });
+        $('gate-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            sessionStorage.setItem(passKey, $('admin-password').value);
+            $('admin-password').value = '';
+            try { await load(); } catch (e) { $('gate-error').textContent = e.message; }
+        });
+        $('log-out').addEventListener('click', () => { sessionStorage.removeItem(passKey); showGate(''); });
+        $('log-search').addEventListener('input', render);
+        setInterval(() => { if (password() && !$('log-app').classList.contains('hidden')) load().catch(() => {}); }, 60000);
+        if (password()) load().catch((e) => showGate(e.message));
+    })();
+    </script>
+</body>
+</html>

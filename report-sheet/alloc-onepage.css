@@ -1,0 +1,323 @@
+/* Allocation Control Tower, one full-screen page.
+   Layout and styling only. Every element, id and script hook stays where it was.
+   The grid lives on #bas-dash. The chart rows and the details block use display: contents,
+   so every card becomes a direct grid item and can be ordered and sized from here.
+   The existing "Wide" workspaces (body.act-match-wide / body.act-section-wide) are left alone. */
+
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-dash.act-tower {
+  display: grid !important;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-content: start;
+  align-items: stretch;
+  gap: 8px !important;
+  height: auto !important;
+  min-height: 100%;
+  overflow: visible !important;
+
+  /* Everything spans the full width unless a rule below says otherwise. */
+  > * { grid-column: 1 / -1; min-width: 0; }
+
+  .act-charts,
+  .act-main-grid,
+  .act-secondary-grid,
+  .act-ops-grid,
+  .act-details-block { display: contents !important; }
+
+  /* 1 · Header */
+  > .act-header {
+    order: 0;
+    min-height: 44px;
+    padding: 6px 12px !important;
+    gap: 10px !important;
+  }
+  .act-header-mark { width: 30px; height: 30px; }
+  .act-eyebrow { display: none; }
+  .act-title { font-size: 17px !important; }
+  .act-sub { margin: 0; font-size: 11px; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .act-refresh-stamp { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .act-refresh-stamp .lab { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #8d9bb0; }
+  .act-refresh-stamp strong { font-size: 12px; color: #e8eef7; }
+
+  /* 2 · KPI cards, one row */
+  > #bas-kpis.act-kpi-row {
+    order: 1;
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  #bas-kpis .bo-kpi { padding: 8px 12px 8px 14px !important; }
+  #bas-kpis .bo-kpi .val { font-size: 22px !important; }
+  #bas-kpis .bo-kpi .lab { font-size: 10px !important; }
+  #bas-kpis .bo-kpi .sub {
+    font-size: 10px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 3 · Filters, one compact bar */
+  > #bas-toolbar.act-filter-bar {
+    order: 2;
+    padding: 6px !important;
+    gap: 5px !important;
+  }
+  #bas-toolbar select,
+  #bas-toolbar input,
+  #bas-toolbar .btn,
+  #bas-date-preset { height: 30px !important; font-size: 11.5px !important; flex-basis: 128px !important; }
+  #bas-toolbar #bas-search { flex: 1.6 1 200px !important; }
+  #bas-toolbar > .bas-filter-label { height: 30px !important; }
+  #bas-toolbar .bas-toolbar-divider { display: none; }
+  #bas-toolbar .bas-date-hint { flex: 0 1 auto; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bas-search-area-desc { flex: 0 0 160px !important; width: 160px !important; height: 30px !important; }
+
+  /* Cards shared by every chart tile */
+  .act-card {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 8px 10px !important;
+    overflow: hidden !important;
+  }
+  .act-card .pbi-viz-head { flex: 0 0 auto; margin: 0 0 4px !important; gap: 6px; align-items: center; }
+  .act-card .pbi-viz-head h2 { font-size: 12px !important; }
+  .act-card .pbi-viz-head .hint { font-size: 10px !important; display: block; line-height: 1.25; }
+  .act-chart-box {
+    position: relative;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100%;
+  }
+
+  /* 4 · Main charts: Supply Gap · Daily collection vs plan · Allocation status */
+  .act-supply-card { order: 10; grid-column: span 5; height: 232px; display: flex !important; }
+  .act-secondary-grid > .act-card:nth-child(1) { order: 11; grid-column: span 4; height: 232px; }
+  .act-hero-donut { order: 12; grid-column: span 3; height: 232px; }
+
+  .act-supply-layout {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 150px);
+    gap: 8px;
+  }
+  .act-supply-chart { min-width: 0; min-height: 0; display: flex; }
+  .act-supply-insight { min-height: 0; overflow: auto; padding: 8px; font-size: 11px; }
+  .act-supply-head { gap: 6px; }
+  .act-supply-tools { gap: 6px; }
+  .act-sort-lab { font-size: 10px; }
+  .act-sort-lab select { height: 26px; font-size: 11px; }
+  .act-supply-rest { max-height: 90px; overflow: auto; }
+  .act-daily-wrap { flex: 1 1 0; min-height: 0; gap: 8px; }
+  .act-daily-side { flex: 0 0 96px; overflow: auto; font-size: 11px; }
+  .act-donut-mini { flex: 0 0 auto; max-height: 64px; overflow: auto; font-size: 11px; }
+
+  /* 5 · Coverage, gaps and alerts row */
+  .act-ops-grid > .act-card:nth-child(1) { order: 20; grid-column: span 3; height: 190px; }
+  .act-ops-grid > .act-card:nth-child(2) { order: 21; grid-column: span 3; height: 190px; }
+  .act-ops-grid > .act-card:nth-child(3) { order: 22; grid-column: span 3; height: 190px; }
+  .act-alerts-card { order: 23; grid-column: span 3; height: 190px; display: flex !important; }
+  .act-top-fallback { flex: 0 0 auto; max-height: 90px; overflow: auto; }
+  .act-alert-tabs { flex: 0 0 auto; display: flex; gap: 4px; margin: 0 0 4px; }
+  .act-alert-tab { padding: 2px 8px; font-size: 10.5px; }
+  .act-alert-table,
+  .bas-table-wrap.act-alert-table { flex: 1 1 0; min-height: 0; max-height: none !important; overflow: auto !important; }
+
+  /* 6 · Matching allocation, full width, right under the charts */
+  /* The details block is display: contents, so its children are grid items of #bas-dash. */
+  .act-details-block > details.bas-section-card { grid-column: 1 / -1 !important; min-width: 0; }
+  #bas-alloc-section { order: 30; }
+
+  /* More analytics, kept on the page below the matching table */
+  .act-hero-quad { order: 40; grid-column: span 4; height: 270px; }
+  .act-secondary-grid > .act-card:nth-child(2) { order: 41; grid-column: span 4; height: 270px; }
+  .act-secondary-grid > .act-card:nth-child(3) { order: 42; grid-column: span 4; height: 270px; }
+  .act-res-chart-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+  .act-res-chart-scroll .act-chart-box--res { flex: none !important; height: 160px !important; min-height: 160px !important; }
+  .act-res-kpis, .act-monthly-kpis { flex: 0 0 auto; margin-bottom: 4px; }
+
+  /* Existing detail tables stay in the page, in their original order */
+  details.bas-section-all { order: 50; }
+  details.bas-section-conf { order: 51; }
+  details.bas-section-month { order: 52; }
+  details.bas-section-card:not(#bas-alloc-section) .bas-table-wrap { max-height: 300px !important; }
+}
+
+/* Matched vehicles table: sized for the first screen, scrolls inside itself. */
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section {
+  padding: 6px 8px !important;
+}
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section > summary.bas-section-head {
+  padding: 5px 10px !important;
+  margin-bottom: 6px !important;
+}
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section #bas-alloc-table {
+  max-height: clamp(300px, 52vh, 620px) !important;
+  min-height: 220px;
+  overflow: auto !important;
+}
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .bas-alloc-table td { padding: 3px 8px !important; }
+body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .bas-alloc-table th { padding: 5px 8px !important; white-space: nowrap; }
+
+/* Alloc KPIs become one slim strip of chips. */
+#bas-alloc-section #bas-alloc-kpis {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px !important;
+}
+#bas-alloc-section #bas-alloc-kpis .bo-kpi {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px !important;
+  min-height: 0;
+  border-radius: 999px !important;
+  background: #0c1422 !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  box-shadow: none !important;
+}
+#bas-alloc-section #bas-alloc-kpis .bo-kpi .lbl { order: 1; font-size: 10.5px; font-weight: 700; color: #93a4ba !important; text-transform: none; letter-spacing: 0; }
+#bas-alloc-section #bas-alloc-kpis .bo-kpi .val { order: 0; font-size: 14px !important; font-weight: 800; color: #f8fbff !important; line-height: 1.2; }
+#bas-alloc-section #bas-alloc-kpis .bo-kpi .sub { display: none; }
+#bas-alloc-section #bas-alloc-kpis .bo-kpi.ok .val { color: #34d399 !important; }
+#bas-alloc-section #bas-alloc-kpis .bo-kpi.warn .val { color: #fbbf24 !important; }
+#bas-alloc-section #bas-alloc-kpis .bo-kpi.bad .val { color: #fb7185 !important; }
+
+/* Score tabs: same filter as the score select, which stays in the DOM but is not shown. */
+#bas-alloc-section .mv-tabs-bar { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+#bas-alloc-section .mv-score-tab {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #0c1422;
+  color: #cbd5e1;
+  border-radius: 8px 8px 0 0;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#bas-alloc-section .mv-score-tab .mv-tab-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  font-size: 10.5px;
+}
+#bas-alloc-section .mv-score-tab.is-on { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+#bas-alloc-section .mv-score-tab.is-on .mv-tab-count { background: rgba(255, 255, 255, 0.22); }
+#bas-alloc-section #bas-alloc-f-score { display: none; }
+
+/* Toolbar row */
+#bas-alloc-section .bas-alloc-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+#bas-alloc-section .bas-alloc-toolbar input,
+#bas-alloc-section .bas-alloc-toolbar select { height: 30px; font-size: 11.5px; min-width: 0; flex: 1 1 140px; }
+#bas-alloc-section .bas-alloc-toolbar #bas-alloc-search { flex: 2 1 240px; }
+
+/* Column menu */
+#bas-alloc-section .mv-cols { position: relative; flex: 0 0 auto; }
+#bas-alloc-section .mv-cols > summary { list-style: none; cursor: pointer; height: 30px; display: inline-flex; align-items: center; padding: 0 12px; }
+#bas-alloc-section .mv-cols > summary::-webkit-details-marker { display: none; }
+#bas-alloc-section .mv-cols-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  width: min(440px, 86vw);
+  max-height: 320px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  padding: 8px 10px;
+  background: #101a2b;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  color: #e8eef7;
+  font-size: 11.5px;
+}
+#bas-alloc-section .mv-cols-list label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+
+/* Pager */
+#bas-alloc-section .mv-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0 2px; }
+#bas-alloc-section .mv-pager:empty { display: none; }
+#bas-alloc-section .mv-pager .btn { height: 28px; padding: 0 10px; font-size: 11.5px; }
+#bas-alloc-section .mv-pager .btn[disabled] { opacity: 0.4; cursor: default; }
+#bas-alloc-section .mv-page-label { font-size: 11.5px; color: #93a4ba; }
+#bas-alloc-section .mv-page-size { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #93a4ba; }
+#bas-alloc-section .mv-page-size select { height: 28px; font-size: 11.5px; }
+
+/* Detail panel next to the table when the screen is wide enough; narrower screens use the existing Wide view. */
+@media (min-width: 1500px) {
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 8px;
+  }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: clamp(300px, 52vh, 620px);
+    overflow: auto;
+    padding: 10px;
+    background: #17263B;
+    border: 1px solid #2A3B53;
+    border-radius: 10px;
+    color: #F1F5F9;
+  }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail-empty { margin: 0; color: #A9B9D0; font-size: 12.5px; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail-head { display: grid; gap: 4px; margin-bottom: 8px; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail-head strong { font-size: 14px; color: #F1F5F9; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail-head span { color: #A9B9D0; font-size: 12px; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-detail-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-tab {
+    border: 1px solid #2A3B53; background: #111C2E; color: #A9B9D0; border-radius: 8px;
+    padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-tab.is-on { background: #EB0A1E; border-color: #EB0A1E; color: #fff; }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-field {
+    display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 6px; padding: 4px 0; border-bottom: 1px solid #2A3B53;
+  }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-field span {
+    color: #8295B1; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-alloc-section .mv-field b { color: #F1F5F9; font-size: 12px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+}
+
+/* Narrower screens: charts wrap into a two-column grid. */
+@media (max-width: 1280px) {
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-dash.act-tower {
+    > #bas-kpis.act-kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    .act-supply-card { grid-column: span 12; }
+    .act-secondary-grid > .act-card:nth-child(1) { grid-column: span 7; }
+    .act-hero-donut { grid-column: span 5; }
+    .act-ops-grid > .act-card:nth-child(1),
+    .act-ops-grid > .act-card:nth-child(2),
+    .act-ops-grid > .act-card:nth-child(3),
+    .act-alerts-card { grid-column: span 6; }
+    .act-hero-quad { grid-column: span 6; }
+    .act-secondary-grid > .act-card:nth-child(2) { grid-column: span 6; }
+    .act-secondary-grid > .act-card:nth-child(3) { grid-column: span 12; }
+  }
+}
+@media (max-width: 760px) {
+  body.alloc-mode:not(.act-match-wide):not(.act-section-wide) #bas-dash.act-tower {
+    > #bas-kpis.act-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .act-supply-card,
+    .act-secondary-grid > .act-card,
+    .act-hero-donut,
+    .act-ops-grid > .act-card,
+    .act-alerts-card,
+    .act-hero-quad { grid-column: 1 / -1 !important; }
+    .act-supply-layout { grid-template-columns: minmax(0, 1fr); }
+    > .act-header { flex-wrap: wrap !important; }
+  }
+  #bas-alloc-section .mv-page-size { margin-left: 0; }
+}

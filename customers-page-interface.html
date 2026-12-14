@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer WhatsApp Messages — Toyota</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --tot-primary: #EB0A1E;
+            --tot-primary-press: #C00818;
+            --tot-ink: #1A1A1A;
+            --tot-muted: #6B7280;
+            --tot-line: #E5E7EB;
+            --tot-background: #FAFBFC;
+            --wa-green: #25D366;
+            --nav-height: 64px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(235, 10, 30, 0.08), transparent),
+                linear-gradient(180deg, #f8f9fb 0%, #ffffff 45%, #fafbfc 100%);
+            color: var(--tot-ink);
+            padding: calc(var(--nav-height) + 24px) 20px 40px;
+            min-height: 100vh;
+        }
+
+        .page-nav {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: var(--nav-height);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--tot-line);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            z-index: 100;
+        }
+
+        .page-nav-title { font-size: 0.95rem; font-weight: 700; }
+
+        .nav-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-decoration: none;
+            border: 1px solid var(--tot-line);
+            background: #fff;
+            color: var(--tot-ink);
+            font-family: inherit;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+        }
+
+        .nav-btn:hover { border-color: var(--tot-primary); background: rgba(235, 10, 30, 0.04); }
+
+        .page-nav a[href="car-entrance.html"] {
+            display: none;
+        }
+
+        .wrap {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .hero {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        .hero h1 {
+            font-size: 1.75rem;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .hero h1 span { color: var(--tot-primary); }
+
+        .hero p {
+            color: var(--tot-muted);
+            font-size: 0.95rem;
+            max-width: 560px;
+            margin: 0 auto;
+            line-height: 1.55;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 900px) {
+            .grid { grid-template-columns: 1fr 1fr; }
+        }
+
+        .card {
+            background: #fff;
+            border: 1px solid var(--tot-line);
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+        }
+
+        .card h2 {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--tot-muted);
+            margin-bottom: 16px;
+        }
+
+        .field { margin-bottom: 14px; }
+
+        .field label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--tot-ink);
+            margin-bottom: 6px;
+        }
+
+        .field label span {
+            font-weight: 400;
+            color: var(--tot-muted);
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid var(--tot-line);
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-family: inherit;
+            background: #fff;
+            color: var(--tot-ink);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .field input:focus,
+        .field select:focus,
+        .field textarea:focus {
+            outline: none;
+            border-color: var(--tot-primary);
+            box-shadow: 0 0 0 3px rgba(235, 10, 30, 0.12);
+        }
+
+        .field textarea { resize: vertical; min-height: 72px; }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        @media (max-width: 520px) {
+            .row-2 { grid-template-columns: 1fr; }
+        }
+
+        .car-preview {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 14px;
+            border-radius: 14px;
+            background: var(--tot-background);
+            border: 1px solid var(--tot-line);
+            margin-bottom: 14px;
+            min-height: 100px;
+        }
+
+        .car-preview img {
+            width: 120px;
+            height: 72px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+
+        .car-preview-info {
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }
+
+        .car-preview-info strong { display: block; font-size: 1rem; }
+
+        .car-preview-placeholder {
+            color: var(--tot-muted);
+            font-size: 0.85rem;
+            width: 100%;
+            text-align: center;
+        }
+
+        .preview-box {
+            background: #e5ddd5;
+            border-radius: 12px;
+            padding: 16px;
+            min-height: 280px;
+            position: relative;
+        }
+
+        .preview-box::before {
+            content: 'WhatsApp preview';
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: rgba(0,0,0,0.35);
+        }
+
+        .wa-bubble {
+            background: #fff;
+            border-radius: 8px 8px 8px 2px;
+            padding: 12px 14px;
+            max-width: 95%;
+            font-size: 0.88rem;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            word-break: break-word;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+            color: #111;
+        }
+
+        .wa-bubble.ar {
+            font-family: 'Tajawal', 'Segoe UI', sans-serif;
+            direction: rtl;
+            text-align: right;
+            border-radius: 8px 8px 2px 8px;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 20px;
+            border-radius: 999px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .btn-wa {
+            background: var(--wa-green);
+            color: #fff;
+            box-shadow: 0 4px 16px rgba(37, 211, 102, 0.35);
+            flex: 1;
+            min-width: 180px;
+        }
+
+        .btn-wa:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 22px rgba(37, 211, 102, 0.4);
+        }
+
+        .btn-copy {
+            background: var(--tot-ink);
+            color: #fff;
+        }
+
+        .btn-copy:hover:not(:disabled) { transform: translateY(-1px); }
+
+        .btn-outline {
+            background: #fff;
+            color: var(--tot-ink);
+            border: 1px solid var(--tot-line);
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: var(--tot-ink);
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            opacity: 0;
+            transition: transform 0.3s, opacity 0.3s;
+            z-index: 200;
+            pointer-events: none;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        .hint {
+            font-size: 0.75rem;
+            color: var(--tot-muted);
+            margin-top: 4px;
+        }
+
+        .price-tag {
+            color: var(--tot-primary);
+            font-weight: 700;
+        }
+
+        [hidden] { display: none !important; }
+
+        .hint.ok { color: #15803d; }
+        .hint.err { color: var(--tot-primary); }
+
+        .pending-box {
+            margin-top: 18px;
+            border: 1px solid var(--tot-line);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .pending-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: var(--tot-background);
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--tot-muted);
+        }
+
+        .pending-head b { color: var(--tot-primary); font-size: 0.95rem; }
+
+        .pending-list { max-height: 240px; overflow-y: auto; }
+
+        .pending-item {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+            padding: 9px 14px;
+            border: 0;
+            border-top: 1px solid var(--tot-line);
+            background: #fff;
+            font-family: inherit;
+            font-size: 0.85rem;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .pending-item:hover { background: rgba(235, 10, 30, 0.04); }
+        .pending-item span { color: var(--tot-muted); }
+        .pending-empty { padding: 14px; font-size: 0.85rem; color: var(--tot-muted); text-align: center; }
+
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 40px 16px;
+            overflow-y: auto;
+            z-index: 300;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 920px;
+            background: #fff;
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+        }
+
+        .modal-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .modal-head h3 { font-size: 1.1rem; font-weight: 800; }
+
+        .modal-x {
+            border: 0;
+            background: none;
+            font-size: 1.6rem;
+            line-height: 1;
+            cursor: pointer;
+            color: var(--tot-muted);
+        }
+
+        .wa-link { margin-top: 10px; font-size: 0.8rem; color: var(--tot-muted); }
+        .wa-link b { color: var(--tot-ink); }
+
+        .link-btn {
+            border: 0;
+            background: none;
+            padding: 0;
+            font: inherit;
+            font-weight: 700;
+            color: var(--tot-primary);
+            cursor: pointer;
+            text-decoration: underline;
+        }
+
+        .wa-card { max-width: 460px; }
+        .wa-choices { display: grid; gap: 10px; margin-top: 14px; }
+
+        .wa-choice {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 14px 16px;
+            border: 1px solid var(--tot-line);
+            border-radius: 14px;
+            background: #fff;
+            font-family: inherit;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .wa-choice:hover { border-color: var(--wa-green); background: rgba(37, 211, 102, 0.06); }
+        .wa-choice b { font-size: 0.95rem; }
+        .wa-choice span { font-size: 0.8rem; color: var(--tot-muted); }
+
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+
+        .car-checks-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .car-checks-tools .hint { margin: 0 0 0 auto; }
+
+        .car-checks {
+            max-height: 220px;
+            overflow-y: auto;
+            border: 1px solid var(--tot-line);
+            border-radius: 12px;
+        }
+
+        .car-check {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-top: 1px solid var(--tot-line);
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
+        .car-checks > .car-check:first-child,
+        .car-checks > .car-group:first-child > .car-check:first-child { border-top: 0; }
+        .car-check.car-parent span { font-weight: 700; }
+        .car-check.car-model { padding-left: 38px; background: #fafafa; }
+
+        .car-checks.year-checks { display: flex; flex-wrap: wrap; max-height: none; }
+        .year-checks .car-check { border-top: 0; border-right: 1px solid var(--tot-line); }
+        .car-check input { width: 16px; height: 16px; accent-color: var(--tot-primary); }
+        .car-check span { flex: 1; }
+        .car-check small { color: var(--tot-muted); font-weight: 600; }
+
+        .admin-switch { display: flex; gap: 8px; margin-bottom: 16px; }
+        .admin-switch-btn.is-on { background: var(--tot-primary); color: #fff; border-style: solid; }
+        .em-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        .em-table th, .em-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--tot-line); vertical-align: top; }
+        .em-table th { color: var(--tot-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: .04em; }
+        .em-table button { margin-right: 6px; }
+
+        .chip {
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px dashed var(--tot-primary);
+            background: rgba(235, 10, 30, 0.04);
+            color: var(--tot-primary);
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <nav class="page-nav" aria-label="Page navigation">
+        <span class="page-nav-title">Customer WhatsApp</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="customer-interaction.html" class="nav-btn">Customer interaction</a>
+            <button type="button" class="nav-btn" id="btnAdmin">Admin</button>
+            <a href="car-entrance.html" class="nav-btn">Car entered (gate)</a>
+            <a href="detailed-calculations.html" class="nav-btn">← Detailed Calculator</a>
+        </div>
+    </nav>
+
+    <div class="wrap">
+        <header class="hero">
+            <h1>Customer <span>Message</span> Builder</h1>
+            <p>Select a car and model during your call, then copy or send a ready-made WhatsApp message to the customer.</p>
+        </header>
+
+        <div class="grid">
+            <section class="card">
+                <h2>Customer &amp; vehicle</h2>
+
+                <div class="field">
+                    <label>Message type</label>
+                    <select id="messageType">
+                        <option value="followup">After call — follow-up</option>
+                        <option value="quote">Price quote</option>
+                        <option value="showroom">Showroom visit invitation</option>
+                        <option value="finance">Financing &amp; lease options</option>
+                    </select>
+                </div>
+
+                <div class="field" id="employeeField" hidden>
+                    <label>Your employee ID</label>
+                    <input id="employeeId" type="text" placeholder="e.g. 12345" inputmode="numeric" autocomplete="off">
+                    <p class="hint" id="employeeHint">Only your own orders from the list are shown.</p>
+                </div>
+
+                <div class="field" id="orderField" hidden>
+                    <label>Order number</label>
+                    <input id="orderNumber" type="text" placeholder="Type the order number" autocomplete="off">
+                    <p class="hint" id="orderHint">Customer name, advisor and phone are filled from the uploaded Excel.</p>
+                </div>
+
+                <div class="car-preview" id="orderCarPreview" hidden></div>
+
+                <div class="row-2">
+                    <div class="field">
+                        <label>Customer name</label>
+                        <input id="customerName" type="text" placeholder="e.g. Ahmed" autocomplete="off">
+                    </div>
+                    <div class="field">
+                        <label>Your name <span>(advisor)</span></label>
+                        <input id="advisorName" type="text" placeholder="e.g. Osama" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label>Customer WhatsApp <span>(optional — 9665xxxxxxxx)</span></label>
+                    <input id="customerPhone" type="tel" placeholder="966501234567" inputmode="numeric" autocomplete="off">
+                    <p class="hint">Leave empty to open WhatsApp and choose the contact manually.</p>
+                </div>
+
+                <div id="carFields">
+                <div class="row-2">
+                    <div class="field">
+                        <label>Car</label>
+                        <select id="carSelect">
+                            <option value="">— Select car —</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Model / trim</label>
+                        <select id="modelSelect" disabled>
+                            <option value="">— Select model —</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="car-preview" id="carPreview">
+                    <div class="car-preview-placeholder">Select a car to see preview</div>
+                </div>
+
+                <div class="row-2">
+                    <div class="field">
+                        <label>Language</label>
+                        <select id="messageLang">
+                            <option value="ar">Arabic</option>
+                            <option value="en">English</option>
+                            <option value="both">Arabic + English</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Extra note <span>(optional)</span></label>
+                        <input id="extraNote" type="text" placeholder="e.g. Available in white &amp; black">
+                    </div>
+                </div>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Generated message</h2>
+                <div class="preview-box" id="previewWrap">
+                    <div class="wa-bubble" id="messagePreview">Select a car and model to generate your message.</div>
+                </div>
+                <div class="actions">
+                    <button type="button" class="btn btn-wa" id="btnWhatsApp" disabled>
+                        Send on WhatsApp
+                    </button>
+                    <button type="button" class="btn btn-copy" id="btnCopy" disabled>
+                        Copy message
+                    </button>
+                    <button type="button" class="btn btn-outline" id="btnReset">
+                        Reset
+                    </button>
+                </div>
+                <p class="wa-link">Sending with: <b id="waLinkName">not linked yet</b> · <button type="button" class="link-btn" id="waLinkChange">Change</button></p>
+                <div class="pending-box" id="pendingBox" hidden>
+                    <div class="pending-head"><span>Your remaining orders</span><b id="pendingCount">0</b></div>
+                    <div class="pending-list" id="pendingList"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="modal" id="waModal" hidden>
+        <div class="modal-card wa-card" role="dialog" aria-labelledby="waTitle">
+            <div class="modal-head">
+                <h3 id="waTitle">Link WhatsApp on this device</h3>
+                <button type="button" class="modal-x" id="waClose" aria-label="Close">&times;</button>
+            </div>
+            <p class="hint">Choose once and this device remembers it. Every Send then opens your WhatsApp with the customer and message ready — just press send.</p>
+            <div class="wa-choices">
+                <button type="button" class="wa-choice" data-mode="app">
+                    <b>WhatsApp app</b>
+                    <span>WhatsApp installed on this computer or phone. If the browser asks, tick "Always allow" so it opens directly next time.</span>
+                </button>
+                <button type="button" class="wa-choice" data-mode="web" id="waChoiceWeb">
+                    <b>WhatsApp Web</b>
+                    <span>Scan the QR code once; every message then opens in the same WhatsApp Web tab.</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="adminModal" hidden>
+        <div class="modal-card" role="dialog" aria-labelledby="adminTitle">
+            <div class="modal-head">
+                <h3 id="adminTitle">Admin · Order messages</h3>
+                <button type="button" class="modal-x" id="adminClose" aria-label="Close">&times;</button>
+            </div>
+
+            <div id="adminLogin">
+                <div class="field">
+                    <label>Admin password</label>
+                    <input id="adminPassword" type="password" autocomplete="current-password">
+                </div>
+                <button type="button" class="btn btn-copy" id="adminLoginBtn">Open admin</button>
+                <p class="hint err" id="adminLoginHint"></p>
+            </div>
+
+            <div id="adminPanel" hidden>
+                <div class="admin-switch">
+                    <button type="button" class="chip admin-switch-btn is-on" id="adminTabOrders">Order messages</button>
+                    <button type="button" class="chip admin-switch-btn" id="adminTabEmployees">Employee messages</button>
+                </div>
+                <div id="adminOrderPanel">
+                <div class="row-2">
+                    <div class="field">
+                        <label>Message type</label>
+                        <select id="adminTypeSelect">
+                            <option value="">+ New message type</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Name <span>(shown to users)</span></label>
+                        <input id="adminTypeName" type="text" value="ALERT" autocomplete="off">
+                    </div>
+                </div>
+                <div class="field">
+                    <label>Message text <span>(write once · placeholders are filled for each order)</span></label>
+                    <div class="chips">
+                        <button type="button" class="chip" data-ph="{customer}">{customer}</button>
+                        <button type="button" class="chip" data-ph="{advisor}">{advisor}</button>
+                        <button type="button" class="chip" data-ph="{phone}">{phone}</button>
+                        <button type="button" class="chip" data-ph="{order}">{order}</button>
+                        <button type="button" class="chip" data-ph="{car}">{car}</button>
+                        <button type="button" class="chip" data-ph="{model}">{model}</button>
+                        <button type="button" class="chip" data-ph="{year}">{year}</button>
+                    </div>
+                    <textarea id="adminTemplate" rows="8" placeholder="السلام عليكم {customer}،&#10;&#10;بخصوص طلبكم رقم {order} لسيارة تويوتا {car} ...&#10;&#10;مع تحيات،&#10;{advisor}"></textarea>
+                </div>
+
+                <div class="field">
+                    <label>Excel file <span>(order number · customer name · advisor · phone · car · model · model year · order date · salesman ID)</span></label>
+                    <input id="adminFile" type="file" accept=".xlsx,.xls,.csv">
+                    <p class="hint" id="adminFileHint">Uploading a new file replaces the remaining list for this message type.</p>
+                </div>
+
+                <div id="adminMapping" hidden>
+                    <div class="row-2">
+                        <div class="field"><label>Order number column</label><select id="mapOrder"></select></div>
+                        <div class="field"><label>Customer name column</label><select id="mapCustomer"></select></div>
+                    </div>
+                    <div class="row-2">
+                        <div class="field"><label>Advisor name column</label><select id="mapAdvisor"></select></div>
+                        <div class="field"><label>Customer phone column</label><select id="mapPhone"></select></div>
+                    </div>
+                    <div class="row-2">
+                        <div class="field"><label>Car column</label><select id="mapCar"></select></div>
+                        <div class="field"><label>Model column</label><select id="mapModel"></select></div>
+                    </div>
+                    <div class="row-2">
+                        <div class="field"><label>Model year column</label><select id="mapYear"></select></div>
+                        <div class="field"><label>Order date column</label><select id="mapOrderDate"></select></div>
+                    </div>
+                    <div class="row-2">
+                        <div class="field"><label>Salesman ID column</label><select id="mapEmployee"></select></div>
+                    </div>
+                </div>
+
+                <div class="field" id="adminYearsField" hidden>
+                    <label>Model years to send this message to <span>(unticked years are ignored)</span></label>
+                    <div class="car-checks-tools">
+                        <button type="button" class="chip" id="adminYearsAll">Select all</button>
+                        <button type="button" class="chip" id="adminYearsNone">Clear</button>
+                    </div>
+                    <div class="car-checks year-checks" id="adminYears"></div>
+                </div>
+
+                <div class="field" id="adminCarsField" hidden>
+                    <label>Cars &amp; models to send this message to <span>(from the uploaded file · unticked models are ignored)</span></label>
+                    <div class="car-checks-tools">
+                        <button type="button" class="chip" id="adminCarsAll">Select all</button>
+                        <button type="button" class="chip" id="adminCarsNone">Clear</button>
+                        <span class="hint" id="adminCarsSummary"></span>
+                    </div>
+                    <div class="car-checks" id="adminCars"></div>
+                </div>
+
+                <p class="hint" id="adminStatus"></p>
+                <div class="actions">
+                    <button type="button" class="btn btn-wa" id="adminSave">Save</button>
+                    <button type="button" class="btn btn-outline" id="adminDelete" hidden>Delete this type</button>
+                </div>
+                </div>
+
+                <div id="adminEmployeePanel" hidden>
+                    <h3 style="margin:0 0 4px;">Admin · Employee messages</h3>
+                    <p class="hint">Publish an announcement. Each employee keeps their own read status.</p>
+                    <div class="row-2">
+                        <div class="field">
+                            <label>Title</label>
+                            <input id="emTitle" type="text" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label>Priority</label>
+                            <select id="emPriority">
+                                <option value="important">Important</option>
+                                <option value="normal" selected>Normal</option>
+                                <option value="information">Information</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label>Message</label>
+                        <textarea id="emBody" rows="5" placeholder="Write the announcement employees should read."></textarea>
+                    </div>
+                    <div class="row-2">
+                        <div class="field">
+                            <label>Send to</label>
+                            <select id="emRecipients">
+                                <option value="all">All employees</option>
+                                <option value="selected">Selected employees</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>Expiry date</label>
+                            <input id="emExpiry" type="date">
+                        </div>
+                    </div>
+                    <div class="field" id="emPeopleField" hidden>
+                        <label>Employees <span>(from salesman IDs in order files)</span></label>
+                        <input id="emPeopleSearch" type="search" placeholder="Search name or ID" autocomplete="off">
+                        <div class="car-checks" id="emPeople" style="max-height:180px;"></div>
+                    </div>
+                    <p class="hint" id="emStatus"></p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-wa" id="emPublish">Publish message</button>
+                        <button type="button" class="btn btn-outline" id="emCancel">Cancel</button>
+                    </div>
+                    <div style="overflow-x:auto;margin-top:16px;">
+                        <table class="em-table" id="emTable">
+                            <thead>
+                                <tr>
+                                    <th>Title</th><th>Priority</th><th>Recipients</th><th>Created</th><th>Expiry</th><th>Status</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+        const STORAGE_ADVISOR = 'toyotaWaAdvisorName';
+        const STORAGE_WA_MODE = 'toyotaWaSendMode';
+        const STORAGE_EMPLOYEE_ID = 'toyotaWaEmployeeId';
+        const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const WA_MODE_NAMES = { app: 'WhatsApp app on this device', web: 'WhatsApp Web (same tab)' };
+
+        const carImageMap = {
+            'Camry': 'images/cars/camry.png',
+            'Corolla': 'images/cars/corolla.png',
+            'Crown': 'images/cars/crown.png',
+            'GR86': 'images/cars/gr86.png',
+            'RAV4': 'images/cars/rav4.png',
+            'Highlander': 'images/cars/highlander.png',
+            'Land Cruiser': 'images/cars/land cruiser.png',
+            'Prado': 'images/cars/prado.png',
+            'Fortuner': 'images/cars/fortuner.png',
+            'Land Cruiser Hardtop': 'images/cars/land cruiser hard top.png',
+            'Land Cruiser Pickup': 'images/cars/land cruiser pickup.png',
+            'Hilux Double Cab': 'images/cars/Hilux double cab.png',
+            'Hilux Single Cab': 'images/cars/Hilux single cab.png',
+            'Raize': 'images/cars/raize.png',
+            'Urban Cruiser': 'images/cars/urban cruiser.png',
+            'Veloz': 'images/cars/veloz.png',
+            'Corolla Cross': 'images/cars/corolla cross.png',
+            'Innova': 'images/cars/innova.png',
+            'Yaris': 'images/cars/yaris.png',
+            'Supra': 'images/cars/supra.png',
+            'LC300 HEV MAX': 'images/cars/lc300 hev max.png',
+            'Lite Ace': 'images/cars/lite ace.png',
+            'Hiace Van': 'images/cars/hiace van.png',
+            'Hiace Bus': 'images/cars/hiace bus.png',
+            'Coaster': 'images/cars/coaster.png'
+        };
+
+        let carsData = {};
+        let orderTypes = [];
+        let currentRecord = null;
+
+        function formatPrice(n) {
+            return Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function apiBase() {
+            const h = window.location.hostname;
+            return (h === 'localhost' || h === '127.0.0.1') ? `http://${h}:8000` : `https://${h}`;
+        }
+
+        function showToast(text) {
+            const el = document.getElementById('toast');
+            el.textContent = text;
+            el.classList.add('show');
+            clearTimeout(showToast._t);
+            showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+        }
+
+        function getSelection() {
+            const car = document.getElementById('carSelect').value;
+            const modelVal = document.getElementById('modelSelect').value;
+            if (!car || !modelVal) return null;
+            const idx = parseInt(modelVal.split('|')[1], 10);
+            const model = carsData[car]?.[idx];
+            if (!model) return null;
+            return { car, model };
+        }
+
+        function greetingAr(name) {
+            return name ? `السلام عليكم ${name}،` : 'السلام عليكم،';
+        }
+
+        function greetingEn(name) {
+            return name ? `Hello ${name},` : 'Hello,';
+        }
+
+        function buildMessageAr(sel, type, customerName, advisorName, extra) {
+            const { car, model } = sel;
+            const price = formatPrice(model.price);
+            const lines = [greetingAr(customerName), ''];
+
+            if (type === 'followup') {
+                lines.push(`شكراً لتواصلك معنا اليوم بخصوص تويوتا ${car} — ${model.name}.`);
+                lines.push('', `السعر يبدأ من ${price} ريال (شامل ضريبة القيمة المضافة).`);
+                lines.push('', 'يسعدنا مساعدتك في أي استفسار إضافي أو ترتيب زيارة للمعرض.');
+            } else if (type === 'quote') {
+                lines.push(`حسب طلبك، هذا عرض السعر لتويوتا ${car} — ${model.name}:`);
+                lines.push('', `💰 السعر: ${price} ريال (شامل ضريبة القيمة المضافة)`);
+                lines.push('', 'العرض للتوضيح وقد يخضع للتوفر والعروض الحالية.');
+            } else if (type === 'showroom') {
+                lines.push(`نود دعوتك لزيارة المعرض لمشاهدة تويوتا ${car} — ${model.name} عن قرب.`);
+                lines.push('', `السعر يبدأ من ${price} ريال.`);
+                lines.push('', 'يرجى إبلاغنا بالوقت المناسب لك لترتيب الاستقبال وتجربة القيادة.');
+            } else {
+                lines.push(`بخصوص تويوتا ${car} — ${model.name} (السعر ${price} ريال):`);
+                lines.push('', 'يمكننا تزويدك بخيارات التقسيط والتأجير التمويلي المناسبة لراتبك.');
+                lines.push('', 'أرسل لنا راتبك التقريبي أو تفضل زيارة المعرض لحساب دفعة شهرية دقيقة.');
+            }
+
+            if (extra) {
+                lines.push('', `📌 ${extra}`);
+            }
+
+            lines.push('', 'مع تحيات،');
+            lines.push(advisorName || 'فريق مبيعات تويوتا');
+
+            return lines.join('\n');
+        }
+
+        function buildMessageEn(sel, type, customerName, advisorName, extra) {
+            const { car, model } = sel;
+            const price = formatPrice(model.price);
+            const lines = [greetingEn(customerName), ''];
+
+            if (type === 'followup') {
+                lines.push(`Thank you for speaking with us today about the Toyota ${car} — ${model.name}.`);
+                lines.push('', `Starting price: ${price} SAR (incl. VAT).`);
+                lines.push('', 'We are happy to help with any further questions or arrange a showroom visit.');
+            } else if (type === 'quote') {
+                lines.push(`As requested, here is the price for Toyota ${car} — ${model.name}:`);
+                lines.push('', `💰 Price: ${price} SAR (incl. VAT)`);
+                lines.push('', 'Subject to availability and current offers.');
+            } else if (type === 'showroom') {
+                lines.push(`We would like to invite you to visit our showroom to see the Toyota ${car} — ${model.name}.`);
+                lines.push('', `Starting price: ${price} SAR.`);
+                lines.push('', 'Please let us know a convenient time for your visit or test drive.');
+            } else {
+                lines.push(`Regarding Toyota ${car} — ${model.name} (from ${price} SAR):`);
+                lines.push('', 'We can share financing and lease options tailored to your salary.');
+                lines.push('', 'Share your approximate salary or visit the showroom for an exact monthly payment.');
+            }
+
+            if (extra) {
+                lines.push('', `📌 ${extra}`);
+            }
+
+            lines.push('', 'Best regards,');
+            lines.push(advisorName || 'Toyota Sales Team');
+
+            return lines.join('\n');
+        }
+
+        function fillTemplate(orderType) {
+            const values = {
+                customer: document.getElementById('customerName').value.trim(),
+                advisor: document.getElementById('advisorName').value.trim(),
+                phone: document.getElementById('customerPhone').value.trim(),
+                order: currentRecord ? currentRecord.order : '',
+                car: currentRecord ? currentRecord.car : '',
+                model: currentRecord ? currentRecord.model || '' : '',
+                year: currentRecord ? currentRecord.year || '' : '',
+            };
+            return orderType.template.replace(/\{(customer|advisor|phone|order|car|model|year)\}/gi, (_, key) => values[key.toLowerCase()]);
+        }
+
+        function buildFullMessage() {
+            const orderType = currentOrderType();
+            if (orderType) return currentRecord ? fillTemplate(orderType) : '';
+
+            const sel = getSelection();
+            if (!sel) return '';
+
+            const type = document.getElementById('messageType').value;
+            const lang = document.getElementById('messageLang').value;
+            const customerName = document.getElementById('customerName').value.trim();
+            const advisorName = document.getElementById('advisorName').value.trim();
+            const extra = document.getElementById('extraNote').value.trim();
+
+            const ar = buildMessageAr(sel, type, customerName, advisorName, extra);
+            const en = buildMessageEn(sel, type, customerName, advisorName, extra);
+
+            if (lang === 'ar') return ar;
+            if (lang === 'en') return en;
+            return `${ar}\n\n──────────\n\n${en}`;
+        }
+
+        function updatePreview() {
+            const orderType = currentOrderType();
+            const msg = buildFullMessage();
+            const preview = document.getElementById('messagePreview');
+            const lang = document.getElementById('messageLang').value;
+            const ready = Boolean(msg);
+
+            renderOrderCarPreview();
+            if (orderType) {
+                preview.textContent = ready ? msg : 'Type an order number from the list to fill the message.';
+                preview.classList.toggle('ar', /[\u0600-\u06FF]/.test(orderType.template));
+            } else {
+                preview.textContent = ready ? msg : 'Select a car and model to generate your message.';
+                preview.classList.toggle('ar', lang === 'ar' || (lang === 'both' && ready));
+            }
+
+            document.getElementById('btnCopy').disabled = !ready;
+            document.getElementById('btnWhatsApp').disabled = !ready;
+        }
+
+        function updateCarPreview() {
+            const car = document.getElementById('carSelect').value;
+            const sel = getSelection();
+            const box = document.getElementById('carPreview');
+
+            if (!car) {
+                box.innerHTML = '<div class="car-preview-placeholder">Select a car to see preview</div>';
+                return;
+            }
+
+            const img = carImageMap[car];
+            const modelText = sel ? `${sel.model.name} — <span class="price-tag">${formatPrice(sel.model.price)} SAR</span>` : 'Select a model';
+            box.innerHTML = `
+                ${img ? `<img src="${img}" alt="${car}" onerror="this.style.display='none'">` : ''}
+                <div class="car-preview-info">
+                    <strong>Toyota ${car}</strong>
+                    ${modelText}
+                </div>
+            `;
+        }
+
+        function onCarChange() {
+            const car = document.getElementById('carSelect').value;
+            const modelSelect = document.getElementById('modelSelect');
+            modelSelect.innerHTML = '<option value="">— Select model —</option>';
+            modelSelect.disabled = !car;
+
+            if (car && carsData[car]) {
+                carsData[car].forEach((m, i) => {
+                    const opt = document.createElement('option');
+                    opt.value = `${car}|${i}`;
+                    opt.textContent = `${m.name} — ${formatPrice(m.price)} SAR`;
+                    modelSelect.appendChild(opt);
+                });
+            }
+
+            updateCarPreview();
+            updatePreview();
+        }
+
+        function normalizePhone(raw) {
+            const digits = String(raw || '').replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('0')) return '966' + digits.slice(1);
+            if (digits.startsWith('966')) return digits;
+            if (digits.length === 9 && digits.startsWith('5')) return '966' + digits;
+            return digits;
+        }
+
+        function waMode() {
+            const mode = localStorage.getItem(STORAGE_WA_MODE);
+            if (mode === 'app' || (mode === 'web' && !IS_MOBILE)) return mode;
+            return IS_MOBILE ? 'app' : '';
+        }
+
+        function renderWaLink() {
+            const mode = waMode();
+            document.getElementById('waLinkName').textContent = mode ? WA_MODE_NAMES[mode] : 'not linked yet';
+        }
+
+        function whatsAppUrl(message, mode) {
+            const phone = normalizePhone(document.getElementById('customerPhone').value);
+            const query = `${phone ? `phone=${phone}&` : ''}text=${encodeURIComponent(message)}`;
+            return mode === 'web' ? `https://web.whatsapp.com/send?${query}` : `whatsapp://send?${query}`;
+        }
+
+        function openWhatsApp(message, mode) {
+            const url = whatsAppUrl(message, mode);
+            if (mode === 'web') {
+                // Named window without noopener so every send reuses the one logged-in WhatsApp Web tab.
+                const win = window.open(url, 'toyotaWhatsAppWeb');
+                if (win) win.focus();
+                else showToast('Allow pop-ups for this page to open WhatsApp Web');
+                return;
+            }
+            let opened = false;
+            const onBlur = () => { opened = true; };
+            window.addEventListener('blur', onBlur, { once: true });
+            window.location.href = url;
+            setTimeout(() => {
+                window.removeEventListener('blur', onBlur);
+                if (!opened && document.hasFocus() && !IS_MOBILE) {
+                    showToast('WhatsApp app did not open? Click "Change" to use WhatsApp Web');
+                }
+            }, 2500);
+        }
+
+        async function markOrderSent() {
+            const orderType = currentOrderType();
+            if (!orderType || !currentRecord) return;
+            try {
+                const res = await fetch(`${apiBase()}/api/customer-messages/${encodeURIComponent(orderType.id)}/sent`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order: currentRecord.order, employee: employeeId(), sentBy: localStorage.getItem(STORAGE_ADVISOR) || '' }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+                showToast(`Order ${currentRecord.order} sent · removed from the list`);
+                clearOrder();
+                await loadOrderTypes();
+            } catch (e) {
+                showToast(`Not removed from the list: ${e.message}`);
+            }
+        }
+
+        let sendAfterLink = false;
+
+        function openWaModal(sendAfter) {
+            sendAfterLink = sendAfter;
+            document.getElementById('waChoiceWeb').hidden = IS_MOBILE;
+            document.getElementById('waModal').hidden = false;
+        }
+
+        async function sendMessage() {
+            const msg = buildFullMessage();
+            if (!msg) return;
+            const mode = waMode();
+            if (!mode) {
+                openWaModal(true);
+                return;
+            }
+            openWhatsApp(msg, mode);
+            await markOrderSent();
+        }
+
+        async function loadCars() {
+            try {
+                const res = await fetch(`${apiBase()}/api/cars`);
+                const data = await res.json();
+                carsData = data.cars || {};
+                const carSelect = document.getElementById('carSelect');
+                Object.keys(carsData).sort().forEach((name) => {
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    opt.textContent = name;
+                    carSelect.appendChild(opt);
+                });
+            } catch (e) {
+                console.error(e);
+                showToast('Could not load cars');
+            }
+        }
+
+        document.getElementById('carSelect').addEventListener('change', onCarChange);
+        document.getElementById('modelSelect').addEventListener('change', () => {
+            updateCarPreview();
+            updatePreview();
+        });
+
+        ['customerName', 'advisorName', 'customerPhone', 'messageType', 'messageLang', 'extraNote'].forEach((id) => {
+            document.getElementById(id).addEventListener('input', updatePreview);
+            document.getElementById(id).addEventListener('change', updatePreview);
+        });
+
+        document.getElementById('advisorName').addEventListener('change', (e) => {
+            localStorage.setItem(STORAGE_ADVISOR, e.target.value.trim());
+        });
+
+        document.getElementById('btnCopy').addEventListener('click', async () => {
+            const msg = buildFullMessage();
+            if (!msg) return;
+            try {
+                await navigator.clipboard.writeText(msg);
+                showToast('Message copied');
+            } catch (e) {
+                showToast('Copy failed — select text manually');
+            }
+        });
+
+        document.getElementById('btnWhatsApp').addEventListener('click', sendMessage);
+
+        document.getElementById('waLinkChange').addEventListener('click', () => openWaModal(false));
+        document.getElementById('waClose').addEventListener('click', () => { document.getElementById('waModal').hidden = true; });
+        document.getElementById('waModal').addEventListener('click', (e) => {
+            if (e.target.id === 'waModal') e.currentTarget.hidden = true;
+        });
+        document.querySelectorAll('.wa-choice').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                localStorage.setItem(STORAGE_WA_MODE, btn.dataset.mode);
+                document.getElementById('waModal').hidden = true;
+                renderWaLink();
+                showToast(`Linked · ${WA_MODE_NAMES[btn.dataset.mode]}`);
+                if (sendAfterLink) sendMessage();
+            });
+        });
+        renderWaLink();
+
+        document.getElementById('btnReset').addEventListener('click', () => {
+            document.getElementById('customerName').value = '';
+            document.getElementById('customerPhone').value = '';
+            document.getElementById('extraNote').value = '';
+            document.getElementById('carSelect').value = '';
+            document.getElementById('messageType').value = 'followup';
+            document.getElementById('messageLang').value = 'ar';
+            clearOrder();
+            setMode();
+            onCarChange();
+        });
+
+        // ---------- Order messages (admin uploads Excel + writes the message once) ----------
+
+        const STORAGE_ADMIN_PW = 'toyotaWaAdminPassword';
+        const ORDER_TYPE_PREFIX = 'tpl:';
+        let adminData = { types: [] };
+        let adminSheet = null;
+
+        function escapeHtml(s) {
+            return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function currentOrderType() {
+            const v = document.getElementById('messageType').value;
+            if (!v.startsWith(ORDER_TYPE_PREFIX)) return null;
+            return orderTypes.find((t) => t.id === v.slice(ORDER_TYPE_PREFIX.length)) || null;
+        }
+
+        function setOrderHint(text, tone) {
+            const el = document.getElementById('orderHint');
+            el.textContent = text;
+            el.className = `hint${tone ? ` ${tone}` : ''}`;
+        }
+
+        function clearOrder() {
+            const hadRecord = Boolean(currentRecord);
+            currentRecord = null;
+            document.getElementById('orderNumber').value = '';
+            if (hadRecord) {
+                document.getElementById('customerName').value = '';
+                document.getElementById('customerPhone').value = '';
+                document.getElementById('advisorName').value = localStorage.getItem(STORAGE_ADVISOR) || '';
+            }
+            setOrderHint('Customer name, advisor and phone are filled from the uploaded Excel.');
+            renderPending();
+            updatePreview();
+        }
+
+        /** File car text (e.g. "HILUX DC GL 2.7") → longest matching image name. */
+        function carImageFor(carText) {
+            const text = String(carText || '').toLowerCase();
+            const key = Object.keys(carImageMap)
+                .filter((name) => text.includes(name.toLowerCase()))
+                .sort((a, b) => b.length - a.length)[0];
+            return key ? carImageMap[key] : '';
+        }
+
+        function renderOrderCarPreview() {
+            const box = document.getElementById('orderCarPreview');
+            const car = currentOrderType() && currentRecord ? currentRecord.car : '';
+            box.hidden = !car;
+            if (!car) return;
+            const img = carImageFor(car);
+            box.innerHTML = `
+                ${img ? `<img src="${img}" alt="${escapeHtml(car)}" onerror="this.style.display='none'">` : ''}
+                <div class="car-preview-info">
+                    <strong>${escapeHtml(car)}</strong>
+                    ${[currentRecord.model, currentRecord.year].filter(Boolean).map((v) => `${escapeHtml(v)} · `).join('')}Order ${escapeHtml(currentRecord.order)}
+                </div>
+            `;
+        }
+
+        function setMode() {
+            const orderMode = Boolean(currentOrderType());
+            const t = currentOrderType();
+            document.getElementById('employeeField').hidden = !(t && t.needsEmployee);
+            document.getElementById('orderField').hidden = !orderMode;
+            document.getElementById('pendingBox').hidden = !orderMode;
+            document.getElementById('carFields').hidden = orderMode;
+            if (!orderMode && currentRecord) clearOrder();
+            renderPending();
+            updatePreview();
+        }
+
+        const employeeId = () => document.getElementById('employeeId').value.trim();
+
+        function renderPending() {
+            const t = currentOrderType();
+            const list = document.getElementById('pendingList');
+            document.getElementById('pendingCount').textContent = t ? t.pendingCount : 0;
+            if (!t) { list.innerHTML = ''; return; }
+            if (t.needsEmployee && !employeeId()) {
+                list.innerHTML = '<div class="pending-empty">Enter your employee ID to see your orders</div>';
+                return;
+            }
+            const q = document.getElementById('orderNumber').value.trim().toLowerCase();
+            const rows = t.pending.filter((p) => !q || [p.order, p.customer, p.car, p.model, p.year].some((v) => String(v || '').toLowerCase().includes(q)));
+            if (!rows.length) {
+                list.innerHTML = `<div class="pending-empty">${t.pendingCount ? 'No matching orders' : 'No remaining orders for you in this list'}</div>`;
+                return;
+            }
+            list.innerHTML = rows.slice(0, 200).map((p) =>
+                `<button type="button" class="pending-item" data-order="${escapeHtml(p.order)}"><b>${escapeHtml(p.order)}</b><span>${escapeHtml([p.customer, [p.car, p.model, p.year].filter(Boolean).join(' ')].filter(Boolean).join(' · '))}</span></button>`
+            ).join('');
+        }
+
+        async function loadOrderTypes() {
+            try {
+                const res = await fetch(`${apiBase()}/api/customer-messages?employee=${encodeURIComponent(employeeId())}`, { cache: 'no-store' });
+                const data = await res.json();
+                orderTypes = Array.isArray(data.types) ? data.types : [];
+            } catch (e) {
+                console.error(e);
+                orderTypes = [];
+            }
+            const select = document.getElementById('messageType');
+            const selected = select.value;
+            select.querySelectorAll('optgroup[data-order-types]').forEach((g) => g.remove());
+            if (orderTypes.length) {
+                const group = document.createElement('optgroup');
+                group.label = 'Order messages';
+                group.dataset.orderTypes = '1';
+                orderTypes.forEach((t) => {
+                    const opt = document.createElement('option');
+                    opt.value = ORDER_TYPE_PREFIX + t.id;
+                    opt.textContent = t.needsEmployee && !employeeId() ? t.name : `${t.name} (${t.pendingCount} left)`;
+                    group.appendChild(opt);
+                });
+                select.appendChild(group);
+            }
+            select.value = [...select.options].some((o) => o.value === selected) ? selected : 'followup';
+            setMode();
+        }
+
+        async function lookupOrder() {
+            const t = currentOrderType();
+            const order = document.getElementById('orderNumber').value.trim();
+            const hadRecord = Boolean(currentRecord);
+            currentRecord = null;
+            if (hadRecord) {
+                document.getElementById('customerName').value = '';
+                document.getElementById('customerPhone').value = '';
+                document.getElementById('advisorName').value = localStorage.getItem(STORAGE_ADVISOR) || '';
+            }
+            if (!t || !order) {
+                setOrderHint('Customer name, advisor and phone are filled from the uploaded Excel.');
+                updatePreview();
+                return;
+            }
+            if (t.needsEmployee && !employeeId()) {
+                setOrderHint('Enter your employee ID first', 'err');
+                updatePreview();
+                return;
+            }
+            try {
+                const res = await fetch(`${apiBase()}/api/customer-messages/${encodeURIComponent(t.id)}/lookup?order=${encodeURIComponent(order)}&employee=${encodeURIComponent(employeeId())}`, { cache: 'no-store' });
+                const data = await res.json().catch(() => ({}));
+                if (document.getElementById('orderNumber').value.trim() !== order) return;
+                if (res.ok && data.record) {
+                    currentRecord = data.record;
+                    document.getElementById('customerName').value = data.record.customer;
+                    document.getElementById('advisorName').value = data.record.advisor;
+                    document.getElementById('customerPhone').value = data.record.phone;
+                    setOrderHint(`Found · ${data.record.customer || 'no name'} · ${data.record.phone || 'no phone'}`, 'ok');
+                } else if (res.status === 409 && data.sent) {
+                    const when = data.sent.sentAt ? new Date(data.sent.sentAt).toLocaleString('en-GB') : '';
+                    setOrderHint(`Already sent${data.sent.sentBy ? ` by ${data.sent.sentBy}` : ''}${when ? ` on ${when}` : ''}`, 'err');
+                } else {
+                    setOrderHint(data.error || 'Order number not in the uploaded list', 'err');
+                }
+            } catch (e) {
+                setOrderHint('Could not reach the server', 'err');
+            }
+            updatePreview();
+        }
+
+        document.getElementById('messageType').addEventListener('change', () => {
+            if (currentRecord) clearOrder();
+            setMode();
+        });
+
+        document.getElementById('orderNumber').addEventListener('input', () => {
+            renderPending();
+            clearTimeout(lookupOrder._t);
+            lookupOrder._t = setTimeout(lookupOrder, 350);
+        });
+
+        document.getElementById('employeeId').value = localStorage.getItem(STORAGE_EMPLOYEE_ID) || '';
+        document.getElementById('employeeId').addEventListener('input', () => {
+            localStorage.setItem(STORAGE_EMPLOYEE_ID, employeeId());
+            if (currentRecord) clearOrder();
+            clearTimeout(loadOrderTypes._t);
+            loadOrderTypes._t = setTimeout(loadOrderTypes, 400);
+        });
+
+        document.getElementById('pendingList').addEventListener('click', (e) => {
+            const item = e.target.closest('.pending-item');
+            if (!item) return;
+            document.getElementById('orderNumber').value = item.dataset.order;
+            renderPending();
+            lookupOrder();
+        });
+
+        // ---------- Admin ----------
+
+        const adminPassword = () => sessionStorage.getItem(STORAGE_ADMIN_PW) || '';
+
+        function setAdminStatus(text, tone) {
+            const el = document.getElementById('adminStatus');
+            el.textContent = text;
+            el.className = `hint${tone ? ` ${tone}` : ''}`;
+        }
+
+        async function adminRequest(path, body) {
+            const opts = body
+                ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, password: adminPassword() }) }
+                : { cache: 'no-store' };
+            const url = body ? `${apiBase()}${path}` : `${apiBase()}${path}?password=${encodeURIComponent(adminPassword())}`;
+            const res = await fetch(url, opts);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+            return data;
+        }
+
+        async function openAdmin() {
+            document.getElementById('adminModal').hidden = false;
+            document.getElementById('adminLoginHint').textContent = '';
+            if (!adminPassword()) {
+                document.getElementById('adminLogin').hidden = false;
+                document.getElementById('adminPanel').hidden = true;
+                document.getElementById('adminPassword').focus();
+                return;
+            }
+            try {
+                await loadAdmin();
+                document.getElementById('adminLogin').hidden = true;
+                document.getElementById('adminPanel').hidden = false;
+            } catch {
+                sessionStorage.removeItem(STORAGE_ADMIN_PW);
+                document.getElementById('adminLogin').hidden = false;
+                document.getElementById('adminPanel').hidden = true;
+            }
+        }
+
+        async function loadAdmin(selectId) {
+            adminData = await adminRequest('/api/customer-messages/admin');
+            const select = document.getElementById('adminTypeSelect');
+            select.innerHTML = '<option value="">+ New message type</option>' + adminData.types.map((t) =>
+                `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} · ${t.pendingCount} left / ${(t.sent || []).length} sent</option>`
+            ).join('');
+            select.value = selectId && adminData.types.some((t) => t.id === selectId) ? selectId : (adminData.types[0]?.id || '');
+            showAdminType();
+        }
+
+        const carKey = (v) => String(v || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        const yearOf = (v) => String(v || '').replace(/^'/, '').replace(/\.0+$/, '').replace(/\s+/g, ' ').trim();
+        let adminCarsChecked = new Set();
+        let adminYearsChecked = new Set();
+
+        function selectedAdminType() {
+            return adminData.types.find((x) => x.id === document.getElementById('adminTypeSelect').value) || null;
+        }
+
+        function mappedColumn(id) {
+            const v = document.getElementById(id).value;
+            return v === '' ? -1 : Number(v);
+        }
+
+        /** Rows the car list is built from: the new upload, or the file already saved for this type. */
+        function adminRows() {
+            if (adminSheet) {
+                const idx = {
+                    order: mappedColumn('mapOrder'), customer: mappedColumn('mapCustomer'), advisor: mappedColumn('mapAdvisor'),
+                    phone: mappedColumn('mapPhone'), car: mappedColumn('mapCar'), model: mappedColumn('mapModel'),
+                    year: mappedColumn('mapYear'), orderDate: mappedColumn('mapOrderDate'), employeeId: mappedColumn('mapEmployee'),
+                };
+                const cell = (row, i) => (i >= 0 ? String(row[i] ?? '').trim() : '');
+                return adminSheet.rows
+                    .map((r) => ({
+                        order: cell(r, idx.order), customer: cell(r, idx.customer), advisor: cell(r, idx.advisor),
+                        phone: cell(r, idx.phone), car: cell(r, idx.car), model: cell(r, idx.model),
+                        year: yearOf(cell(r, idx.year)), orderDate: cell(r, idx.orderDate), employeeId: cell(r, idx.employeeId),
+                    }))
+                    .filter((r) => r.order);
+            }
+            const t = selectedAdminType();
+            return t ? (t.rows || []) : [];
+        }
+
+        const cleanLabel = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+        const productKey = (car, model) => `${carKey(car)}|${carKey(model)}`;
+
+        function checkedAdminProducts() {
+            return [...document.querySelectorAll('#adminCars .product-check:checked')]
+                .map((i) => ({ car: i.dataset.car, model: i.dataset.model, key: i.value }));
+        }
+
+        function syncAdminCarParents() {
+            document.querySelectorAll('#adminCars .car-parent-check').forEach((parent) => {
+                const kids = [...parent.closest('.car-group').querySelectorAll('.product-check')];
+                const on = kids.filter((k) => k.checked).length;
+                parent.checked = on > 0 && on === kids.length;
+                parent.indeterminate = on > 0 && on < kids.length;
+            });
+            adminCarsChecked = new Set(checkedAdminProducts().map((p) => p.key));
+        }
+
+        function checkedAdminYears() {
+            return [...document.querySelectorAll('#adminYears .year-check:checked')].map((i) => i.value);
+        }
+
+        /** Year filter applies only when the file has model years. */
+        const fileHasYears = () => adminRows().some((r) => yearOf(r.year));
+
+        function updateAdminCarsSummary() {
+            const products = checkedAdminProducts();
+            const keys = new Set(products.map((p) => p.key));
+            const cars = new Set(products.map((p) => carKey(p.car))).size;
+            const years = new Set(checkedAdminYears().map(carKey));
+            const useYears = fileHasYears();
+            const orders = adminRows().filter((r) => keys.has(productKey(r.car, r.model)) && (!useYears || years.has(carKey(yearOf(r.year))))).length;
+            document.getElementById('adminCarsSummary').textContent =
+                `${cars} cars · ${keys.size} models${useYears ? ` · ${years.size} years` : ''} · ${orders} orders in file`;
+        }
+
+        function renderAdminYears() {
+            const counts = new Map();
+            adminRows().forEach((r) => {
+                const year = yearOf(r.year);
+                if (!year) return;
+                const g = counts.get(carKey(year)) || { label: year, count: 0 };
+                g.count += 1;
+                counts.set(carKey(year), g);
+            });
+            document.getElementById('adminYearsField').hidden = !counts.size;
+            document.getElementById('adminYears').innerHTML = [...counts.entries()]
+                .sort((a, b) => b[1].label.localeCompare(a[1].label, undefined, { numeric: true }))
+                .map(([key, g]) => `<label class="car-check"><input type="checkbox" class="year-check" value="${escapeHtml(g.label)}"${adminYearsChecked.has(key) ? ' checked' : ''}><span>${escapeHtml(g.label)}</span><small>${g.count}</small></label>`)
+                .join('');
+        }
+
+        function renderAdminCars() {
+            const rows = adminRows();
+            const cars = new Map();
+            rows.forEach((r) => {
+                const car = cleanLabel(r.car);
+                if (!car) return;
+                const model = cleanLabel(r.model);
+                const c = cars.get(carKey(car)) || { label: car, count: 0, models: new Map() };
+                const m = c.models.get(carKey(model)) || { label: model, count: 0 };
+                c.count += 1;
+                m.count += 1;
+                c.models.set(carKey(model), m);
+                cars.set(carKey(car), c);
+            });
+            document.getElementById('adminCarsField').hidden = !rows.length;
+            const box = document.getElementById('adminCars');
+            const productInput = (car, model) => {
+                const key = productKey(car, model);
+                return `<input type="checkbox" class="product-check" value="${escapeHtml(key)}" data-car="${escapeHtml(car)}" data-model="${escapeHtml(model)}"${adminCarsChecked.has(key) ? ' checked' : ''}>`;
+            };
+            if (!cars.size) {
+                box.innerHTML = `<div class="pending-empty">No car names found · choose the car column</div>`;
+            } else {
+                box.innerHTML = [...cars.values()]
+                    .sort((a, b) => a.label.localeCompare(b.label))
+                    .map((c) => {
+                        const models = [...c.models.values()].sort((a, b) => a.label.localeCompare(b.label));
+                        if (models.length === 1 && !models[0].label) {
+                            return `<label class="car-check">${productInput(c.label, '')}<span>${escapeHtml(c.label)}</span><small>${c.count}</small></label>`;
+                        }
+                        return `<div class="car-group">`
+                            + `<label class="car-check car-parent"><input type="checkbox" class="car-parent-check"><span>${escapeHtml(c.label)}</span><small>${c.count}</small></label>`
+                            + models.map((m) => `<label class="car-check car-model">${productInput(c.label, m.label)}<span>${escapeHtml(m.label || '(no model)')}</span><small>${m.count}</small></label>`).join('')
+                            + `</div>`;
+                    })
+                    .join('');
+            }
+            syncAdminCarParents();
+            renderAdminYears();
+            updateAdminCarsSummary();
+        }
+
+        function showAdminType() {
+            const t = selectedAdminType();
+            document.getElementById('adminTypeName').value = t ? t.name : 'ALERT';
+            document.getElementById('adminTemplate').value = t ? t.template : '';
+            document.getElementById('adminDelete').hidden = !t;
+            document.getElementById('adminFile').value = '';
+            document.getElementById('adminMapping').hidden = true;
+            adminSheet = null;
+            adminCarsChecked = new Set();
+            adminYearsChecked = new Set((t ? t.years || [] : []).map((y) => carKey(yearOf(y))));
+            if (t) {
+                const products = new Set((t.products || []).map((p) => productKey(p.car, p.model)));
+                const cars = new Set((t.cars || []).map(carKey));
+                (t.rows || []).forEach((r) => {
+                    const key = productKey(r.car, r.model);
+                    if (products.size ? products.has(key) : cars.has(carKey(r.car))) adminCarsChecked.add(key);
+                });
+            }
+            renderAdminCars();
+            setAdminStatus(t
+                ? `${t.pendingCount} orders left for the selected cars & models · ${(t.sent || []).length} sent`
+                    + `${(t.rows || []).some((r) => r.employeeId) ? ' · each salesman sees only his orders' : ' · no salesman ID column'}`
+                    + `${t.fileName ? ` · file: ${t.fileName}` : ''}`
+                : 'New message type · write the message, upload the Excel file, then tick the cars & models.');
+        }
+
+        const COLUMN_GUESS = {
+            mapOrder: (h) => /order|\bbo\b|back ?order|transaction|رقم الطلب|الطلب/.test(h) && !/date|type|status|تاريخ/.test(h),
+            mapCustomer: (h) => /customer|client|عميل/.test(h) && !/phone|mobile|tel|number|no\b|id\b|جوال|هاتف|رقم/.test(h),
+            mapAdvisor: (h) => /advisor|adviser|salesman|sales ?man|sales employee|consultant|employee name|مستشار|مندوب|البائع/.test(h)
+                && !/\bid\b|\bno\.?$|number|code|#|رقم|كود/.test(h),
+            mapEmployee: (h) => /(salesman|sales ?man|sales|employee|emp|staff|advisor|adviser|consultant).*(\bid\b|\bno\b|number|code|#)|رقم الموظف|الرقم الوظيفي|رقم البائع|كود البائع|رقم المندوب/.test(h),
+            mapPhone: (h) => /phone|mobile|tel|whats|جوال|هاتف|موبايل/.test(h),
+            mapCar: (h) => /\bcar\b|vehicle|product|brand name|سيارة|السيارة|المنتج|المركبة/.test(h) && !/year|date|colou?r|code|سنة|لون|تاريخ/.test(h),
+            mapModel: (h) => /model|trim|grade|variant|موديل|الموديل|الطراز|الفئة/.test(h) && !/year|date|colou?r|code|سنة|لون|تاريخ/.test(h),
+            mapYear: (h) => /year|\bmy\b|سنة|سنة الصنع/.test(h) && !/date|تاريخ/.test(h),
+            mapOrderDate: (h) => /order\s*date|created\s*date|reservation.*date|تاريخ الطلب|تاريخ الانشاء|تاريخ الإنشاء|تاريخ/.test(h) && !/birth|expiry|delivery|تسليم/.test(h),
+        };
+
+        async function onAdminFile(e) {
+            const file = e.target.files[0];
+            adminSheet = null;
+            document.getElementById('adminMapping').hidden = true;
+            if (!file) {
+                renderAdminCars();
+                return;
+            }
+            if (!window.XLSX) {
+                setAdminStatus('Excel reader failed to load · check the internet connection', 'err');
+                return;
+            }
+            try {
+                const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+                const matrix = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+                const headerIdx = Math.max(0, matrix.findIndex((r) => r.filter((c) => String(c).trim()).length >= 2));
+                const headers = (matrix[headerIdx] || []).map((h, i) => String(h).trim() || `Column ${i + 1}`);
+                const rows = matrix.slice(headerIdx + 1).filter((r) => r.some((c) => String(c).trim()));
+                adminSheet = { fileName: file.name, headers, rows };
+
+                const options = '<option value="">— none —</option>' + headers.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join('');
+                Object.entries(COLUMN_GUESS).forEach(([id, test]) => {
+                    const sel = document.getElementById(id);
+                    sel.innerHTML = options;
+                    const guess = headers.findIndex((h) => test(h.toLowerCase()));
+                    sel.value = guess >= 0 ? String(guess) : '';
+                });
+                document.getElementById('adminMapping').hidden = false;
+                renderAdminCars();
+                setAdminStatus(`${rows.length} rows read from "${file.name}" · check the columns, tick the cars & models, then Save.`, 'ok');
+            } catch (err) {
+                setAdminStatus(`Could not read the Excel file: ${err.message}`, 'err');
+            }
+        }
+
+        async function saveAdmin() {
+            const id = document.getElementById('adminTypeSelect').value;
+            const name = document.getElementById('adminTypeName').value.trim();
+            const template = document.getElementById('adminTemplate').value;
+            if (!name || !template.trim()) {
+                setAdminStatus('Write a name and the message text first.', 'err');
+                return;
+            }
+            if (adminSheet && mappedColumn('mapOrder') < 0) {
+                setAdminStatus('Choose the order number column.', 'err');
+                return;
+            }
+            if (adminSheet && mappedColumn('mapCar') < 0) {
+                setAdminStatus('Choose the car column.', 'err');
+                return;
+            }
+            if (adminSheet && mappedColumn('mapEmployee') < 0
+                && !confirm('No salesman ID column is selected, so every user will see all orders. Save anyway?')) return;
+            if (!adminSheet && !id) {
+                setAdminStatus('Upload the Excel list for the new message type.', 'err');
+                return;
+            }
+            const products = checkedAdminProducts().map(({ car, model }) => ({ car, model }));
+            if (!products.length) {
+                setAdminStatus('Tick at least one car / model to send this message to.', 'err');
+                return;
+            }
+            const years = fileHasYears() ? checkedAdminYears() : [];
+            if (fileHasYears() && !years.length) {
+                setAdminStatus('Tick at least one model year to send this message to.', 'err');
+                return;
+            }
+            const body = { id, name, template, products, years };
+            if (adminSheet) {
+                body.rows = adminRows();
+                body.fileName = adminSheet.fileName;
+                if (id && !confirm(`Replace this message's list with ${body.rows.length} orders from "${adminSheet.fileName}"? The sent history for this type will be cleared.`)) return;
+            } else if (!id) {
+                setAdminStatus('Upload the Excel list for the new message type.', 'err');
+                return;
+            }
+            try {
+                setAdminStatus('Saving…');
+                const data = await adminRequest('/api/customer-messages/admin/save', body);
+                await loadAdmin(data.type.id);
+                await loadOrderTypes();
+                setAdminStatus(`Saved · ${data.type.pendingCount} orders ready for the selected cars & models`, 'ok');
+            } catch (err) {
+                setAdminStatus(`Save failed: ${err.message}`, 'err');
+            }
+        }
+
+        document.getElementById('btnAdmin').addEventListener('click', openAdmin);
+        document.getElementById('adminClose').addEventListener('click', () => { document.getElementById('adminModal').hidden = true; });
+        document.getElementById('adminModal').addEventListener('click', (e) => {
+            if (e.target.id === 'adminModal') e.currentTarget.hidden = true;
+        });
+
+        document.getElementById('adminLoginBtn').addEventListener('click', async () => {
+            const pw = document.getElementById('adminPassword').value;
+            try {
+                const res = await fetch(`${apiBase()}/api/customer-messages/admin/verify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password: pw }),
+                });
+                if (!res.ok) throw new Error('Wrong password');
+                sessionStorage.setItem(STORAGE_ADMIN_PW, pw);
+                document.getElementById('adminPassword').value = '';
+                await openAdmin();
+            } catch (err) {
+                document.getElementById('adminLoginHint').textContent = err.message === 'Wrong password' ? 'Wrong password' : 'Could not reach the server';
+            }
+        });
+        document.getElementById('adminPassword').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('adminLoginBtn').click();
+        });
+
+        document.getElementById('adminTypeSelect').addEventListener('change', showAdminType);
+        document.getElementById('adminYears').addEventListener('change', () => {
+            adminYearsChecked = new Set(checkedAdminYears().map(carKey));
+            updateAdminCarsSummary();
+        });
+        ['adminYearsAll', 'adminYearsNone'].forEach((id) => {
+            document.getElementById(id).addEventListener('click', () => {
+                document.querySelectorAll('#adminYears .year-check').forEach((i) => { i.checked = id === 'adminYearsAll'; });
+                adminYearsChecked = new Set(checkedAdminYears().map(carKey));
+                updateAdminCarsSummary();
+            });
+        });
+        ['mapOrder', 'mapCustomer', 'mapAdvisor', 'mapPhone', 'mapCar', 'mapModel', 'mapYear', 'mapOrderDate', 'mapEmployee'].forEach((id) => {
+            document.getElementById(id).addEventListener('change', renderAdminCars);
+        });
+        document.getElementById('adminCars').addEventListener('change', (e) => {
+            if (e.target.classList.contains('car-parent-check')) {
+                e.target.closest('.car-group').querySelectorAll('.product-check').forEach((k) => { k.checked = e.target.checked; });
+            }
+            syncAdminCarParents();
+            updateAdminCarsSummary();
+        });
+        ['adminCarsAll', 'adminCarsNone'].forEach((id) => {
+            document.getElementById(id).addEventListener('click', () => {
+                document.querySelectorAll('#adminCars .product-check').forEach((i) => { i.checked = id === 'adminCarsAll'; });
+                syncAdminCarParents();
+                updateAdminCarsSummary();
+            });
+        });
+        document.getElementById('adminFile').addEventListener('change', onAdminFile);
+        document.getElementById('adminSave').addEventListener('click', saveAdmin);
+        document.getElementById('adminDelete').addEventListener('click', async () => {
+            const id = document.getElementById('adminTypeSelect').value;
+            const t = adminData.types.find((x) => x.id === id);
+            if (!t || !confirm(`Delete "${t.name}" and its remaining ${t.pendingCount} orders?`)) return;
+            try {
+                await adminRequest('/api/customer-messages/admin/delete', { id });
+                await loadAdmin();
+                await loadOrderTypes();
+                setAdminStatus('Deleted', 'ok');
+            } catch (err) {
+                setAdminStatus(`Delete failed: ${err.message}`, 'err');
+            }
+        });
+
+        let emEditingId = '';
+        let emDirectory = [];
+        let emSelected = new Set();
+
+        function setEmStatus(text, tone) {
+            const el = document.getElementById('emStatus');
+            el.textContent = text;
+            el.className = `hint${tone ? ` ${tone}` : ''}`;
+        }
+
+        function showAdminSection(which) {
+            const orders = which !== 'employees';
+            document.getElementById('adminOrderPanel').hidden = !orders;
+            document.getElementById('adminEmployeePanel').hidden = orders;
+            document.getElementById('adminTabOrders').classList.toggle('is-on', orders);
+            document.getElementById('adminTabEmployees').classList.toggle('is-on', !orders);
+            document.getElementById('adminTitle').textContent = orders ? 'Admin · Order messages' : 'Admin · Employee messages';
+            if (!orders) loadEmployeeAdmin();
+        }
+
+        function renderEmPeople() {
+            const q = document.getElementById('emPeopleSearch').value.trim().toLowerCase();
+            const rows = emDirectory.filter((p) => !q || `${p.id} ${p.name}`.toLowerCase().includes(q));
+            document.getElementById('emPeople').innerHTML = rows.length
+                ? rows.map((p) => `<label class="car-check"><input type="checkbox" class="em-person" value="${escapeHtml(p.id)}"${emSelected.has(p.id) ? ' checked' : ''}><span>${escapeHtml(p.name || 'Employee')} · ${escapeHtml(p.id)}</span></label>`).join('')
+                : '<div class="pending-empty">No salesman IDs in the uploaded order files yet.</div>';
+        }
+
+        function resetEmployeeForm() {
+            emEditingId = '';
+            emSelected = new Set();
+            document.getElementById('emTitle').value = '';
+            document.getElementById('emBody').value = '';
+            document.getElementById('emPriority').value = 'normal';
+            document.getElementById('emRecipients').value = 'all';
+            document.getElementById('emExpiry').value = '';
+            document.getElementById('emPeopleField').hidden = true;
+            document.getElementById('emPublish').textContent = 'Publish message';
+            renderEmPeople();
+        }
+
+        function fillEmployeeForm(msg) {
+            emEditingId = msg.id;
+            emSelected = new Set(msg.employeeIds || []);
+            document.getElementById('emTitle').value = msg.title || '';
+            document.getElementById('emBody').value = msg.message || '';
+            document.getElementById('emPriority').value = msg.priority || 'normal';
+            document.getElementById('emRecipients').value = msg.recipients === 'selected' ? 'selected' : 'all';
+            document.getElementById('emExpiry').value = msg.expiryDate || '';
+            document.getElementById('emPeopleField').hidden = msg.recipients !== 'selected';
+            document.getElementById('emPublish').textContent = 'Save changes';
+            renderEmPeople();
+        }
+
+        async function loadEmployeeAdmin() {
+            try {
+                const [list, people] = await Promise.all([
+                    adminRequest('/api/employee-messages/admin'),
+                    adminRequest('/api/employee-messages/admin/employees'),
+                ]);
+                emDirectory = people.employees || [];
+                renderEmPeople();
+                const body = document.querySelector('#emTable tbody');
+                const when = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB') : '—';
+                body.innerHTML = (list.messages || []).map((m) => `<tr>
+                    <td>${escapeHtml(m.title)}</td>
+                    <td>${escapeHtml(m.priority)}</td>
+                    <td>${m.recipients === 'selected' ? `${(m.employeeIds || []).length} selected` : 'All'}</td>
+                    <td>${when(m.createdAt)}</td>
+                    <td>${escapeHtml(m.expiryDate || '—')}</td>
+                    <td>${escapeHtml(m.status)}</td>
+                    <td>
+                        <button type="button" class="chip" data-em-view="${escapeHtml(m.id)}">View</button>
+                        <button type="button" class="chip" data-em-edit="${escapeHtml(m.id)}">Edit</button>
+                        <button type="button" class="chip" data-em-del="${escapeHtml(m.id)}">Delete</button>
+                    </td>
+                </tr>`).join('') || '<tr><td colspan="7">No employee messages yet.</td></tr>';
+                body._messages = list.messages || [];
+            } catch (err) {
+                setEmStatus(err.message, 'err');
+            }
+        }
+
+        document.getElementById('adminTabOrders').addEventListener('click', () => showAdminSection('orders'));
+        document.getElementById('adminTabEmployees').addEventListener('click', () => showAdminSection('employees'));
+        document.getElementById('emRecipients').addEventListener('change', () => {
+            document.getElementById('emPeopleField').hidden = document.getElementById('emRecipients').value !== 'selected';
+        });
+        document.getElementById('emPeopleSearch').addEventListener('input', renderEmPeople);
+        document.getElementById('emPeople').addEventListener('change', (e) => {
+            if (!e.target.classList.contains('em-person')) return;
+            if (e.target.checked) emSelected.add(e.target.value);
+            else emSelected.delete(e.target.value);
+        });
+        document.getElementById('emCancel').addEventListener('click', () => { resetEmployeeForm(); setEmStatus(''); });
+        document.getElementById('emPublish').addEventListener('click', async () => {
+            const body = {
+                id: emEditingId,
+                title: document.getElementById('emTitle').value.trim(),
+                message: document.getElementById('emBody').value.trim(),
+                priority: document.getElementById('emPriority').value,
+                recipients: document.getElementById('emRecipients').value,
+                employeeIds: [...emSelected],
+                expiryDate: document.getElementById('emExpiry').value,
+            };
+            try {
+                setEmStatus('Publishing…');
+                await adminRequest('/api/employee-messages', body);
+                resetEmployeeForm();
+                await loadEmployeeAdmin();
+                setEmStatus('Published', 'ok');
+            } catch (err) {
+                setEmStatus(err.message, 'err');
+            }
+        });
+        document.querySelector('#emTable tbody').addEventListener('click', async (e) => {
+            const messages = e.currentTarget._messages || [];
+            const id = e.target.dataset.emView || e.target.dataset.emEdit || e.target.dataset.emDel;
+            const msg = messages.find((m) => m.id === id);
+            if (!msg) return;
+            if (e.target.dataset.emView) setEmStatus(msg.message);
+            if (e.target.dataset.emEdit) fillEmployeeForm(msg);
+            if (e.target.dataset.emDel) {
+                if (!confirm(`Delete "${msg.title}"?`)) return;
+                try {
+                    await adminRequest(`/api/employee-messages/${encodeURIComponent(msg.id)}/delete`, {});
+                    if (emEditingId === msg.id) resetEmployeeForm();
+                    await loadEmployeeAdmin();
+                    setEmStatus('Deleted', 'ok');
+                } catch (err) {
+                    setEmStatus(err.message, 'err');
+                }
+            }
+        });
+
+        document.querySelectorAll('.chip[data-ph]').forEach((chip) => {
+            chip.addEventListener('click', () => {
+                const ta = document.getElementById('adminTemplate');
+                const start = ta.selectionStart ?? ta.value.length;
+                const end = ta.selectionEnd ?? ta.value.length;
+                ta.value = ta.value.slice(0, start) + chip.dataset.ph + ta.value.slice(end);
+                ta.focus();
+                ta.selectionStart = ta.selectionEnd = start + chip.dataset.ph.length;
+            });
+        });
+
+        const savedAdvisor = localStorage.getItem(STORAGE_ADVISOR);
+        if (savedAdvisor) document.getElementById('advisorName').value = savedAdvisor;
+
+        loadCars();
+        loadOrderTypes();
+    </script>
+</body>
+</html>
