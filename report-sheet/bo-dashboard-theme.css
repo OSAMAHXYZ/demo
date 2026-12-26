@@ -1,0 +1,432 @@
+/* BO Dashboard · shared report colours and Daily Target layout.
+   Numbers still come from the existing Back Order renderer. */
+
+body.bo-dash-mode #panel-bodashboard {
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+}
+
+body.bo-dash-mode #bo-empty {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.bo-dash-mode #bo-empty ol,
+body.bo-dash-mode #bo-empty p {
+  color: var(--rs-soft) !important;
+}
+
+body.bo-dash-mode #bo-dash.bo-tower {
+  --bo-ink: var(--rs-text);
+  --bo-ink-2: var(--rs-text);
+  --bo-muted: var(--rs-soft);
+  --bo-line: var(--rs-line);
+  --bo-line-2: var(--rs-line);
+  --bo-card: var(--rs-panel);
+  --bo-blue: var(--rs-text);
+  --bo-green: var(--rs-good);
+  --bo-red: var(--rs-low);
+  --bo-amber: var(--rs-near);
+  color: var(--rs-text) !important;
+  background: transparent !important;
+  font-family: var(--rs-font);
+  gap: 12px !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-header {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  align-items: stretch;
+  gap: 12px;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-eyebrow,
+body.bo-dash-mode #bo-dash .bo-dash-subtitle,
+body.bo-dash-mode #bo-dash .bo-dash-region {
+  margin: 0;
+  color: var(--rs-soft) !important;
+  font-family: var(--rs-font);
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-title {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-subtitle {
+  display: block !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-meta {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  justify-content: stretch;
+  gap: 8px;
+  margin: 0 !important;
+  min-width: 0;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-meta {
+  display: none !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpis {
+  display: contents !important;
+  height: auto !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi {
+  height: auto !important;
+  min-height: 88px !important;
+  padding: 12px 14px !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-top: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  color: var(--rs-text) !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi:nth-child(1) { grid-column: 2; grid-row: 1; }
+body.bo-dash-mode #bo-dash .bo-kpi:nth-child(2) { grid-column: 3; grid-row: 1; }
+body.bo-dash-mode #bo-dash .bo-kpi:nth-child(3) { grid-column: 4; grid-row: 1; }
+body.bo-dash-mode #bo-dash .bo-kpi:nth-child(4) { grid-column: 5; grid-row: 1; }
+
+body.bo-dash-mode #bo-dash .bo-kpi:nth-child(n+5) {
+  display: none !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi .lab,
+body.bo-dash-mode #bo-dash .bo-kpi .sub {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  font-family: var(--rs-font);
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi .val {
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi.ok .val { color: var(--rs-good) !important; }
+body.bo-dash-mode #bo-dash .bo-kpi.warn .val { color: var(--rs-near) !important; }
+body.bo-dash-mode #bo-dash .bo-kpi.bad .val { color: var(--rs-low) !important; }
+
+body.bo-dash-mode #bo-dash .bo-kpi-icon {
+  display: none !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-kpi > :not(.bo-kpi-icon) {
+  padding-right: 0 !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-toolbar {
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  height: auto !important;
+  min-height: 48px;
+  padding: 8px 10px !important;
+  overflow-x: auto;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-toolbar .bo-date-presets {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+body.bo-dash-mode #bo-dash .bo-date-presets button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rs-line);
+  border-radius: 8px;
+  background: var(--rs-bg);
+  color: var(--rs-text);
+  font-family: var(--rs-font);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.bo-dash-mode #bo-dash .bo-date-presets button.is-on,
+body.bo-dash-mode #bo-dash .bo-date-presets button.active,
+body.bo-dash-mode #bo-dash .bo-date-presets button[aria-pressed="true"] {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-toolbar select,
+body.bo-dash-mode #bo-dash .bo-toolbar input,
+body.bo-dash-mode #bo-dash .bo-date-custom input {
+  flex: 1 1 120px;
+  min-width: 110px;
+  height: 32px !important;
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+  color-scheme: light;
+}
+
+body.theme-dark.bo-dash-mode #bo-dash .bo-toolbar select,
+body.theme-dark.bo-dash-mode #bo-dash .bo-toolbar input,
+body.theme-dark.bo-dash-mode #bo-dash .bo-date-custom input {
+  color-scheme: dark;
+}
+
+body.bo-dash-mode #bo-dash .bo-date-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--rs-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+body.bo-dash-mode #bo-dash .bo-dash-daterange {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 8px;
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body.bo-dash-mode #bo-dash #bo-refresh-btn,
+body.bo-dash-mode #bo-dash .bo-btn-clear {
+  height: 32px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  white-space: nowrap;
+}
+
+body.bo-dash-mode #bo-dash #bo-refresh-btn {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.bo-dash-mode #bo-dash .card:not(details),
+body.bo-dash-mode #bo-dash .bo-20pct-card {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  box-shadow: none !important;
+  color: var(--rs-text) !important;
+}
+
+body.bo-dash-mode #bo-dash .card h2,
+body.bo-dash-mode #bo-dash .card h2 *,
+body.bo-dash-mode #bo-dash .bo-20pct-card,
+body.bo-dash-mode #bo-dash .bo-20pct-card * {
+  color: var(--rs-text) !important;
+}
+
+body.bo-dash-mode #bo-dash .card h2,
+body.bo-dash-mode #bo-dash .card h2 * {
+  font-family: var(--rs-display) !important;
+  font-size: 14px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+}
+
+body.bo-dash-mode #bo-dash .card .hint,
+body.bo-dash-mode #bo-dash .bo-status-legend,
+body.bo-dash-mode #bo-dash .bo-insight-list li,
+body.bo-dash-mode #bo-dash .bo-quality-list li {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.bo-dash-mode #bo-dash .pbi-expand,
+body.bo-dash-mode #bo-dash .bo-view-all {
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  font-size: 12px !important;
+}
+
+body.bo-dash-mode #bo-dash .table-wrap {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash table {
+  font-size: 12px !important;
+  color: var(--rs-text) !important;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash th,
+body.live-app.toyota-theme.bo-dash-mode #bo-dash td {
+  color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+  font-size: 12px !important;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash td:first-child,
+body.live-app.toyota-theme.bo-dash-mode #bo-dash th:first-child {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  text-align: left;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash td:not(:first-child),
+body.live-app.toyota-theme.bo-dash-mode #bo-dash th:not(:first-child) {
+  text-align: right !important;
+}
+
+body.live-app.toyota-theme.bo-dash-mode #bo-dash tfoot td,
+body.live-app.toyota-theme.bo-dash-mode #bo-dash tr:last-child td {
+  position: sticky;
+  bottom: 0;
+  font-weight: 800;
+  background: var(--rs-bg) !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-insight-list li,
+body.bo-dash-mode #bo-dash .bo-quality-list li,
+body.bo-dash-mode #bo-dash .bo-strat {
+  background: var(--rs-bg) !important;
+  border-color: var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+body.bo-dash-mode #bo-dash .bo-20pct-card {
+  padding: 12px 14px !important;
+}
+
+@media (min-width: 1101px) and (min-height: 640px) {
+  body.bo-dash-mode #bo-dash.bo-tower {
+    display: grid !important;
+    grid-template-columns: minmax(200px, 0.85fr) repeat(4, minmax(0, 1fr));
+    grid-template-rows:
+      auto auto auto auto
+      minmax(150px, 1fr) minmax(170px, 1.1fr) minmax(150px, 1fr);
+    grid-template-areas:
+      "brand kpi1 kpi2 kpi3 kpi4"
+      "tool  tool tool tool tool"
+      "chip  chip chip chip chip"
+      "pct   pct  pct  pct  pct"
+      "mdl   mdl  sts  age  ins"
+      "prd   prd  sum  typ  shw"
+      "prd   prd  ppl  old  qlt";
+    gap: 12px !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-header {
+    display: contents !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-brand { grid-area: brand; }
+  body.bo-dash-mode #bo-dash .bo-kpi:nth-child(1) { grid-area: kpi1; }
+  body.bo-dash-mode #bo-dash .bo-kpi:nth-child(2) { grid-area: kpi2; }
+  body.bo-dash-mode #bo-dash .bo-kpi:nth-child(3) { grid-area: kpi3; }
+  body.bo-dash-mode #bo-dash .bo-kpi:nth-child(4) { grid-area: kpi4; }
+  body.bo-dash-mode #bo-dash .bo-toolbar { grid-area: tool; }
+  body.bo-dash-mode #bo-dash #bo-chips { grid-area: chip; }
+  body.bo-dash-mode #bo-dash .bo-20pct-card {
+    grid-area: pct;
+    max-height: 200px;
+    overflow: auto;
+  }
+}
+
+@media (max-width: 1100px) {
+  body.bo-dash-mode #panel-bodashboard {
+    overflow: auto !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-header {
+    grid-template-columns: 1fr;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  body.bo-dash-mode #bo-dash .bo-kpis {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-kpi:nth-child(n) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  body.bo-dash-mode #panel-bodashboard {
+    padding-bottom: 72px !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-title,
+  body.bo-dash-mode #bo-dash .bo-kpi .val {
+    font-size: 22px !important;
+  }
+
+  body.bo-dash-mode #bo-dash .bo-dash-meta,
+  body.bo-dash-mode #bo-dash .bo-kpis {
+    grid-template-columns: 1fr !important;
+  }
+}

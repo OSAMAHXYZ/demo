@@ -1991,6 +1991,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="report-theme.css?v=20261226sum1" />
   <link rel="stylesheet" href="sales-dashboard-theme.css?v=20261226sales8" />
   <link rel="stylesheet" href="summary-theme.css?v=20261226sum7" />
+  <link rel="stylesheet" href="bo-dashboard-theme.css?v=20261226bo2" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -2579,31 +2580,32 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             <div class="bo-dash-brand">
               <p class="bo-dash-eyebrow">Toyota · ALJ · Digital Retail</p>
               <h1 class="bo-dash-title">BO Dashboard</h1>
+              <p class="bo-dash-region" data-rs-region>Jeddah</p>
               <p class="bo-dash-subtitle">Back Order Performance &amp; Analysis</p>
             </div>
             <div class="bo-dash-meta">
-              <div class="bo-date-presets" role="group" aria-label="Order date">
-                <button type="button" data-bo-date="">All file</button>
-                <button type="button" data-bo-date="today">Today</button>
-                <button type="button" data-bo-date="yesterday">Yesterday</button>
-                <button type="button" data-bo-date="week">This week</button>
-                <button type="button" data-bo-date="month">This month</button>
-              </div>
-              <label class="bo-date-custom">From <input id="bo-date-from" type="date" /></label>
-              <label class="bo-date-custom">To <input id="bo-date-to" type="date" /></label>
-              <div class="bo-dash-daterange" id="bo-date-range" title="Report period">—</div>
               <div class="bo-dash-updated">
                 <span class="bo-live-dot" aria-hidden="true"></span>
                 <span>Last updated <strong id="bo-last-updated">—</strong></span>
               </div>
               <div class="bo-source-line">Data <strong id="bo-data-source">Back Order</strong></div>
-              <button type="button" id="bo-refresh-btn" class="btn">Refresh</button>
-              <button type="button" id="bo-excel-btn" class="btn-primary bo-btn-export">Export Excel</button>
-              <button type="button" id="bo-defs-btn" class="btn">Definitions</button>
             </div>
           </header>
 
           <div class="bo-toolbar">
+            <div class="bo-date-presets" role="group" aria-label="Order date">
+              <button type="button" data-bo-date="">All file</button>
+              <button type="button" data-bo-date="today">Today</button>
+              <button type="button" data-bo-date="yesterday">Yesterday</button>
+              <button type="button" data-bo-date="week">This week</button>
+              <button type="button" data-bo-date="month">This month</button>
+            </div>
+            <label class="bo-date-custom">From <input id="bo-date-from" type="date" /></label>
+            <label class="bo-date-custom">To <input id="bo-date-to" type="date" /></label>
+            <div class="bo-dash-daterange" id="bo-date-range" title="Report period">—</div>
+            <button type="button" id="bo-refresh-btn" class="btn">Refresh</button>
+            <button type="button" id="bo-excel-btn" class="btn-primary bo-btn-export">Export Excel</button>
+            <button type="button" id="bo-defs-btn" class="btn">Definitions</button>
             <select id="bo-f-product" aria-label="Product"><option value="">All Products</option></select>
             <select id="bo-f-category" aria-label="Category"><option value="">All Categories</option></select>
             <select id="bo-f-year" aria-label="Model Year"><option value="">All Model Years</option></select>
@@ -8065,9 +8067,11 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     const cockpit = !!canvas.closest("#panel-salesreport")
       || !!canvas.closest("#bo-dash")
       || (document.body.classList.contains("sr-mode") && !!canvas.closest(".pbi-wide-modal"));
-    const tickColor = cockpit ? "#8d9bb0" : "#6b7280";
+    const rsSoft = (getComputedStyle(document.body).getPropertyValue("--rs-soft") || "").trim();
+    const rsText = (getComputedStyle(document.body).getPropertyValue("--rs-text") || "").trim();
+    const tickColor = cockpit ? (rsSoft || "#8d9bb0") : "#6b7280";
     const gridColor = cockpit ? "rgba(148, 163, 184, 0.10)" : "rgba(17, 17, 17, 0.06)";
-    const strongTick = cockpit ? "#d5deea" : "#111827";
+    const strongTick = cockpit ? (rsText || "#d5deea") : "#111827";
     const empKeys = opts.empKeys || null;
     const labelCount = (labels && labels.length) || 0;
     const showValues = !!opts.showValues;
@@ -8122,9 +8126,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       ticks: {
         maxRotation: horizontal ? 0 : 40,
         autoSkip: false,
-        color: cockpit ? "#b6c2d3" : (horizontal ? "#374151" : "#111111"),
+        color: cockpit ? (rsText || "#b6c2d3") : (horizontal ? "#374151" : "#111111"),
         font: {
-          size: horizontal ? 10 : 12,
+          size: 12,
           family: fontFamily,
           weight: horizontal ? "600" : "700",
           lineHeight: 1.2,
@@ -8183,7 +8187,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
           data: values,
           backgroundColor: opts.backgroundColor || (type === "doughnut" ? colors : colors[1]),
           borderWidth: type === "doughnut" ? 3 : 0,
-          borderColor: type === "doughnut" ? (cockpit ? "#0d1420" : "#fff") : undefined,
+          borderColor: type === "doughnut" ? (cockpit ? ((getComputedStyle(document.body).getPropertyValue("--rs-panel") || "").trim() || "#0d1420") : "#fff") : undefined,
           borderRadius: type === "bar" ? 4 : 0,
           ...datasetsExtra,
         }]).map((ds) => ({
@@ -8228,7 +8232,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             display: opts.legend === false
               ? false
               : (opts.legend === true || type === "doughnut" || !!(opts.datasets && opts.datasets.length > 1)),
-            labels: { color: cockpit ? "#c7d2e0" : "#64748b", font: { size: 12, family: fontFamily }, boxWidth: 12, padding: 14 },
+            labels: { color: cockpit ? (rsText || "#c7d2e0") : "#64748b", font: { size: 12, family: fontFamily }, boxWidth: 12, padding: 14 },
           },
           tooltip: {
             backgroundColor: "rgba(30, 41, 59, 0.92)",
@@ -8253,7 +8257,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
           barEndLabels: {
             display: showValues && type === "bar",
             suffix: valueSuffix,
-            color: cockpit ? "#e8eef7" : "#111111",
+            color: cockpit ? (rsText || "#e8eef7") : "#111111",
             fontFamily,
             figureFont,
           },
@@ -25283,6 +25287,13 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         btn.title = dark ? "Switch to day mode" : "Switch to dark mode";
       }
       try { localStorage.setItem(KEY, dark ? "dark" : "light"); } catch { /* ignore */ }
+      if (window.Chart && Chart.defaults) {
+        const soft = (getComputedStyle(document.body).getPropertyValue("--rs-soft") || "").trim();
+        if (soft) Chart.defaults.color = soft;
+      }
+      if (document.body.classList.contains("bo-dash-mode") && typeof renderBoDashboard === "function" && window._data) {
+        try { renderBoDashboard(window._data); } catch { /* ignore */ }
+      }
     };
     let initial = "light";
     try {
@@ -25290,11 +25301,13 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (saved === "dark" || saved === "light") initial = saved;
     } catch { /* ignore */ }
     apply(initial);
+    const regionId = window.ReportSheetAuth && ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
+    const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
+    const city = info && info.city ? info.city : "";
     const regionEl = document.getElementById("sr-region-label");
-    if (regionEl && window.ReportSheetAuth && ReportSheetAuth.regionInfo) {
-      const regionId = ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
-      const info = ReportSheetAuth.regionInfo(regionId || "esal");
-      if (info && info.city) regionEl.textContent = info.city;
+    if (regionEl && city) regionEl.textContent = city;
+    if (city) {
+      document.querySelectorAll("[data-rs-region]").forEach((el) => { el.textContent = city; });
     }
     if (btn) {
       btn.addEventListener("click", () => {
