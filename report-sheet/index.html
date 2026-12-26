@@ -1993,6 +1993,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="summary-theme.css?v=20261226sum7" />
   <link rel="stylesheet" href="bo-dashboard-theme.css?v=20261226bo2" />
   <link rel="stylesheet" href="bo-errors-theme.css?v=20261226boe4" />
+  <link rel="stylesheet" href="allocation-theme.css?v=20261226alloc8" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -3611,17 +3612,17 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             </div>
               <div>
                 <p class="act-eyebrow">Toyota · ALJ Motors</p>
-                <h2 class="act-title">Matched Vehicles</h2>
+                <h2 class="act-title">Allocation</h2>
+                <p class="act-region" data-rs-region>Jeddah</p>
                 <p class="act-sub">Confirmed back orders · RTL then E-Sales stock · paired colours · live sales status</p>
           </div>
             </div>
+            <div class="bo-kpis bas-kpi-row bas-kpi-row-compact" id="bas-alloc-kpis"></div>
             <div class="act-header-actions">
               <div class="act-refresh-stamp">
                 <span class="lab">Last updated</span>
                 <strong id="act-refresh-time">—</strong>
               </div>
-              <button type="button" class="btn-primary" id="act-refresh-btn">Refresh</button>
-              <button type="button" class="btn" id="bas-excel-btn">Export Excel</button>
             </div>
           </header>
 
@@ -3648,6 +3649,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             <select id="bas-f-sfx-top"><option value="">All suffixes</option></select>
             <select id="bas-f-seg"><option value="">All segments</option></select>
             <button type="button" id="bas-clear-filters" class="btn">Clear filters</button>
+            <button type="button" class="btn-primary" id="act-refresh-btn">Refresh</button>
+            <button type="button" class="btn" id="bas-excel-btn">Export Excel</button>
           </div>
 
           <div class="act-details-block">
@@ -3670,7 +3673,6 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
               </div>
               <button type="button" class="btn" id="bas-alloc-collapse">Collapse</button>
             </div>
-            <div class="bo-kpis bas-kpi-row bas-kpi-row-compact" id="bas-alloc-kpis"></div>
             <div class="mv-tabs-bar" id="bas-alloc-tabs" role="tablist" aria-label="Match strength">
               <button type="button" class="mv-score-tab is-on" data-mv-score="">Matched vehicles <span class="mv-tab-count">0</span></button>
               <button type="button" class="mv-score-tab" data-mv-score="high">Strong ≥ 80% <span class="mv-tab-count">0</span></button>

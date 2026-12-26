@@ -1,0 +1,320 @@
+/* Allocation · shared report colours. Matched vehicles stay visible on open. */
+
+body.alloc-mode #panel-boallocstock {
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  padding-bottom: 72px !important;
+}
+
+body.live-app.alloc-mode #bas-dash {
+  --mv-bg-field: var(--rs-bg);
+  --mv-head: var(--rs-bg);
+  --mv-row: var(--rs-panel);
+  --mv-row-alt: var(--rs-bg);
+  --mv-row-hover: var(--rs-line);
+  --cx-ink: var(--rs-text);
+  --cx-surface: var(--rs-panel);
+  --cx-surface-2: var(--rs-bg);
+  --cx-line: var(--rs-line);
+  --cx-line-strong: var(--rs-line);
+  --cx-muted: var(--rs-soft);
+}
+
+body.alloc-mode #bas-empty,
+body.alloc-mode #bas-empty h2,
+body.alloc-mode #bas-empty p,
+body.alloc-mode #bas-empty li {
+  color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+}
+
+body.alloc-mode #bas-dash.act-tower {
+  color: var(--rs-text) !important;
+  gap: 12px !important;
+}
+
+body.live-app #bas-dash header.act-header,
+body.alloc-mode #bas-dash .act-header {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+body.live-app #bas-dash header.act-header::before,
+body.live-app #bas-dash header.act-header::after {
+  display: none !important;
+}
+
+body.alloc-mode #bas-dash .act-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.alloc-mode #bas-dash .act-eyebrow,
+body.alloc-mode #bas-dash .act-sub,
+body.alloc-mode #bas-dash .act-region,
+body.alloc-mode #bas-dash .act-refresh-stamp .lab {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.live-app #panel-boallocstock #bas-dash .act-title,
+body.live-app.alloc-mode #bas-dash .act-title,
+body.alloc-mode #bas-dash .act-title {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.alloc-mode #bas-dash .act-header-actions {
+  display: none !important;
+}
+
+body.alloc-mode #bas-dash #bas-alloc-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  height: auto !important;
+}
+
+body.alloc-mode #bas-dash #bas-alloc-kpis .bo-kpi:nth-child(n+5) {
+  display: none !important;
+}
+
+body.live-app #bas-dash #bas-alloc-kpis .bo-kpi,
+body.alloc-mode #bas-dash #bas-alloc-kpis .bo-kpi {
+  min-height: 88px;
+  padding: 12px 14px !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.live-app #bas-dash #bas-alloc-kpis .bo-kpi .lbl,
+body.live-app #bas-dash #bas-alloc-kpis .bo-kpi .lab,
+body.live-app #bas-dash #bas-alloc-kpis .bo-kpi .sub,
+body.alloc-mode #bas-dash #bas-alloc-kpis .lab,
+body.alloc-mode #bas-dash #bas-alloc-kpis .sub {
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.live-app #bas-dash #bas-alloc-kpis .bo-kpi .val,
+body.live-app.alloc-mode #bas-dash #bas-alloc-kpis .val {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.live-app #bas-dash #bas-toolbar.act-filter-bar,
+body.live-app.alloc-mode #bas-dash .bas-toolbar,
+body.live-app.alloc-mode #bas-dash .act-filter-bar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px !important;
+  overflow-x: auto;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  color: var(--rs-text) !important;
+}
+
+body.alloc-mode #bas-dash .bas-toolbar select,
+body.alloc-mode #bas-dash .bas-toolbar input,
+body.alloc-mode #bas-dash .bas-alloc-toolbar select,
+body.alloc-mode #bas-dash .bas-alloc-toolbar input {
+  height: 32px !important;
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.alloc-mode #bas-dash #act-refresh-btn {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.alloc-mode #bas-dash .bas-section-card,
+body.alloc-mode #bas-dash .card {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section > summary.bas-section-head,
+body.live-app.alloc-mode #bas-dash .bas-section-head {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+  border-bottom: 1px solid var(--rs-line) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .bas-section-head h2,
+body.alloc-mode #bas-dash .bas-section-head h2,
+body.alloc-mode #bas-dash h2 {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+}
+
+body.alloc-mode #bas-dash .hint,
+body.live-app #bas-dash #bas-alloc-section .bas-section-head .hint {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.alloc-mode:not(.act-section-wide) #panel-boallocstock details.bas-section-card[open] > .bas-section-body,
+body.alloc-mode #panel-boallocstock #bas-alloc-section[open] > .bas-section-body {
+  display: block !important;
+  height: auto !important;
+  min-height: 360px !important;
+  overflow: visible !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .mv-tabs-bar,
+body.live-app.alloc-mode #bas-dash .mv-tabs-bar {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .mv-score-tab {
+  color: var(--rs-soft) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .mv-score-tab:hover {
+  color: var(--rs-text) !important;
+  background: var(--rs-line) !important;
+}
+
+body.alloc-mode #bas-dash .mv-score-tab.is-on,
+body.live-app #bas-dash #bas-alloc-section .mv-score-tab.is-on {
+  background: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .mv-tab-count {
+  color: var(--rs-text) !important;
+  background: var(--rs-line) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section .mv-score-tab.is-on .mv-tab-count {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table,
+body.alloc-mode #bas-dash #bas-alloc-table {
+  display: block !important;
+  min-height: 220px !important;
+  max-height: calc(100vh - 430px) !important;
+  overflow: auto !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table tbody td,
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table tbody tr:nth-child(even) td,
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table tbody tr:hover td,
+body.live-app.toyota-theme.alloc-mode #bas-dash table td {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table tbody tr:nth-child(even) td {
+  background: var(--rs-bg) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table .bas-vin,
+body.live-app #bas-dash #bas-alloc-section .mv-detail-head strong.bas-vin {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+}
+
+body.live-app #bas-dash #bas-alloc-section #bas-alloc-table thead th,
+body.live-app.toyota-theme.alloc-mode #bas-dash table th {
+  position: sticky !important;
+  top: 0;
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+  font-size: 12px !important;
+}
+
+body.live-app.toyota-theme.alloc-mode #bas-dash table td:nth-child(n+3) {
+  text-align: right;
+}
+
+body.live-app.alloc-mode #bas-dash .bas-section-head,
+body.live-app.alloc-mode #bas-dash .bas-section-card,
+body.live-app.alloc-mode #bas-dash .mv-wide-bar,
+body.live-app.alloc-mode #bas-dash .mv-tabs-bar {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+}
+
+@media (max-width: 1100px) {
+  body.live-app #bas-dash header.act-header,
+  body.alloc-mode #bas-dash .act-header {
+    grid-template-columns: 1fr;
+  }
+
+  body.live-app #bas-dash #bas-toolbar.act-filter-bar,
+  body.alloc-mode #bas-dash .bas-toolbar,
+  body.alloc-mode #bas-dash .bas-alloc-toolbar {
+    flex-wrap: wrap !important;
+  }
+
+  body.alloc-mode #bas-dash #bas-alloc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  body.alloc-mode #panel-boallocstock {
+    padding-bottom: 72px !important;
+  }
+
+  body.alloc-mode #bas-dash .act-title,
+  body.live-app #bas-dash #bas-alloc-kpis .bo-kpi .val {
+    font-size: 22px !important;
+  }
+
+  body.alloc-mode #bas-dash #bas-alloc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.live-app #bas-dash #bas-alloc-section #bas-alloc-table,
+  body.alloc-mode #bas-dash #bas-alloc-table {
+    max-height: calc(100vh - 220px) !important;
+  }
+}
