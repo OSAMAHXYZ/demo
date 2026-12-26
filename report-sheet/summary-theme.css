@@ -1,0 +1,575 @@
+/* Summary · Delivered vs Pro-Forma. Numbers still come from SalesControl. */
+
+body.sc-mode #sales-host .gec-root.sc-root {
+  --bg: var(--rs-bg);
+  --panel: var(--rs-panel);
+  --panel-2: var(--rs-panel);
+  --panel-hover: var(--rs-panel);
+  --border: var(--rs-line);
+  --border-strong: var(--rs-line);
+  --text: var(--rs-text);
+  --muted: var(--rs-soft);
+  --dim: var(--rs-soft);
+  --accent: var(--rs-toyota);
+  --info: var(--rs-text);
+  --success: var(--rs-good);
+  --warning: var(--rs-near);
+  --danger: var(--rs-low);
+  --del: var(--rs-good);
+  --pro: var(--rs-text);
+  --gec-bg: var(--rs-bg);
+  --gec-panel: var(--rs-panel);
+  --gec-panel-2: var(--rs-panel);
+  --gec-line: var(--rs-line);
+  --gec-line-2: var(--rs-line);
+  --gec-text: var(--rs-text);
+  --gec-muted: var(--rs-soft);
+  --gec-dim: var(--rs-soft);
+  --gec-accent: var(--rs-toyota);
+  --gec-leads: var(--rs-text);
+  --gec-conv: var(--rs-good);
+  --gec-warn: var(--rs-near);
+  --gec-bad: var(--rs-low);
+  --gec-so: var(--rs-near);
+  color: var(--rs-text);
+  background: var(--rs-bg);
+  font-family: var(--rs-font);
+  font-size: 14px;
+  color-scheme: light;
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.7fr);
+  grid-template-rows: auto auto minmax(168px, auto) minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 16px 18px 18px;
+  overflow: hidden;
+}
+
+body.theme-dark.sc-mode #sales-host .gec-root.sc-root {
+  color-scheme: dark;
+}
+
+body.sc-mode #sales-host .sc-root > .gec-header {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+body.sc-mode #sales-host .sc-root > .sc-kpis {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+body.sc-mode #sales-host .sc-root > .gec-filters {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+body.sc-mode #sales-host .sc-root > .sc-channels {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+body.sc-mode #sales-host .sc-root > .sc-main {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
+
+body.sc-mode #sales-host .sc-root > .gec-alerts {
+  grid-column: 1 / -1;
+  grid-row: 5;
+}
+
+body.sc-mode #sales-host .gec-surface,
+body.sc-mode #sales-host .gec-header,
+body.sc-mode #sales-host .gec-kpi,
+body.sc-mode #sales-host .sc-card,
+body.sc-mode #sales-host .gec-panel,
+body.sc-mode #sales-host .gec-alerts,
+body.sc-mode #sales-host .gec-filters,
+body.sc-mode #sales-host .gec-modal-card {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  box-shadow: none !important;
+  color: var(--rs-text) !important;
+}
+
+body.sc-mode #sales-host .gec-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+
+body.sc-mode #sales-host .gec-h-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+body.sc-mode #sales-host .gec-brand-mark {
+  display: none;
+}
+
+body.sc-mode #sales-host .gec-brand strong,
+body.sc-mode #sales-host .gec-kpi-val,
+body.sc-mode #sales-host .sc-num b,
+body.sc-mode #sales-host .sc-ring-center b,
+body.sc-mode #sales-host .gec-panel-head h2,
+body.sc-mode #sales-host .gec-range strong {
+  font-family: var(--rs-display);
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .gec-brand strong {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-transform: none;
+  white-space: normal;
+}
+
+body.sc-mode #sales-host .gec-brand span,
+body.sc-mode #sales-host .sc-region,
+body.sc-mode #sales-host .gec-kpi-lab,
+body.sc-mode #sales-host .gec-kpi-sub,
+body.sc-mode #sales-host .gec-range-sub,
+body.sc-mode #sales-host .gec-updated,
+body.sc-mode #sales-host .sc-card-title em,
+body.sc-mode #sales-host .sc-num span,
+body.sc-mode #sales-host .sc-card-acc,
+body.sc-mode #sales-host .sc-card-status,
+body.sc-mode #sales-host .gec-panel-head h2 span,
+body.sc-mode #sales-host .gec-legend,
+body.sc-mode #sales-host .sc-rule,
+body.sc-mode #sales-host .gec-alerts-title {
+  color: var(--rs-soft);
+  font-family: var(--rs-font);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.sc-mode #sales-host .sc-region {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .gec-range {
+  text-align: left;
+}
+
+body.sc-mode #sales-host .gec-actions {
+  justify-self: start;
+  flex-wrap: wrap;
+}
+
+body.sc-mode #sales-host .gec-btn {
+  height: 32px;
+  border-radius: 10px;
+  background: var(--rs-panel);
+  border-color: var(--rs-line);
+  color: var(--rs-text);
+  font-size: 13px;
+}
+
+body.sc-mode #sales-host .gec-btn[data-act="refresh"] {
+  background: var(--rs-toyota);
+  border-color: var(--rs-toyota);
+  color: #fff;
+}
+
+body.sc-mode #sales-host .sc-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 0;
+}
+
+body.sc-mode #sales-host .sc-kpis .gec-kpi:not(.is-key) {
+  display: none;
+}
+
+body.sc-mode #sales-host .gec-kpi {
+  padding: 12px 14px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+body.sc-mode #sales-host .gec-kpi::before,
+body.sc-mode #sales-host .sc-card::before {
+  display: none;
+}
+
+body.sc-mode #sales-host .gec-kpi-lab {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  font-weight: 600;
+}
+
+body.sc-mode #sales-host .gec-kpi-val {
+  font-size: 28px;
+  font-weight: 700;
+  white-space: normal;
+}
+
+body.sc-mode #sales-host .gec-kpi-sub {
+  white-space: normal;
+  overflow: visible;
+}
+
+body.sc-mode #sales-host .sc-trend.is-up { color: var(--rs-good); }
+body.sc-mode #sales-host .sc-trend.is-down { color: var(--rs-low); }
+body.sc-mode #sales-host .sc-trend.is-flat { color: var(--rs-soft); }
+
+body.sc-mode #sales-host .gec-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+
+body.sc-mode #sales-host .gec-filter {
+  height: 36px;
+  border-radius: 10px;
+  background: var(--rs-bg);
+  border-color: var(--rs-line);
+}
+
+body.sc-mode #sales-host .gec-filter > span {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--rs-soft);
+}
+
+body.sc-mode #sales-host.sc-mode .gec-root.gec-root .gec-filter select,
+body.sc-mode #sales-host .gec-root.gec-root .gec-filter input,
+body.live-app.sc-mode #sales-host select,
+body.live-app.sc-mode #sales-host input {
+  height: 28px !important;
+  min-height: 28px !important;
+  background: transparent !important;
+  color: var(--rs-text) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  color-scheme: inherit;
+}
+
+body.sc-mode #sales-host .gec-root.gec-root .gec-filter select {
+  max-width: 220px;
+}
+
+body.live-app.sc-mode select option {
+  background: var(--rs-panel);
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .sc-channels {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.sc-mode #sales-host .sc-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+body.sc-mode #sales-host .sc-card-img {
+  display: none;
+}
+
+body.sc-mode #sales-host .sc-card-title strong {
+  font-family: var(--rs-display);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  overflow: visible;
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .sc-card-brand {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+body.sc-mode #sales-host .sc-num span {
+  white-space: normal;
+}
+
+body.sc-mode #sales-host .sc-num b {
+  font-size: 26px;
+}
+
+body.sc-mode #sales-host .sc-num.is-del b { color: var(--rs-good); }
+body.sc-mode #sales-host .sc-num.is-pro b { color: var(--rs-text); }
+body.sc-mode #sales-host .sc-num.is-ratio b,
+body.sc-mode #sales-host .sc-num.is-ratio .sc-target-ach,
+body.sc-mode #sales-host .sc-num.is-ratio .sc-target-left,
+body.sc-mode #sales-host .sc-num.is-ratio .sc-target-left span,
+body.sc-mode #sales-host .sc-card-acc strong,
+body.sc-mode #sales-host .sc-card-status b {
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .gec-live,
+body.sc-mode #sales-host .gec-to,
+body.sc-mode #sales-host .gec-filter-note,
+body.sc-mode #sales-host .sc-target-ach,
+body.sc-mode #sales-host .sc-target-left,
+body.sc-mode #sales-host .sc-card-acc span,
+body.sc-mode #sales-host .sc-ring-center span,
+body.sc-mode #sales-host .sc-ring-legend em,
+body.sc-mode #sales-host .sc-mhead,
+body.sc-mode #sales-host .gec-link,
+body.sc-mode #sales-host .gec-mstat,
+body.sc-mode #sales-host .gec-modal-foot,
+body.sc-mode #sales-host .gec-foot-meta,
+body.sc-mode #sales-host .gec-pill {
+  font-size: 12px !important;
+}
+
+body.sc-mode #sales-host .sc-card-status,
+body.sc-mode #sales-host .sc-card-status em,
+body.sc-mode #sales-host .sc-card-title em {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+body.sc-mode #sales-host .sc-card-bar .d { background: var(--rs-good); }
+body.sc-mode #sales-host .sc-card-bar .p { background: var(--rs-soft); }
+
+body.sc-mode #sales-host .sc-main {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 10px;
+}
+
+body.sc-mode #sales-host .gec-panel {
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+body.sc-mode #sales-host .gec-panel-head h2 {
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+
+body.sc-mode #sales-host .sc-ring-legend .nm,
+body.sc-mode #sales-host .sc-mrow .nm {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  font-size: 13px;
+}
+
+body.sc-mode #sales-host .sc-ring-legend button {
+  background: var(--rs-bg);
+  border-color: var(--rs-line);
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .sc-mhead,
+body.sc-mode #sales-host .sc-mrow {
+  font-size: 13px;
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .sc-mhead {
+  color: var(--rs-soft);
+}
+
+body.sc-mode #sales-host .sc-mgrid .r,
+body.sc-mode #sales-host .sc-ring-legend em,
+body.sc-mode #sales-host .sc-ring-legend b {
+  text-align: right;
+}
+
+body.sc-mode #sales-host .sc-mbar {
+  background: var(--rs-line);
+}
+
+body.sc-mode #sales-host .sc-mbar .d { background: var(--rs-good); }
+body.sc-mode #sales-host .sc-mbar .p { background: var(--rs-soft); }
+body.sc-mode #sales-host .sc-mrow .rate { color: var(--rs-good); }
+
+body.sc-mode #sales-host .gec-alerts {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+body.sc-mode #sales-host .gec-empty {
+  background: color-mix(in srgb, var(--rs-bg) 82%, transparent);
+  color: var(--rs-soft);
+}
+
+body.sc-mode #sales-host .gec-empty strong {
+  color: var(--rs-text);
+}
+
+body.sc-mode #sales-host .gec-modal-card {
+  background: var(--rs-panel) !important;
+}
+
+body.sc-mode #sales-host .gec-modal-head h3,
+body.sc-mode #sales-host .gec-mstat b,
+body.sc-mode #sales-host .gec-modal-tabs button b {
+  color: var(--rs-text);
+  font-family: var(--rs-display);
+}
+
+body.sc-mode #sales-host .gec-modal-tabs button.is-on {
+  background: var(--rs-toyota);
+  border-color: var(--rs-toyota);
+  color: #fff;
+}
+
+body.sc-mode #sales-host .gec-modal-tabs button.is-on b {
+  color: #fff;
+}
+
+body.sc-mode #sales-host .gec-root.gec-root .gec-modal-tools input[type="search"] {
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  border-color: var(--rs-line) !important;
+}
+
+body.live-app.sc-mode #sales-host .gec-table,
+body.live-app.sc-mode #sales-host .gec-table th,
+body.live-app.sc-mode #sales-host .gec-table td {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+  border-color: var(--rs-line) !important;
+  font-size: 13px !important;
+}
+
+body.live-app.sc-mode #sales-host .gec-table th {
+  position: sticky;
+  top: 0;
+  background: var(--rs-bg) !important;
+  color: var(--rs-soft) !important;
+}
+
+body.live-app.sc-mode #sales-host .gec-table td.num,
+body.live-app.sc-mode #sales-host .gec-table th.num {
+  text-align: right;
+}
+
+body.live-app.sc-mode #sales-host .gec-table td {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  max-width: none !important;
+}
+
+body.live-app.sc-mode #sales-host .gec-table tr.is-total td,
+body.live-app.sc-mode #sales-host .gec-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  font-weight: 700;
+}
+
+@media (max-width: 1500px) {
+  body.sc-mode #sales-host .gec-root.sc-root {
+    grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.8fr);
+  }
+  body.sc-mode #sales-host .gec-brand strong,
+  body.sc-mode #sales-host .gec-kpi-val {
+    font-size: 22px;
+  }
+  body.sc-mode #sales-host .sc-card-title em {
+    display: block;
+  }
+}
+
+@media (max-width: 1366px) {
+  body.sc-mode #sales-host .sc-num b {
+    font-size: 22px;
+  }
+  body.sc-mode #sales-host .gec-root.gec-root .gec-filter select {
+    max-width: 160px;
+  }
+}
+
+@media (max-width: 1100px) {
+  body.sc-mode {
+    overflow: auto !important;
+  }
+  body.sc-mode #sales-host .gec-root.sc-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    min-height: 0;
+    overflow: auto;
+    align-content: start;
+    contain: none !important;
+    grid-template-columns: 1fr;
+    grid-template-rows: max-content max-content max-content max-content max-content max-content !important;
+  }
+  body.sc-mode #sales-host .sc-root > *,
+  body.sc-mode #sales-host .gec-header,
+  body.sc-mode #sales-host .sc-kpis,
+  body.sc-mode #sales-host .gec-kpi,
+  body.sc-mode #sales-host .gec-filters,
+  body.sc-mode #sales-host .sc-channels,
+  body.sc-mode #sales-host .sc-card,
+  body.sc-mode #sales-host .sc-main,
+  body.sc-mode #sales-host .gec-panel {
+    min-height: max-content;
+    height: auto;
+  }
+  body.sc-mode #sales-host .sc-root > .gec-header,
+  body.sc-mode #sales-host .sc-root > .sc-kpis,
+  body.sc-mode #sales-host .sc-root > .gec-filters,
+  body.sc-mode #sales-host .sc-root > .sc-channels,
+  body.sc-mode #sales-host .sc-root > .sc-main,
+  body.sc-mode #sales-host .sc-root > .gec-alerts {
+    grid-column: 1;
+  }
+  body.sc-mode #sales-host .sc-root > .gec-header { grid-row: 1; }
+  body.sc-mode #sales-host .sc-root > .sc-kpis { grid-row: 2; }
+  body.sc-mode #sales-host .sc-root > .gec-filters { grid-row: 3; }
+  body.sc-mode #sales-host .sc-root > .sc-channels { grid-row: 4; }
+  body.sc-mode #sales-host .sc-root > .sc-main { grid-row: 5; }
+  body.sc-mode #sales-host .sc-root > .gec-alerts { grid-row: 6; }
+  body.sc-mode #sales-host .sc-kpis,
+  body.sc-mode #sales-host .sc-channels,
+  body.sc-mode #sales-host .sc-main {
+    grid-template-columns: 1fr 1fr;
+  }
+  body.sc-mode #sales-host .sc-main {
+    min-height: 720px;
+  }
+}
+
+@media (max-width: 640px) {
+  body.sc-mode #sales-host .gec-root.sc-root {
+    padding: 10px;
+  }
+  body.sc-mode #sales-host .sc-kpis,
+  body.sc-mode #sales-host .sc-channels,
+  body.sc-mode #sales-host .sc-main {
+    grid-template-columns: 1fr;
+  }
+  body.sc-mode #sales-host .sc-main {
+    min-height: 980px;
+  }
+  body.sc-mode #sales-host .gec-brand strong,
+  body.sc-mode #sales-host .gec-kpi-val {
+    font-size: 22px;
+  }
+}

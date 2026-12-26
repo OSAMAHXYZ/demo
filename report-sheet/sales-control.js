@@ -391,7 +391,7 @@
           <div class="gec-h-row">
             <div class="gec-brand">
               <span class="gec-brand-mark" aria-hidden="true"></span>
-              <div><strong>SALES CONTROL CENTER</strong><span>Delivered vs Pro-Forma</span></div>
+              <div><strong>Summary</strong><span>Delivered vs Pro-Forma</span><span class="sc-region" data-el="region">Jeddah</span></div>
             </div>
             <div class="gec-range" title="Reporting period">
               <strong class="gec-num" data-el="range">—</strong>
@@ -406,18 +406,6 @@
               <button type="button" class="gec-btn is-icon is-exit" data-act="exit" title="Back to report" aria-label="Back to report">✕</button>
             </div>
           </div>
-          <div class="gec-filters">
-            <label class="gec-filter" data-fwrap="date"><span>Date</span>
-              <select data-f="preset" aria-label="Date range">${DATE_PRESETS.map((p) => `<option value="${p.v}">${p.l}</option>`).join("")}</select>
-              <span class="sc-custom" data-el="custom" hidden><input type="date" data-f="from" aria-label="From date" /><em class="gec-to">→</em><input type="date" data-f="to" aria-label="To date" /></span>
-            </label>
-            <label class="gec-filter" data-fwrap="showroom"><span>Showroom</span><select data-f="showroom" dir="auto"></select></label>
-            <label class="gec-filter" data-fwrap="model"><span>Model</span><select data-f="model" dir="auto"></select></label>
-            <label class="gec-filter" data-fwrap="channel"><span>Channel</span><select data-f="channel">
-              <option value="">All channels</option>${CHANNELS.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select></label>
-            <button type="button" class="gec-btn" data-act="reset">Reset</button>
-            <span class="gec-filter-note" data-el="note"></span>
-          </div>
         </header>
 
         <section class="gec-kpis sc-kpis" data-el="kpis" style="--kpi-count:8">
@@ -430,6 +418,19 @@
           ${kpiShell("prevProforma", "Pro-Forma · last period", "var(--gec-muted)", true)}
           ${kpiShell("top", "Top Channel", "var(--gec-so)", true)}
         </section>
+
+        <div class="gec-filters gec-surface">
+          <label class="gec-filter" data-fwrap="date"><span>Date</span>
+            <select data-f="preset" aria-label="Date range">${DATE_PRESETS.map((p) => `<option value="${p.v}">${p.l}</option>`).join("")}</select>
+            <span class="sc-custom" data-el="custom" hidden><input type="date" data-f="from" aria-label="From date" /><em class="gec-to">→</em><input type="date" data-f="to" aria-label="To date" /></span>
+          </label>
+          <label class="gec-filter" data-fwrap="showroom"><span>Showroom</span><select data-f="showroom" dir="auto"></select></label>
+          <label class="gec-filter" data-fwrap="model"><span>Model</span><select data-f="model" dir="auto"></select></label>
+          <label class="gec-filter" data-fwrap="channel"><span>Channel</span><select data-f="channel">
+            <option value="">All channels</option>${CHANNELS.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select></label>
+          <button type="button" class="gec-btn" data-act="reset">Reset</button>
+          <span class="gec-filter-note" data-el="note"></span>
+        </div>
 
         <section class="sc-channels">${cards}</section>
 
@@ -510,7 +511,8 @@
   }
 
   function kpiShell(key, label, color, clickable) {
-    return `<div class="gec-kpi gec-surface" style="--k:${color}" data-key="${key}"${clickable ? ` role="button" tabindex="0" data-drill="kpi"` : ""}>
+    const isKey = key === "delivered" || key === "proforma" || key === "ratio" || key === "top";
+    return `<div class="gec-kpi gec-surface${isKey ? " is-key" : ""}" style="--k:${color}" data-key="${key}"${clickable ? ` role="button" tabindex="0" data-drill="kpi"` : ""}>
       <span class="gec-kpi-lab">${esc(label)}</span>
       <span class="gec-kpi-val gec-num">—</span>
       <span class="gec-kpi-sub"></span>
@@ -827,7 +829,7 @@
     afterDatasetsDraw(chart) {
       const { ctx } = chart;
       ctx.save();
-      ctx.font = "600 11px 'Space Grotesk', 'Manrope', sans-serif";
+      ctx.font = "600 12px 'Space Grotesk', 'Manrope', sans-serif";
       ctx.textBaseline = "middle";
       chart.data.datasets.forEach((ds, di) => {
         const meta = chart.getDatasetMeta(di);
@@ -853,6 +855,25 @@
     titleColor: "#e7edf6", bodyColor: "#c9d3e1", padding: 10, boxPadding: 4, usePointStyle: true,
   };
 
+  function chartInk() {
+    const dark = document.body.classList.contains("theme-dark");
+    return dark
+      ? { tick: "#9fb0c8", name: "#eef3fb", grid: "rgba(159,176,200,0.18)", tipBg: "rgba(16,27,46,0.96)", tipTitle: "#eef3fb", tipBody: "#9fb0c8" }
+      : { tick: "#52637c", name: "#0f1b2f", grid: "rgba(82,99,124,0.18)", tipBg: "rgba(255,255,255,0.96)", tipTitle: "#0f1b2f", tipBody: "#52637c" };
+  }
+
+  function applyBarTheme(chart) {
+    if (!chart) return;
+    const ink = chartInk();
+    chart.options.scales.x.grid.color = ink.grid;
+    chart.options.scales.x.ticks.color = ink.tick;
+    chart.options.scales.x.ticks.font = { size: 12 };
+    chart.options.scales.y.ticks.color = ink.name;
+    chart.options.plugins.tooltip.backgroundColor = ink.tipBg;
+    chart.options.plugins.tooltip.titleColor = ink.tipTitle;
+    chart.options.plugins.tooltip.bodyColor = ink.tipBody;
+  }
+
   function renderBar() {
     if (typeof global.Chart === "undefined") return;
     const v = state.view;
@@ -866,6 +887,7 @@
       const [d0, d1] = state.chartBar.data.datasets;
       d0.data = del; d0.backgroundColor = delBg;
       d1.data = pro; d1.backgroundColor = proBg;
+      applyBarTheme(state.chartBar);
       state.chartBar.update();
       return;
     }
@@ -890,8 +912,8 @@
           tooltip: { ...TOOLTIP, callbacks: { footer: () => "click for VINs" } },
         },
         scales: {
-          x: { stacked: true, beginAtZero: true, grid: { color: "rgba(148,163,184,0.08)" }, border: { display: false }, ticks: { color: "#6f7d92", font: { size: 11 }, precision: 0, maxTicksLimit: 7 } },
-          y: { stacked: true, grid: { display: false }, border: { color: "rgba(148,163,184,0.18)" }, ticks: { color: "#c9d3e1", font: { size: 12.5, weight: "600" } } },
+          x: { stacked: true, beginAtZero: true, grid: { color: chartInk().grid }, border: { display: false }, ticks: { color: chartInk().tick, font: { size: 12 }, precision: 0, maxTicksLimit: 7 } },
+          y: { stacked: true, grid: { display: false }, border: { color: "rgba(148,163,184,0.18)" }, ticks: { color: chartInk().name, font: { size: 12.5, weight: "600" } } },
         },
         onClick: (_e, els) => {
           if (!els.length) return;
@@ -925,6 +947,10 @@
       ds.backgroundColor = empty ? ["rgba(148,163,184,0.12)"] : bg;
       ds.offset = empty ? [0] : offset;
       state.chartRing.data.labels = empty ? ["No deliveries"] : CHANNELS.map((c) => c.title);
+      const ink = chartInk();
+      state.chartRing.options.plugins.tooltip.backgroundColor = ink.tipBg;
+      state.chartRing.options.plugins.tooltip.titleColor = ink.tipTitle;
+      state.chartRing.options.plugins.tooltip.bodyColor = ink.tipBody;
       state.chartRing.update();
       return;
     }
@@ -1348,6 +1374,12 @@
       build(host);
     }
     state.ctx = ctx || {};
+    const regionEl = $el("region");
+    if (regionEl && global.ReportSheetAuth && ReportSheetAuth.regionInfo) {
+      const regionId = ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
+      const info = ReportSheetAuth.regionInfo(regionId || "esal");
+      if (info && info.city) regionEl.textContent = info.city;
+    }
     const empty = $el("empty");
     if (!source || !source.rows || !source.rows.length) {
       empty.hidden = false;
@@ -1377,6 +1409,24 @@
       const em = state.root.querySelector(`.sc-card[data-ch="${c.id}"] .sc-card-title em`);
       if (em) em.textContent = c.sub;
     });
+  }
+
+  if (global.MutationObserver) {
+    const watchTheme = () => {
+      if (!document.body) return;
+      new MutationObserver(() => {
+        if (state.chartBar) { applyBarTheme(state.chartBar); state.chartBar.update("none"); }
+        if (state.chartRing) {
+          const ink = chartInk();
+          state.chartRing.options.plugins.tooltip.backgroundColor = ink.tipBg;
+          state.chartRing.options.plugins.tooltip.titleColor = ink.tipTitle;
+          state.chartRing.options.plugins.tooltip.bodyColor = ink.tipBody;
+          state.chartRing.update("none");
+        }
+      }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    };
+    if (document.body) watchTheme();
+    else document.addEventListener("DOMContentLoaded", watchTheme);
   }
 
   global.SalesControl = { render, prepare, state, CHANNELS, CHANNEL_SETS, setChannelSubs };
