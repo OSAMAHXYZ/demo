@@ -1,0 +1,237 @@
+/* Plan Tracker · shared report colours and Daily Target layout. */
+
+body.pt-wide-mode #panel-plantracker,
+body.live-app.pt-wide-mode #panel-plantracker {
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  padding-bottom: 72px !important;
+}
+
+body.pt-wide-mode #pt-empty,
+body.pt-wide-mode #pt-empty h2,
+body.pt-wide-mode #pt-empty p,
+body.pt-wide-mode #pt-empty li {
+  color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+}
+
+#pt-dash.pt-tower,
+#pt-dash.pt-tower.is-dark,
+#pt-dash.pt-tower.is-wide:not([hidden]) {
+  --pt-bg: var(--rs-bg);
+  --pt-card: var(--rs-panel);
+  --pt-card-soft: var(--rs-bg);
+  --pt-text: var(--rs-text);
+  --pt-text-2: var(--rs-soft);
+  --pt-muted: var(--rs-soft);
+  --pt-line: var(--rs-line);
+  --pt-green: var(--rs-good);
+  --pt-orange: var(--rs-near);
+  --pt-red: var(--rs-toyota);
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  gap: 12px !important;
+  padding: 12px 14px 72px !important;
+}
+
+body.pt-wide-mode #pt-dash.pt-tower .pt-top {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  grid-template-areas:
+    "brand kpis"
+    "filters filters";
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+body.pt-wide-mode #pt-dash .pt-top-copy {
+  grid-area: brand;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.pt-wide-mode #pt-dash .pt-eye,
+body.pt-wide-mode #pt-dash .pt-sub,
+body.pt-wide-mode #pt-dash .pt-region {
+  margin: 0;
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.pt-wide-mode #pt-dash.pt-tower h2 {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.pt-wide-mode #pt-dash .pt-actions {
+  grid-area: filters;
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px;
+}
+
+body.pt-wide-mode #pt-dash .pt-exit {
+  display: none !important;
+}
+
+body.pt-wide-mode #pt-dash #pt-refresh {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.pt-wide-mode #pt-dash .pt-kpis,
+#pt-dash.pt-tower .pt-kpis,
+#pt-dash.pt-tower.is-wide .pt-kpis {
+  grid-area: kpis !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  height: auto !important;
+  min-height: 88px !important;
+}
+
+#pt-dash.pt-tower .pt-kpi:nth-child(n+5) {
+  display: none !important;
+}
+
+#pt-dash.pt-tower .pt-kpi,
+#pt-dash.pt-tower.is-dark .pt-kpi {
+  min-height: 88px;
+  padding: 12px 14px !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-top: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+#pt-dash.pt-tower .pt-kpi span,
+#pt-dash.pt-tower .pt-kpi em,
+#pt-dash.pt-tower .pt-kpi b {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+#pt-dash.pt-tower .pt-kpi strong,
+#pt-dash.pt-tower .pt-tone-delivered strong,
+#pt-dash.pt-tower .pt-tone-proforma strong {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+}
+
+body.pt-wide-mode #pt-dash.pt-tower .pt-filters,
+#pt-dash.pt-tower.is-dark .pt-filters {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+#pt-dash.pt-tower .pt-filters select,
+#pt-dash.pt-tower .pt-filters input,
+#pt-dash.pt-tower .pt-actions input {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+#pt-dash.pt-tower .pt-mode button.is-on,
+#pt-dash.pt-tower .pt-tabs button.is-on {
+  background: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+#pt-dash.pt-tower .pt-card,
+#pt-dash.pt-tower.is-dark .pt-card,
+#pt-dash.pt-tower .pt-register,
+#pt-dash.pt-tower .pt-scroll,
+#pt-dash.pt-tower .pt-chart {
+  background: var(--rs-panel) !important;
+  border-color: var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+#pt-dash.pt-tower h3,
+#pt-dash.pt-tower.is-dark h3 {
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+}
+
+#pt-dash.pt-tower table th,
+#pt-dash.pt-tower table td,
+#pt-dash.pt-tower .pt-table th,
+#pt-dash.pt-tower .pt-table td,
+#pt-dash.pt-tower .bas-table th,
+#pt-dash.pt-tower .bas-table td {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+#pt-dash.pt-tower table th,
+#pt-dash.pt-tower .pt-table th,
+#pt-dash.pt-tower .bas-table th {
+  position: sticky !important;
+  top: 0;
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+}
+
+#pt-dash.pt-tower table td:nth-child(n+2) {
+  text-align: right;
+}
+
+@media (max-width: 1100px) {
+  body.pt-wide-mode #pt-dash.pt-tower .pt-top {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "brand"
+      "kpis"
+      "filters";
+  }
+
+  body.pt-wide-mode #pt-dash .pt-actions,
+  body.pt-wide-mode #pt-dash.pt-tower .pt-filters {
+    flex-wrap: wrap;
+  }
+
+  #pt-dash.pt-tower .pt-kpis,
+  #pt-dash.pt-tower.is-wide .pt-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  body.pt-wide-mode #pt-dash.pt-tower h2,
+  #pt-dash.pt-tower .pt-kpi strong {
+    font-size: 22px !important;
+  }
+}
