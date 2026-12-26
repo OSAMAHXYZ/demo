@@ -1,0 +1,304 @@
+/* Admin Push · shared report colours and Daily Target layout. */
+
+html:has(body.live-app.admin-page),
+html:has(body.live-app.admin-page.toyota-theme),
+html body.live-app.admin-page,
+html body.live-app.admin-page.toyota-theme {
+  --bg: var(--rs-bg) !important;
+  --surface: var(--rs-panel) !important;
+  --surface-2: var(--rs-panel) !important;
+  --sunk: var(--rs-bg) !important;
+  --raise: var(--rs-panel) !important;
+  --line: var(--rs-line) !important;
+  --line-2: var(--rs-line) !important;
+  --ink: var(--rs-text) !important;
+  --ink-2: var(--rs-soft) !important;
+  --muted: var(--rs-soft) !important;
+  --ok: var(--rs-good) !important;
+  --warn: var(--rs-near) !important;
+  --bad: var(--rs-low) !important;
+  --accent: var(--rs-toyota) !important;
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  color-scheme: light;
+}
+
+html body.live-app.admin-page.theme-dark,
+html body.live-app.admin-page.toyota-theme.theme-dark {
+  color-scheme: dark;
+}
+
+html body.live-app.admin-page.toyota-theme .app-frame,
+html body.live-app.admin-page.toyota-theme .app-main,
+html body.live-app.admin-page.toyota-theme .app-content,
+html body.live-app.admin-page.toyota-theme .shell {
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+}
+
+html body.live-app.admin-page.toyota-theme .app-sidebar {
+  background: var(--rs-panel) !important;
+  border-right: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+html body.live-app.admin-page.toyota-theme .sidebar-brand strong,
+html body.live-app.admin-page.toyota-theme .side-nav-label,
+html body.live-app.admin-page.toyota-theme .sidebar-user-meta strong,
+html body.live-app.admin-page.toyota-theme .side-nav-item {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 13px !important;
+}
+
+html body.live-app.admin-page.toyota-theme .sidebar-brand span,
+html body.live-app.admin-page.toyota-theme .sidebar-section-label,
+html body.live-app.admin-page.toyota-theme .sidebar-user-meta span {
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme .side-nav-item {
+  background: transparent !important;
+}
+
+html body.live-app.admin-page.toyota-theme .side-nav-item.active,
+html body.live-app.admin-page.toyota-theme .sidebar-tabs .tab.side-nav-item.active,
+html body.live-app.admin-page.toyota-theme .tab.active,
+html body.live-app.admin-page.toyota-theme .side-nav-item.active .side-nav-icon,
+html body.live-app.admin-page.toyota-theme .side-nav-item.active .side-nav-label {
+  background: var(--rs-toyota) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+html body.live-app.admin-page.toyota-theme .sidebar-user-card {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+html body.live-app.admin-page.toyota-theme .app-topbar {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  grid-template-areas:
+    "titles kpis"
+    "filters filters";
+  gap: 12px;
+  align-items: stretch;
+  background: var(--rs-bg) !important;
+  border-bottom: 1px solid var(--rs-line) !important;
+  padding: 12px 14px !important;
+  color: var(--rs-text) !important;
+}
+
+html body.live-app.admin-page.toyota-theme .app-topbar-left {
+  grid-area: titles;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+html body.live-app.admin-page.toyota-theme .app-page-title {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+html body.live-app.admin-page.toyota-theme .app-topbar-eyebrow,
+html body.live-app.admin-page.toyota-theme .admin-region,
+html body.live-app.admin-page.toyota-theme .work-region-wrap {
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis {
+  grid-area: kpis;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis .pbi-kpi:nth-child(4),
+html body.live-app.admin-page.toyota-theme #admin-kpis .pbi-kpi:nth-child(5),
+html body.live-app.admin-page.toyota-theme #admin-kpis .pbi-kpi:nth-child(7) {
+  display: none !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis .pbi-kpi,
+html body.live-app.admin-page.toyota-theme .card,
+html body.live-app.admin-page.toyota-theme .admin-section-card,
+html body.live-app.admin-page.toyota-theme .slot,
+html body.live-app.admin-page.toyota-theme .slot.loaded,
+html body.live-app.admin-page.toyota-theme .slot.is-loaded,
+html body.live-app.admin-page.toyota-theme .pbi-slicer,
+html body.live-app.admin-page.toyota-theme .pbi-viz {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis .lab,
+html body.live-app.admin-page.toyota-theme .hint,
+html body.live-app.admin-page.toyota-theme .admin-lead,
+html body.live-app.admin-page.toyota-theme .admin-section-tag,
+html body.live-app.admin-page.toyota-theme .slot .ar,
+html body.live-app.admin-page.toyota-theme .slot .meta,
+html body.live-app.admin-page.toyota-theme .foot {
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis .val,
+html body.live-app.admin-page.toyota-theme h2,
+html body.live-app.admin-page.toyota-theme h3,
+html body.live-app.admin-page.toyota-theme .slot h3,
+html body.live-app.admin-page.toyota-theme .slot .meta b,
+html body.live-app.admin-page.toyota-theme .admin-lead b {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+}
+
+html body.live-app.admin-page.toyota-theme #admin-kpis .val {
+  font-size: 28px !important;
+}
+
+html body.live-app.admin-page.toyota-theme .app-topbar-actions,
+html body.live-app.admin-page.toyota-theme .top-actions {
+  grid-area: filters !important;
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 8px;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 8px 10px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px;
+}
+
+html body.live-app.admin-page.toyota-theme .btn,
+html body.live-app.admin-page.toyota-theme .app-topbar .btn,
+html body.live-app.admin-page.toyota-theme input,
+html body.live-app.admin-page.toyota-theme select,
+html body.live-app.admin-page.toyota-theme textarea {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme .btn-primary,
+html body.live-app.admin-page.toyota-theme .app-topbar .btn-primary,
+html body.live-app.admin-page.toyota-theme #push-btn,
+html body.live-app.admin-page.toyota-theme #push-btn-2,
+html body.live-app.admin-page.toyota-theme #push-btn-3,
+html body.live-app.admin-page.toyota-theme #ytd-tg-push {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+html body.live-app.admin-page.toyota-theme .status,
+html body.live-app.admin-page.toyota-theme .status.ok {
+  color: var(--rs-good) !important;
+  -webkit-text-fill-color: var(--rs-good) !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme table th,
+html body.live-app.admin-page.toyota-theme table td,
+html body.live-app.admin-page.toyota-theme .allocation-plan-table th,
+html body.live-app.admin-page.toyota-theme .allocation-plan-table td {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+html body.live-app.admin-page.toyota-theme table th,
+html body.live-app.admin-page.toyota-theme .allocation-plan-table th {
+  position: sticky !important;
+  top: 0;
+  background: var(--rs-bg) !important;
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+}
+
+html body.live-app.admin-page.toyota-theme table td.num,
+html body.live-app.admin-page.toyota-theme table th.num,
+html body.live-app.admin-page.toyota-theme .allocation-plan-table td input {
+  text-align: right !important;
+}
+
+html body.live-app.admin-page.toyota-theme .ytd-tg-grid,
+html body.live-app.admin-page.toyota-theme .target-grid {
+  color: var(--rs-text) !important;
+}
+
+html body.live-app.admin-page.toyota-theme .ytd-tg-grid label,
+html body.live-app.admin-page.toyota-theme .target-grid label,
+html body.live-app.admin-page.toyota-theme .ytd-tg-grid span,
+html body.live-app.admin-page.toyota-theme .target-grid span {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  white-space: normal !important;
+  font-size: 12px !important;
+}
+
+html body.live-app.admin-page.toyota-theme .rg-work-banner.is-on {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-near) !important;
+  color: var(--rs-text) !important;
+}
+
+@media (max-width: 1400px) {
+  html body.live-app.admin-page.toyota-theme .app-topbar-actions,
+  html body.live-app.admin-page.toyota-theme .top-actions {
+    flex-wrap: wrap !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  html body.live-app.admin-page.toyota-theme .app-topbar {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "titles"
+      "kpis"
+      "filters";
+  }
+
+  html body.live-app.admin-page.toyota-theme #admin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  html body.live-app.admin-page.toyota-theme .app-topbar-actions,
+  html body.live-app.admin-page.toyota-theme .top-actions {
+    flex-wrap: wrap !important;
+  }
+}
+
+@media (max-width: 640px) {
+  html body.live-app.admin-page.toyota-theme .app-page-title,
+  html body.live-app.admin-page.toyota-theme #admin-kpis .val {
+    font-size: 22px !important;
+  }
+}

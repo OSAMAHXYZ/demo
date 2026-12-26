@@ -929,6 +929,8 @@
       color:#eef2f8 !important;
     }
   </style>
+  <link rel="stylesheet" href="report-theme.css?v=20261226rs1" />
+  <link rel="stylesheet" href="admin-theme.css?v=20261226adm5" />
 </head>
 <body class="live-app admin-page toyota-theme">
   <div class="app-frame">
@@ -1027,27 +1029,29 @@
           <div class="app-topbar-titles">
             <p class="app-topbar-eyebrow" id="admin-eyebrow">TOYOTA · ALJ MOTORS</p>
             <h1 class="app-page-title">Admin Push</h1>
+            <p class="admin-region" data-rs-region>Jeddah</p>
           </div>
+        </div>
+        <div class="top-actions app-topbar-actions">
           <label class="work-region-wrap" id="work-region-wrap" hidden>
             Working in
             <select id="work-region-select" aria-label="Working in region"></select>
           </label>
-        </div>
-        <div class="top-actions app-topbar-actions">
           <span class="status" id="status">Ready</span>
           <span class="status ok" id="admin-mode-badge">ADMIN</span>
           <a class="btn" href="index.html">Live report</a>
           <button type="button" class="btn" id="discard-draft-btn" hidden title="Throw away uploads / changes that were not pushed and show the live files again">Discard draft</button>
           <button type="button" class="btn" id="clear-files-btn" disabled title="Empties the slots here · live files are only cleared when you click Push to live">Clear files</button>
           <button type="button" class="btn" id="eom-btn" title="Download every pushed sheet in one Excel, then remove Delivered + Cancelled Lexus and Toyota B2C orders">End of month</button>
+          <button type="button" class="btn" id="admin-theme-toggle" aria-pressed="false">Dark</button>
           <button type="button" class="btn-primary" id="push-btn">Push to live</button>
         </div>
+        <div class="pbi-kpis admin-kpis" id="admin-kpis"></div>
       </header>
 
       <div class="app-content">
   <div class="shell">
     <div class="rg-work-banner" id="rg-work-banner" hidden></div>
-    <div class="pbi-kpis admin-kpis" id="admin-kpis"></div>
 
     <section class="admin-panel" id="panel-uploads">
       <div class="xl-toolbar admin-toolbar">
@@ -3526,5 +3530,33 @@
   }
 </script>
 
+<script>
+(function () {
+  var KEY = "report_sheet_theme_v1";
+  var btn = document.getElementById("admin-theme-toggle");
+  function apply(dark) {
+    document.body.classList.toggle("theme-dark", dark);
+    if (btn) {
+      btn.textContent = dark ? "Light" : "Dark";
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    }
+    try { localStorage.setItem(KEY, dark ? "dark" : "light"); } catch (e) {}
+  }
+  var dark = false;
+  try { dark = localStorage.getItem(KEY) === "dark"; } catch (e) {}
+  apply(dark);
+  if (btn) btn.addEventListener("click", function () {
+    apply(!document.body.classList.contains("theme-dark"));
+  });
+  var region = document.querySelector("[data-rs-region]");
+  var sel = document.getElementById("work-region-select");
+  function paintRegion() {
+    if (!region) return;
+    region.textContent = sel && sel.value === "jubail" ? "Jubail" : "Jeddah";
+  }
+  paintRegion();
+  if (sel) sel.addEventListener("change", paintRegion);
+})();
+</script>
 </body>
 </html>
