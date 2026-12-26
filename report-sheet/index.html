@@ -1988,6 +1988,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       }
     }
   </style>
+  <link rel="stylesheet" href="report-theme.css?v=20261226sales8" />
+  <link rel="stylesheet" href="sales-dashboard-theme.css?v=20261226sales8" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -2105,9 +2107,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
             <div class="sr-brand-copy">
               <p class="sr-eyebrow">Sales Performance</p>
               <h2 class="sr-title">Sales Dashboard</h2>
+              <p class="sr-region" id="sr-region-label">Jeddah</p>
               <p class="sr-sub">Track performance, manage targets, and drive results.</p>
             </div>
           </div>
+          <div class="sr-kpi-mock" id="sr-pbi-kpis" aria-live="polite"></div>
+        </div>
           <div class="sr-dash-toolbar" role="toolbar" aria-label="Sales dashboard controls">
             <div class="sr-live-state" title="Data from the latest Admin Push">
               <span class="sr-live-pill"><i aria-hidden="true"></i>LIVE</span>
@@ -2174,7 +2179,6 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
               <div class="sr-nav-menu" id="sr-nav-menu" role="menu" hidden></div>
             </div>
           </div>
-        </div>
 
         <div class="sr-hidden-fields" aria-hidden="true">
           <input type="search" id="sr-search" value="" tabindex="-1" />
@@ -2203,8 +2207,6 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
           </aside>
 
           <div class="sr-dash-main">
-            <div class="sr-kpi-mock" id="sr-pbi-kpis" aria-live="polite"></div>
-
             <div class="sr-mock-grid">
               <article class="sr-mock-card sr-mock-perf is-summary-only sr-tap" data-chart-id="chart-sr-perf" data-expand="chart-sr-perf" role="button" tabindex="0" aria-label="Open Performance wide view">
                 <div class="sr-mock-card-head">
@@ -12345,8 +12347,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       }
       return "";
     };
-    el.innerHTML = cards.map((c) => `
-      <div class="sr-kpi-card tone-${c.tone || "neutral"}${c.over ? " is-over" : c.ok ? " is-ok" : ""}${c.highlight ? " is-daily" : ""}">
+    el.innerHTML = cards.map((c, i) => `
+      <div class="sr-kpi-card tone-${c.tone || "neutral"}${c.over ? " is-over" : c.ok ? " is-ok" : ""}${c.highlight ? " is-daily" : ""}${i < 4 ? " is-key" : ""}">
         <div class="sr-kpi-top">
           <span class="sr-kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24">${SR_KPI_ICONS[c.ico] || ""}</svg></span>
           <span class="sr-kpi-lab">${c.lab}</span>
@@ -25287,6 +25289,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (saved === "dark" || saved === "light") initial = saved;
     } catch { /* ignore */ }
     apply(initial);
+    const regionEl = document.getElementById("sr-region-label");
+    if (regionEl && window.ReportSheetAuth && ReportSheetAuth.regionInfo) {
+      const regionId = ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
+      const info = ReportSheetAuth.regionInfo(regionId || "esal");
+      if (info && info.city) regionEl.textContent = info.city;
+    }
     if (btn) {
       btn.addEventListener("click", () => {
         apply(document.body.classList.contains("theme-dark") ? "light" : "dark");

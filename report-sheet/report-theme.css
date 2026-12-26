@@ -1,0 +1,27 @@
+/* Shared report-sheet colours. Other dashboards read these tokens. */
+:root,
+body.live-app {
+  --rs-bg: #f3f6fb;
+  --rs-panel: #ffffff;
+  --rs-line: #d8e1ee;
+  --rs-text: #0f1b2f;
+  --rs-soft: #52637c;
+  --rs-good: #047857;
+  --rs-near: #a15c00;
+  --rs-low: #c8102e;
+  --rs-toyota: #eb0a1e;
+  --rs-font: Manrope, "Segoe UI", sans-serif;
+  --rs-display: "Space Grotesk", Manrope, sans-serif;
+}
+
+body.live-app.theme-dark,
+body.theme-dark {
+  --rs-bg: #0a1220;
+  --rs-panel: #101b2e;
+  --rs-line: #22314a;
+  --rs-text: #eef3fb;
+  --rs-soft: #9fb0c8;
+  --rs-good: #34d399;
+  --rs-near: #fbbf24;
+  --rs-low: #ff5c6c;
+}

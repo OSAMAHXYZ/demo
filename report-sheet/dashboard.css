@@ -9993,17 +9993,17 @@ button.bas-day-ops-metric.bad { border-top: 3px solid #eb0a1e; }
   box-shadow: none;
   -webkit-overflow-scrolling: touch;
 }
-.sr-sched-table th {
-  background: #f1f5f9 !important;
+body:not(.theme-dark) .sr-sched-table th {
+  background: #f1f5f9;
   color: #475569;
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.sr-sched-table th.col-yellow,
-.sr-sched-table td.col-yellow { background: #faf4e4 !important; }
-.sr-sched-table th.col-pink,
-.sr-sched-table td.col-pink { background: #fff1f2 !important; }
+body:not(.theme-dark) .sr-sched-table th.col-yellow,
+body:not(.theme-dark) .sr-sched-table td.col-yellow { background: #faf4e4; }
+body:not(.theme-dark) .sr-sched-table th.col-pink,
+body:not(.theme-dark) .sr-sched-table td.col-pink { background: #fff1f2; }
 .sr-sched-table .emp-hint { color: #2563eb; }
 .sr-status {
   display: inline-flex;

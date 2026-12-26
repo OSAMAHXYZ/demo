@@ -553,7 +553,7 @@
   font-size: 0.84rem !important;
 }
 
-.live-app.toyota-theme th {
+.live-app.toyota-theme:not(.theme-dark) th {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -568,7 +568,7 @@
   white-space: nowrap;
 }
 
-.live-app.toyota-theme td {
+.live-app.toyota-theme:not(.theme-dark) td {
   padding: 0.65rem 0.75rem !important;
   border-bottom: 1px solid var(--eu-line-soft) !important;
   color: var(--eu-ink-soft) !important;

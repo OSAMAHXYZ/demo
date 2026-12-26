@@ -85,11 +85,11 @@ body.sr-mode #panel-salesreport {
 #panel-salesreport .sr-emp-rail,
 #panel-salesreport .sr-kpi-card,
 #panel-salesreport .sr-mock-card {
-  background: linear-gradient(180deg, var(--sr-panel-2) 0%, var(--sr-panel) 100%) !important;
-  border: 1px solid var(--sr-line) !important;
-  border-radius: var(--sr-radius) !important;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 28px rgba(0, 0, 0, 0.28) !important;
-  color: var(--sr-text) !important;
+  background: linear-gradient(180deg, var(--sr-panel-2) 0%, var(--sr-panel) 100%);
+  border: 1px solid var(--sr-line);
+  border-radius: var(--sr-radius);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 28px rgba(0, 0, 0, 0.28);
+  color: var(--sr-text);
 }
 
 #panel-salesreport .sr-name-list::-webkit-scrollbar { width: 6px; }
