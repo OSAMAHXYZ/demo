@@ -1,0 +1,267 @@
+/* BO Errors · shared report colours and Daily Target layout.
+   Numbers still come from the existing error renderer. */
+
+body.boe-mode #panel-boerrors {
+  --boe-bg: var(--rs-bg);
+  --boe-card: var(--rs-panel);
+  --boe-card-2: var(--rs-panel);
+  --boe-line: var(--rs-line);
+  --boe-text: var(--rs-text);
+  --boe-muted: var(--rs-soft);
+  --boe-red: var(--rs-low);
+  --boe-orange: var(--rs-near);
+  --boe-green: var(--rs-good);
+  --boe-blue: var(--rs-text);
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  overflow: auto;
+}
+
+body.boe-mode #panel-boerrors #boe-empty,
+body.boe-mode #panel-boerrors #boe-empty h2,
+body.boe-mode #panel-boerrors #boe-empty p,
+body.boe-mode #panel-boerrors #boe-empty li,
+body.boe-mode #panel-boerrors #boe-empty a {
+  color: var(--rs-text) !important;
+}
+
+body.boe-mode #boe-dash.boe-tower {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  gap: 12px;
+  color: var(--rs-text) !important;
+  min-height: 0;
+}
+
+body.boe-mode #boe-dash .boe-top {
+  display: contents !important;
+}
+
+body.boe-mode #boe-dash .boe-top-brand {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.boe-mode #boe-dash .boe-eye,
+body.boe-mode #boe-dash .boe-sub,
+body.boe-mode #boe-dash .boe-region {
+  margin: 0;
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  font-weight: 700;
+}
+
+body.boe-mode #boe-dash .boe-top h2 {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.boe-mode #boe-dash .boe-top-status,
+body.boe-mode #boe-dash .boe-top-actions {
+  display: none !important;
+}
+
+body.boe-mode #panel-boerrors #boe-dash .boe-kpis {
+  grid-column: 2 / -1;
+  grid-row: 1;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  height: auto !important;
+}
+
+body.boe-mode #boe-dash .boe-kpi {
+  min-height: 88px;
+  padding: 12px 14px !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  color: var(--rs-text) !important;
+  text-align: left;
+}
+
+body.boe-mode #boe-dash .boe-kpi:nth-child(n+5) { display: none !important; }
+
+body.boe-mode #boe-dash .boe-kpi-lab,
+body.boe-mode #boe-dash .boe-kpi-note {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.boe-mode #boe-dash .boe-kpi-val {
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.boe-mode #boe-dash .boe-kpi.is-on {
+  border-color: var(--rs-toyota) !important;
+}
+
+body.boe-mode #boe-dash .boe-filters {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px !important;
+  overflow-x: auto;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+}
+
+body.boe-mode #boe-dash .boe-filters select,
+body.boe-mode #boe-dash .boe-filters input {
+  height: 32px !important;
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.boe-mode #boe-dash #boe-app-refresh {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.boe-mode #boe-dash .boe-employee-card {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+body.boe-mode #boe-dash .boe-breakdown {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
+
+body.boe-mode #boe-dash .boe-split {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  min-height: 0;
+}
+
+body.boe-mode #boe-dash .boe-employee-card,
+body.boe-mode #boe-dash .boe-breakdown,
+body.boe-mode #boe-dash .boe-table-card,
+body.boe-mode #boe-dash .boe-bars-card {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.boe-mode #boe-dash h2,
+body.boe-mode #boe-dash .boe-card-head h2 {
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 16px !important;
+}
+
+body.boe-mode #boe-dash .hint,
+body.boe-mode #boe-dash .boe-schedule-count {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.boe-mode #boe-dash .table-wrap,
+body.boe-mode #boe-dash #boe-table-wrap {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.live-app.toyota-theme.boe-mode #boe-dash table th,
+body.live-app.toyota-theme.boe-mode #boe-dash table td {
+  color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+}
+
+body.live-app.toyota-theme.boe-mode #boe-dash table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+}
+
+body.live-app.toyota-theme.boe-mode #boe-dash table td,
+body.live-app.toyota-theme.boe-mode #boe-dash table th,
+body.live-app.toyota-theme.boe-mode #boe-dash .boe-cell {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  max-width: none !important;
+}
+
+body.live-app.toyota-theme.boe-mode #boe-dash table td:nth-child(n+4),
+body.live-app.toyota-theme.boe-mode #boe-dash table th:nth-child(n+4) {
+  text-align: right;
+}
+
+body.boe-mode #boe-dash .boe-sev,
+body.boe-mode #boe-dash .boe-flag,
+body.boe-mode #boe-dash .aa-sfx {
+  white-space: nowrap !important;
+}
+
+@media (max-width: 1100px) {
+  body.boe-mode #boe-dash.boe-tower {
+    display: flex !important;
+    flex-direction: column;
+  }
+
+  body.boe-mode #boe-dash .boe-top {
+    display: flex !important;
+  }
+
+  body.boe-mode #panel-boerrors #boe-dash .boe-kpis {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  body.boe-mode #boe-dash .boe-kpi:nth-child(n) {
+    display: flex !important;
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  body.boe-mode #boe-dash .boe-filters {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  body.boe-mode #panel-boerrors {
+    padding-bottom: 72px !important;
+  }
+
+  body.boe-mode #boe-dash .boe-top h2,
+  body.boe-mode #boe-dash .boe-kpi-val {
+    font-size: 22px !important;
+  }
+
+  body.boe-mode #panel-boerrors #boe-dash .boe-kpis {
+    grid-template-columns: 1fr !important;
+  }
+}
