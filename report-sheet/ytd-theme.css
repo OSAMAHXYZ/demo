@@ -1,0 +1,433 @@
+/* YTD Sales · shared report colours and Daily Target layout. */
+
+body.ytd-mode #panel-ytdsales,
+body.live-app.ytd-mode #panel-ytdsales,
+#panel-ytdsales {
+  --sr-bg: var(--rs-bg);
+  --sr-panel: var(--rs-panel);
+  --sr-panel-2: var(--rs-panel);
+  --sr-panel-hover: var(--rs-bg);
+  --sr-line: var(--rs-line);
+  --sr-line-2: var(--rs-line);
+  --sr-text: var(--rs-text);
+  --sr-muted: var(--rs-soft);
+  --sr-dim: var(--rs-soft);
+  --sr-green: var(--rs-good);
+  --sr-amber: var(--rs-near);
+  --sr-red: var(--rs-toyota);
+  --sr-red-2: var(--rs-low);
+  --sr-blue: var(--rs-toyota);
+  --sr-blue-2: var(--rs-soft);
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  padding-bottom: 72px !important;
+  overflow: auto !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-top,
+body.live-app.ytd-mode #panel-ytdsales .ytd-top {
+  background: var(--rs-panel) !important;
+  border-bottom: 1px solid var(--rs-line) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-brand strong,
+body.ytd-mode #panel-ytdsales .ytd-updated strong,
+body.live-app.ytd-mode #panel-ytdsales .ytd-brand strong {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-brand span,
+body.ytd-mode #panel-ytdsales .ytd-updated,
+body.ytd-mode #panel-ytdsales .ytd-kicker,
+body.ytd-mode #panel-ytdsales .ytd-sub,
+body.ytd-mode #panel-ytdsales .ytd-region {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-tabs button {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-tabs button.is-active {
+  background: var(--rs-toyota) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  box-shadow: none !important;
+}
+
+body.ytd-mode #panel-ytdsales #ytd-refresh,
+body.ytd-mode #panel-ytdsales .ytd-save-btn {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-exit {
+  display: none !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-sheet,
+body.live-app.ytd-mode #panel-ytdsales .ytd-sheet {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  grid-template-areas:
+    "hero annual"
+    "year year"
+    "months months"
+    "trend trend";
+  grid-template-rows: auto auto auto auto !important;
+  gap: 12px !important;
+  padding: 12px 14px 96px !important;
+  overflow: visible !important;
+  flex: none !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-hero {
+  grid-area: hero;
+  display: flex !important;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-kicker,
+body.ytd-mode #panel-ytdsales .ytd-sub,
+body.ytd-mode #panel-ytdsales .ytd-region {
+  display: block !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-title,
+body.live-app.ytd-mode #panel-ytdsales .ytd-title {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  white-space: normal !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-year {
+  grid-area: year;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px;
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-year select {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-annual,
+body.live-app.ytd-mode #panel-ytdsales .ytd-annual {
+  grid-area: annual;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-annual .ytd-kpi:nth-child(n+5) {
+  display: none !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-kpi,
+body.ytd-mode #panel-ytdsales .ytd-card,
+body.ytd-mode #panel-ytdsales .ytd-trend,
+body.ytd-mode #panel-ytdsales .ytd-detail,
+body.live-app #panel-ytdsales .ytd-kpi,
+body.live-app #panel-ytdsales .ytd-card,
+body.live-app #panel-ytdsales .ytd-trend {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-kpi span,
+body.ytd-mode #panel-ytdsales .ytd-kpi em,
+body.ytd-mode #panel-ytdsales .ytd-card-metrics em,
+body.ytd-mode #panel-ytdsales .ytd-card-name small,
+body.ytd-mode #panel-ytdsales .ytd-trend-head span,
+body.ytd-mode #panel-ytdsales .ytd-gap {
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-kpi strong,
+body.ytd-mode #panel-ytdsales .ytd-card-name strong,
+body.ytd-mode #panel-ytdsales .ytd-card-metrics b,
+body.ytd-mode #panel-ytdsales .ytd-card.is-past .ytd-card-name strong,
+body.ytd-mode #panel-ytdsales .ytd-card.is-past .ytd-card-metrics b,
+body.ytd-mode #panel-ytdsales .ytd-card-metrics .is-actual b,
+body.ytd-mode #panel-ytdsales .ytd-card-metrics .is-ach b,
+body.ytd-mode #panel-ytdsales .ytd-trend-head h3,
+body.ytd-mode #panel-ytdsales .ytd-detail h3,
+body.ytd-mode #panel-ytdsales .ytd-detail h4,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis strong {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-kpi strong {
+  font-size: 28px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-card.is-above .ytd-card-metrics .is-ach b,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis article.is-match strong,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis article.is-pace.is-above strong {
+  color: var(--rs-good) !important;
+  -webkit-text-fill-color: var(--rs-good) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-card.is-below .ytd-card-metrics .is-ach b,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis article.is-miss strong,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis article.is-pace.is-below strong {
+  color: var(--rs-low) !important;
+  -webkit-text-fill-color: var(--rs-low) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-aside,
+body.ytd-mode #panel-ytdsales .ytd-flag,
+body.ytd-mode #panel-ytdsales .ytd-save.is-wait {
+  color: var(--rs-near) !important;
+  -webkit-text-fill-color: var(--rs-near) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-months {
+  grid-area: months;
+  overflow: visible !important;
+  height: auto !important;
+  min-height: 0;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-month-short {
+  display: none !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-live,
+body.ytd-mode #panel-ytdsales .ytd-recon,
+body.ytd-mode #panel-ytdsales .ytd-status,
+body.ytd-mode #panel-ytdsales .ytd-card-metrics em,
+body.ytd-mode #panel-ytdsales .ytd-kpi span {
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-trend {
+  grid-area: trend;
+  min-height: 280px;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-set,
+body.ytd-mode #panel-ytdsales .ytd-text-btn,
+body.ytd-mode #panel-ytdsales .ytd-top-actions button:not(#ytd-refresh):not(.ytd-exit) {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-card.is-open {
+  border-color: var(--rs-toyota) !important;
+  box-shadow: inset 0 0 0 1px var(--rs-toyota) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-detail,
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-detail {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-detail p,
+body.ytd-mode #panel-ytdsales .ytd-month-kpis span,
+body.ytd-mode #panel-ytdsales .ytd-save {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-month-kpis article,
+body.ytd-mode #panel-ytdsales .ytd-table-wrap,
+body.ytd-mode #panel-ytdsales .ytd-inspect {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table,
+body.ytd-mode #panel-ytdsales .ytd-inspect table {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table th,
+body.ytd-mode #panel-ytdsales .ytd-inspect th,
+body.ytd-mode #panel-ytdsales .ytd-table td,
+body.ytd-mode #panel-ytdsales .ytd-inspect td,
+body.ytd-mode #panel-ytdsales .ytd-table tbody tr:nth-child(even) td,
+body.ytd-mode #panel-ytdsales .ytd-table tr.is-below td,
+body.ytd-mode #panel-ytdsales .ytd-table tbody tr:hover td,
+body.ytd-mode #panel-ytdsales .ytd-inspect tbody tr:hover td {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table th,
+body.ytd-mode #panel-ytdsales .ytd-inspect th {
+  position: sticky !important;
+  top: 0;
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table tfoot td {
+  position: sticky !important;
+  bottom: 0;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-weight: 800;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table td:nth-child(n+3),
+body.ytd-mode #panel-ytdsales .ytd-table th:nth-child(n+3),
+body.ytd-mode #panel-ytdsales .ytd-table tfoot td:nth-child(n+3) {
+  text-align: right !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table td:nth-child(2),
+body.ytd-mode #panel-ytdsales .ytd-table th:nth-child(2) {
+  text-align: left !important;
+  white-space: normal !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table input {
+  background: var(--rs-bg) !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  border: 1px solid var(--rs-line) !important;
+  color-scheme: light dark;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-table small {
+  color: var(--rs-near) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales .ytd-ring b {
+  background: var(--rs-panel) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-hero,
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-annual,
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-trend {
+  display: none !important;
+}
+
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-sheet {
+  grid-template-columns: 1fr !important;
+  grid-template-areas:
+    "year"
+    "months" !important;
+  grid-template-rows: auto auto !important;
+}
+
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-detail {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  min-height: calc(100vh - 240px) !important;
+  margin: 0 14px 96px !important;
+  overflow: hidden !important;
+}
+
+body.ytd-mode #panel-ytdsales.is-detail-open .ytd-table-wrap {
+  flex: 1 1 auto !important;
+  min-height: 240px !important;
+}
+
+@media (max-width: 1280px) {
+  body.ytd-mode #panel-ytdsales .ytd-sheet,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-sheet {
+    display: grid !important;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "hero"
+      "annual"
+      "year"
+      "months"
+      "trend";
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-annual,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-annual {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-months,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  body.ytd-mode #panel-ytdsales .ytd-month-long {
+    display: none !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-month-short {
+    display: inline !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-title,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-title,
+  body.ytd-mode #panel-ytdsales .ytd-kpi strong {
+    font-size: 22px !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-annual,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-annual {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-months,
+  body.live-app.ytd-mode #panel-ytdsales .ytd-months {
+    grid-template-columns: 1fr !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-card-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body.ytd-mode #panel-ytdsales .ytd-kpi span,
+  body.ytd-mode #panel-ytdsales .ytd-kpi em {
+    white-space: normal !important;
+    overflow: visible !important;
+  }
+}

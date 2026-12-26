@@ -1996,6 +1996,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="allocation-theme.css?v=20261226alloc8" />
   <link rel="stylesheet" href="reserved-theme.css?v=20261226rv3" />
   <link rel="stylesheet" href="plan-theme.css?v=20261226pt4" />
+  <link rel="stylesheet" href="ytd-theme.css?v=20261226ytd6" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -2543,13 +2544,14 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
           <div>
             <p class="ytd-kicker">Toyota · ALJ · Digital Retail</p>
             <h2 class="ytd-title">YTD Sales</h2>
+            <p class="ytd-region" data-rs-region>Jeddah</p>
             <p class="ytd-sub">Actual is the Sales Raw column V count for each advisor in each month. Monthly targets are pushed from Admin → YTD sales. Ach% = Actual ÷ Target. Open a month to see every advisor.</p>
           </div>
-          <label class="ytd-year">
-            <span>Year</span>
-            <select id="ytd-year" aria-label="YTD year"></select>
-          </label>
         </header>
+        <label class="ytd-year">
+          <span>Year</span>
+          <select id="ytd-year" aria-label="YTD year"></select>
+        </label>
         <div class="ytd-annual" id="ytd-annual"></div>
         <div class="ytd-months" id="ytd-months"></div>
         <section class="ytd-trend" aria-label="Monthly sales chart">
