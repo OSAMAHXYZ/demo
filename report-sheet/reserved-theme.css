@@ -1,0 +1,287 @@
+/* Reserved Vehicles · shared report colours and Daily Target layout. */
+
+body.live-app.rv-mode #panel-reservedvehicles {
+  --rv-card: var(--rs-panel);
+  --rv-solid: var(--rs-panel);
+  --rv-raise: var(--rs-bg);
+  --rv-ink: var(--rs-text);
+  --rv-ink-2: var(--rs-text);
+  --rv-muted: var(--rs-soft);
+  --rv-dim: var(--rs-soft);
+  --rv-line: var(--rs-line);
+  --rv-line-2: var(--rs-line);
+  --rv-ok: var(--rs-good);
+  --rv-bad: var(--rs-low);
+  --rv-amber: var(--rs-near);
+  color: var(--rs-text) !important;
+  background: var(--rs-bg) !important;
+  font-family: var(--rs-font);
+  font-size: 14px;
+  padding-bottom: 72px !important;
+  overflow: auto !important;
+}
+
+body.rv-mode #rv-empty,
+body.rv-mode #rv-empty h2,
+body.rv-mode #rv-empty p,
+body.rv-mode #rv-empty li {
+  color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+}
+
+body.live-app.rv-mode #rv-dash.rv-dash,
+body.live-app.rv-mode #rv-dash.rv-tower {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "hints"
+    "targets"
+    "main";
+  gap: 12px;
+  padding: 12px 14px 72px;
+  overflow: auto !important;
+  color: var(--rs-text) !important;
+  background: transparent !important;
+}
+
+body.live-app.rv-mode #rv-dash .rv-top {
+  display: grid !important;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.8fr);
+  grid-template-areas:
+    "brand kpis"
+    "filters filters";
+  align-items: stretch;
+  gap: 12px;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.live-app.rv-mode #rv-dash .rv-top::after {
+  display: none !important;
+}
+
+body.rv-mode .rv-top-copy {
+  grid-area: brand;
+  padding: 14px 16px;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 14px;
+}
+
+body.live-app.rv-mode #rv-dash .rv-eye,
+body.live-app.rv-mode #rv-dash .rv-sub,
+body.live-app.rv-mode #rv-dash .rv-region {
+  margin: 0;
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  letter-spacing: 0.04em;
+}
+
+body.live-app.rv-mode #rv-dash .rv-title {
+  margin: 2px 0 4px !important;
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+  font-weight: 700 !important;
+}
+
+body.live-app.rv-mode #rv-dash .rv-head-actions {
+  grid-area: filters;
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px;
+}
+
+body.live-app.rv-mode #rv-dash .rv-head-actions select,
+body.live-app.rv-mode #rv-dash .rv-head-actions input {
+  height: 32px !important;
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-refresh {
+  background: var(--rs-toyota) !important;
+  border-color: var(--rs-toyota) !important;
+  color: #fff !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-excel-btn {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+body.live-app.rv-mode #rv-dash .rv-exit {
+  display: none !important;
+}
+
+body.live-app #rv-dash #rv-kpis,
+body.live-app.rv-mode #rv-dash #rv-kpis,
+body.live-app #rv-dash #rv-kpis.rv-ops-kpis {
+  grid-area: kpis;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-kpis .bo-kpi,
+body.live-app #rv-dash .rv-ops-tile {
+  min-height: 88px;
+  padding: 12px 14px !important;
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  border-radius: 12px !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-kpis .lab,
+body.live-app.rv-mode #rv-dash #rv-kpis .rv-ksub,
+body.live-app #rv-dash .rv-ops-tile-lab,
+body.live-app #rv-dash .rv-ops-tile-ar,
+body.live-app #rv-dash .rv-ops-tile-pct,
+body.live-app #rv-dash .rv-ops-tile-cta {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-kpis .val,
+body.live-app #rv-dash .rv-ops-tile-val {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+  font-size: 28px !important;
+}
+
+body.live-app.rv-mode #rv-dash #rv-kpis .rv-tone-live .val { color: var(--rs-good) !important; -webkit-text-fill-color: var(--rs-good) !important; }
+body.live-app.rv-mode #rv-dash #rv-kpis .rv-tone-removed .val { color: var(--rs-low) !important; -webkit-text-fill-color: var(--rs-low) !important; }
+body.live-app.rv-mode #rv-dash #rv-kpis .rv-tone-amber .val { color: var(--rs-near) !important; -webkit-text-fill-color: var(--rs-near) !important; }
+
+body.live-app #rv-dash .rv-ops-card,
+body.live-app #rv-dash .rv-board-card,
+body.rv-mode .rv-board-card {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  box-shadow: none !important;
+}
+
+body.live-app #rv-dash h3,
+body.live-app #rv-dash h4,
+body.live-app.rv-mode #rv-dash .rv-board-h h3 {
+  color: var(--rs-text) !important;
+  font-family: var(--rs-display) !important;
+}
+
+body.live-app #rv-dash .rv-board-h p,
+body.live-app #rv-dash .rv-ops-info {
+  color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+  border-color: var(--rs-line) !important;
+  font-size: 12px !important;
+}
+
+body.live-app.rv-mode #rv-dash table th,
+body.live-app.rv-mode #rv-dash table td,
+body.live-app #rv-dash #rv-team-card table th,
+body.live-app #rv-dash #rv-team-card table td {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  background: var(--rs-panel) !important;
+  font-size: 12px !important;
+  white-space: normal !important;
+}
+
+body.live-app.rv-mode #rv-dash table th,
+body.live-app #rv-dash #rv-team-card table th {
+  position: sticky !important;
+  top: 0;
+  color: var(--rs-soft) !important;
+  -webkit-text-fill-color: var(--rs-soft) !important;
+  background: var(--rs-bg) !important;
+}
+
+body.live-app.rv-mode #rv-dash table td:nth-child(n+2) {
+  text-align: right;
+}
+
+body.live-app #rv-dash input,
+body.live-app #rv-dash select {
+  background: var(--rs-bg) !important;
+  border-color: var(--rs-line) !important;
+  color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.live-app #rv-dash #rv-cancel-hints.rv-ops-hints,
+body.live-app #rv-dash .rv-ops-hints {
+  background: var(--rs-panel) !important;
+  border: 1px solid var(--rs-line) !important;
+  color: var(--rs-text) !important;
+}
+
+body.live-app #rv-dash .rv-ops-hints-head b,
+body.live-app #rv-dash .rv-ops-hint,
+body.live-app #rv-dash .rv-ops-hint > span,
+body.live-app #rv-dash .rv-ops-hint-who,
+body.live-app #rv-dash .rv-ops-hint-next {
+  color: var(--rs-text) !important;
+  -webkit-text-fill-color: var(--rs-text) !important;
+  font-size: 12px !important;
+}
+
+body.live-app #rv-dash .rv-ops-hints-head small {
+  color: var(--rs-soft) !important;
+  font-size: 12px !important;
+}
+
+body.live-app #rv-dash .rv-ops-hint {
+  background: var(--rs-bg) !important;
+  border: 1px solid var(--rs-line) !important;
+}
+
+body.live-app #rv-dash .rv-ops-hint > span {
+  white-space: normal !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 1100px) {
+  body.live-app.rv-mode #rv-dash .rv-top {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "brand"
+      "kpis"
+      "filters";
+  }
+
+  body.live-app.rv-mode #rv-dash .rv-head-actions {
+    flex-wrap: wrap;
+  }
+
+  body.live-app #rv-dash #rv-kpis,
+  body.live-app.rv-mode #rv-dash #rv-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  body.live-app.rv-mode #rv-dash .rv-title,
+  body.live-app.rv-mode #rv-dash #rv-kpis .val {
+    font-size: 22px !important;
+  }
+}
