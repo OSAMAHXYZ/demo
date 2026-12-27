@@ -78,9 +78,20 @@
     try { await idbDelete(ADMIN_DRAFT_KEY); } catch { /* ignore */ }
     try {
       localStorage.removeItem(DATA_PUSH_KEY);
+      localStorage.removeItem(TARGETS_KEY);
+      localStorage.removeItem(TARGETS_PUSH_KEY);
+      localStorage.removeItem(ACCESSORIES_SETTLED_KEY);
+      localStorage.removeItem(ACCESSORIES_SETTLED_PUSH_KEY);
+      localStorage.removeItem(WORKING_DAYS_KEY);
+      localStorage.removeItem(WORKING_DAYS_PUSH_KEY);
+      localStorage.removeItem(CHANNEL_TARGETS_KEY);
+      localStorage.removeItem(ALLOCATION_PLAN_KEY);
+      localStorage.removeItem(ALLOCATION_PLAN_PUSH_KEY);
+      localStorage.removeItem(GEC_SLA_KEY);
       localStorage.removeItem(GEC_CONTROL_KEY);
       localStorage.removeItem(BO_ERROR_RULES_KEY);
       localStorage.removeItem(BOE_BUILTINS_KEY);
+      localStorage.removeItem("ytd-employee-targets");
     } catch { /* ignore */ }
     writeDataRegion(id);
     return true;
@@ -169,6 +180,9 @@
       localStorage.setItem(TARGETS_KEY, JSON.stringify(meta.targets));
       const total = meta.targets.reduce((s, e) => s + (Number(e && e.target) || 0), 0);
       localStorage.setItem(TARGETS_PUSH_KEY, JSON.stringify({ at, total }));
+    } else {
+      localStorage.removeItem(TARGETS_KEY);
+      localStorage.removeItem(TARGETS_PUSH_KEY);
     }
     const settled = Math.max(0, Number(meta.accessoriesSettled) || 0);
     localStorage.setItem(ACCESSORIES_SETTLED_KEY, JSON.stringify({ amount: settled, at }));
@@ -189,17 +203,6 @@
         const name = String(meta.allocationSuffixes[id] == null ? "" : meta.allocationSuffixes[id]).trim().slice(0, 40);
         if (id && name) suffixes[id] = name;
       });
-    } else {
-      try {
-        const prev = JSON.parse(localStorage.getItem(ALLOCATION_PLAN_KEY) || "null");
-        if (prev && prev.suffixes && typeof prev.suffixes === "object") suffixes = prev.suffixes;
-      } catch { /* keep empty */ }
-    }
-    if (!catalog) {
-      try {
-        const prev = JSON.parse(localStorage.getItem(ALLOCATION_PLAN_KEY) || "null");
-        if (prev && Array.isArray(prev.catalog)) catalog = prev.catalog;
-      } catch { /* keep empty */ }
     }
     localStorage.setItem(ALLOCATION_PLAN_KEY, JSON.stringify({ values, suffixes, catalog, at }));
     localStorage.setItem(ALLOCATION_PLAN_PUSH_KEY, JSON.stringify({ at }));
@@ -748,6 +751,8 @@
     startLiveSync,
     workRegion,
     adoptRegion,
+    regionQuery,
+    readDataRegion,
     DATA_REGION_KEY,
     applySettingsToLocalStorage,
   };

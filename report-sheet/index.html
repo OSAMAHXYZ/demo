@@ -25,7 +25,7 @@
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
   <script src="auth.js?v=20261226reg1"></script>
-  <script src="data-store.js?v=20261226reg1"></script>
+  <script src="data-store.js?v=20261227iso1"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
@@ -1946,6 +1946,79 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     html body.live-app.toyota-theme.cp-mode #wait-section {
       display: none !important;
     }
+    html body.live-app.toyota-theme.sc-mode #wait-section { display: none !important; }
+    html body.live-app.toyota-theme.sc-mode > #sales-host:has(.empty-push-card) {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #f3f6fb;
+      overflow: auto;
+    }
+    html body.live-app.toyota-theme.theme-dark.sc-mode > #sales-host:has(.empty-push-card) {
+      background: #0a1220;
+    }
+    html body.live-app.toyota-theme #wait-section.wait-card {
+      background: #fff;
+      border: 1px solid #d8e1ee;
+      border-top: 3px solid #eb0a1e;
+      color: #52637c;
+    }
+    html body.live-app.toyota-theme #wait-section.wait-card h2,
+    html body.live-app.toyota-theme #wait-section.wait-card b,
+    html body.live-app.toyota-theme #wait-section.wait-card strong {
+      color: #0f1b2f !important;
+    }
+    html body.live-app.toyota-theme #wait-section.wait-card a.empty-push-btn {
+      color: #fff !important;
+    }
+    html body.live-app.toyota-theme.theme-dark #wait-section.wait-card {
+      background: #101b2e;
+      border-color: #22314a;
+      color: #9fb0c8;
+    }
+    html body.live-app.toyota-theme.theme-dark #wait-section.wait-card h2,
+    html body.live-app.toyota-theme.theme-dark #wait-section.wait-card b,
+    html body.live-app.toyota-theme.theme-dark #wait-section.wait-card strong {
+      color: #eef3fb !important;
+    }
+    .empty-push-card {
+      margin: 28px auto;
+      max-width: 720px;
+      padding: 22px 24px;
+      background: #fff;
+      border: 1px solid #d8e1ee;
+      border-top: 3px solid #eb0a1e;
+      border-radius: 16px;
+      color: #0f1b2f;
+    }
+    .empty-push-card h2 { margin: 0 0 8px; color: #0f1b2f; font-family: "Space Grotesk", sans-serif; }
+    .empty-push-card p { margin: 0 0 14px; color: #52637c; font-size: 14px; line-height: 1.5; }
+    .empty-push-card b { color: #0f1b2f; }
+    .empty-push-btn, #wait-admin-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background: #eb0a1e;
+      color: #fff !important;
+      text-decoration: none !important;
+      font-weight: 700;
+    }
+    html body.theme-dark .empty-push-card,
+    html body.toyota-theme.theme-dark .empty-push-card {
+      background: #101b2e;
+      border-color: #22314a;
+      color: #eef3fb;
+    }
+    html body.theme-dark .empty-push-card h2,
+    html body.theme-dark .empty-push-card b { color: #eef3fb; }
+    html body.theme-dark .empty-push-card p { color: #9fb0c8; }
     html body.live-app.toyota-theme.cp-mode #dashboard,
     html body.live-app.toyota-theme.cp-mode #dashboard.show {
       margin: 0 !important;
@@ -2069,10 +2142,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
       <div class="app-content">
     <section id="wait-section" class="card wait-card" style="margin-bottom:16px">
-      <h2>Waiting for Admin Push</h2>
+      <h2>Please push data from Admin Push</h2>
       <p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">
-        Open <a href="admin.html">Admin</a>, upload Excel (<b>Sales Raw</b> for Sales Report), set targets, then click <b>Push to live</b>.
-        On this page, click <b>Refresh</b> when you want the latest data (no auto-reload).
+        This region has no pushed files yet. Open Admin Push for <b id="wait-region-name">this region</b>, upload Excel, then click <b>Push to live</b>.
+      </p>
+      <p style="margin:0 0 12px">
+        <a class="btn-primary empty-push-btn" id="wait-admin-btn" href="admin.html">Open Admin Push</a>
       </p>
       <div class="banner load" id="load-banner">Loading pushed workbooks…</div>
       <div class="banner err" id="error-banner"></div>
@@ -4341,32 +4416,63 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     return /^Employee\s*\d+$/i.test(String(name || "").trim());
   }
 
+  function dashRegionId() {
+    try {
+      return (Store.readDataRegion && Store.readDataRegion()) || "esal";
+    } catch {
+      return "esal";
+    }
+  }
+  function usesJeddahRoster() {
+    return dashRegionId() === "esal";
+  }
+  function defaultEmployeesForRegion() {
+    return usesJeddahRoster()
+      ? DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }))
+      : [];
+  }
+  function regionApi(url) {
+    const q = Store.regionQuery ? Store.regionQuery() : "";
+    if (!q) return url;
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + q;
+  }
+  function reservedApiBase() {
+    const id = dashRegionId();
+    if (id === "jubail") return "/api/reserved-orders-jubail";
+    if (id && id !== "esal") return "/api/reserved-orders-" + id;
+    return "/api/reserved-orders";
+  }
+  function normalizeDashEmployee(row, i) {
+    const savedName = String((row && row.name) || "").trim();
+    const fallback = usesJeddahRoster()
+      ? DEFAULT_EMPLOYEES[i].name
+      : (savedName || `Employee ${i + 1}`);
+    const name = !savedName || isPlaceholderName(savedName) ? fallback : savedName;
+    const metaNote = employeeMeta(name).note || "";
+    const vacation = row && row.vacation != null
+      ? !!row.vacation
+      : /vacation/i.test(String((row && row.note) || metaNote));
+    return {
+      id: i + 1,
+      name,
+      target: Math.max(0, Number(row && row.target) || 0),
+      vacation,
+      guestExpCenter: !!(row && row.guestExpCenter),
+    };
+  }
+
   function loadEmployeeTargets() {
     try {
       const raw = localStorage.getItem(TARGETS_KEY);
-      if (!raw) return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
+      if (!raw) return defaultEmployeesForRegion();
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed) || !parsed.length) return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
-      return Array.from({ length: EMPLOYEE_COUNT }, (_, i) => {
-        const row = parsed[i] || {};
-        const savedName = String(row.name || "").trim();
-        const name = !savedName || isPlaceholderName(savedName)
-          ? DEFAULT_EMPLOYEES[i].name
-          : savedName;
-        const metaNote = employeeMeta(name).note || "";
-        const vacation = row.vacation != null
-          ? !!row.vacation
-          : /vacation/i.test(String(row.note || metaNote));
-        return {
-          id: i + 1,
-          name,
-          target: Math.max(0, Number(row.target) || 0),
-          vacation,
-          guestExpCenter: !!row.guestExpCenter,
-        };
-      });
+      if (!Array.isArray(parsed) || !parsed.length) return defaultEmployeesForRegion();
+      if (usesJeddahRoster()) {
+        return Array.from({ length: EMPLOYEE_COUNT }, (_, i) => normalizeDashEmployee(parsed[i] || {}, i));
+      }
+      return parsed.map((row, i) => normalizeDashEmployee(row || {}, i));
     } catch {
-      return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
+      return defaultEmployeesForRegion();
     }
   }
 
@@ -6670,7 +6776,22 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     } else if (hasAnyPushedFiles()) {
       el.textContent = "Some files loaded · Push Sales Raw from Admin for Sales Report.";
     } else {
-      el.textContent = "No workbooks yet · use Admin → Push to live.";
+      el.textContent = "Please push data from Admin Push.";
+    }
+    paintWaitAdminPush();
+  }
+
+  function paintWaitAdminPush() {
+    const regionId = (window.ReportSheetAuth && ReportSheetAuth.readWorkRegion && ReportSheetAuth.readWorkRegion())
+      || dashRegionId();
+    const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
+    const name = (info && (info.city || info.label)) || regionId || "this region";
+    const label = document.getElementById("wait-region-name");
+    if (label) label.textContent = name;
+    const btn = document.getElementById("wait-admin-btn");
+    if (btn) {
+      btn.href = "admin.html";
+      btn.textContent = "Open " + name + " Admin Push";
     }
   }
 
@@ -11345,7 +11466,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     document.querySelectorAll("[data-sr-sheet]").forEach((b) => b.classList.toggle("is-active", b.dataset.srSheet === next));
   }
 
-  const YTD_TARGET_KEY = "ytd-employee-targets";
+  function ytdTargetKey() {
+    return "ytd-employee-targets:" + dashRegionId();
+  }
   let ytdTargets = { months: {} };
   let ytdYear = new Date().getFullYear();
   let ytdOpenMonth = "";
@@ -11358,7 +11481,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
   function ytdLoadLocal() {
     try {
-      const raw = JSON.parse(localStorage.getItem(YTD_TARGET_KEY) || "{}");
+      const raw = JSON.parse(localStorage.getItem(ytdTargetKey()) || (dashRegionId() === "esal" ? localStorage.getItem("ytd-employee-targets") : "") || "{}");
       return raw && raw.months && typeof raw.months === "object" ? { months: raw.months } : { months: {} };
     } catch (e) {
       return { months: {} };
@@ -11366,7 +11489,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
 
   function ytdSaveLocal() {
-    try { localStorage.setItem(YTD_TARGET_KEY, JSON.stringify(ytdTargets)); } catch (e) { /* ignore quota */ }
+    try { localStorage.setItem(ytdTargetKey(), JSON.stringify(ytdTargets)); } catch (e) { /* ignore quota */ }
   }
 
   function ytdSetSaveNote(text, cls) {
@@ -11380,7 +11503,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   async function ytdEnsureTargets(force) {
     if (ytdTargetsLoaded && !force) return;
     try {
-      const res = await fetch("/api/report-sheet/ytd-targets", { cache: "no-store" });
+      const res = await fetch(regionApi("/api/report-sheet/ytd-targets"), { cache: "no-store" });
       if (!res.ok) throw new Error("targets unavailable");
       const data = await res.json();
       const serverMonths = data && data.months && typeof data.months === "object" ? data.months : {};
@@ -11401,7 +11524,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   async function ytdLoadMonths(force) {
     if (ytdMonthsLoaded && !force) return;
     try {
-      const res = await fetch("/api/report-sheet/ytd-months", { cache: "no-store" });
+      const res = await fetch(regionApi("/api/report-sheet/ytd-months"), { cache: "no-store" });
       if (!res.ok) throw new Error("ytd months unavailable");
       const data = await res.json();
       const pushed = data && data.months && typeof data.months === "object" ? data.months : {};
@@ -11996,10 +12119,10 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     const snapshot = JSON.stringify(employees);
     ytdSetSaveNote("Saving targets…", "is-wait");
     try {
-      const res = await fetch("/api/report-sheet/ytd-targets", {
+      const res = await fetch(regionApi("/api/report-sheet/ytd-targets"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month, employees }),
+        body: JSON.stringify({ month, employees, region: dashRegionId() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Save failed");
@@ -16132,7 +16255,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     }
     rtlActiveMonthCache.month = mk;
     rtlActiveMonthCache.error = "";
-    rtlActiveMonthCache.loading = fetch(`/api/rtl-daily/active-month?month=${encodeURIComponent(mk)}`, { cache: "no-store" })
+    rtlActiveMonthCache.loading = fetch(regionApi(`/api/rtl-daily/active-month?month=${encodeURIComponent(mk)}`), { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -22728,7 +22851,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     if (!window.JubailCenters || dvpRegion !== "jubail") return;
     if (!force && Date.now() - jubailCentersAt < 30000) return;
     jubailCentersAt = Date.now();
-    fetch("/api/reserved-orders-jubail/staff-names", { cache: "no-store" })
+    fetch(reservedApiBase() + "/staff-names", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.people)) return;
@@ -23104,8 +23227,20 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   function renderSummaryDashboard() {
     if (activePanel !== "summary") return;
     const host = $("#sales-host");
-    if (!host || !window.SalesControl) return;
+    if (!host) return;
     if (host.parentNode !== document.body) document.body.appendChild(host);
+    if (!hasAnyPushedFiles()) {
+      const regionId = (window.ReportSheetAuth && ReportSheetAuth.readWorkRegion && ReportSheetAuth.readWorkRegion()) || dashRegionId();
+      const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
+      const name = (info && (info.city || info.label)) || regionId || "this region";
+      host.innerHTML = `<section class="card empty-push-card">
+        <h2>Please push data from Admin Push</h2>
+        <p>This region has no pushed files yet. Open Admin Push for <b>${escapeHtml(name)}</b>, upload Excel, then click <b>Push to live</b>.</p>
+        <a class="btn-primary empty-push-btn" href="admin.html">Open ${escapeHtml(name)} Admin Push</a>
+      </section>`;
+      return;
+    }
+    if (!window.SalesControl) return;
     window.SalesControl.render(host, salesControlSource(), {
       live: window._globalLivePeriod || ensureGlobalLivePeriod(),
       dateFilter: { ...globalDateFilter },
@@ -23869,7 +24004,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       btn.textContent = "…";
     }
     try {
-      const res = await fetch("/api/reserved-orders/marketing/done", {
+      const res = await fetch(reservedApiBase() + "/marketing/done", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id || "", orderNumber: orderNumber || "", doneBy: "Leader" }),
@@ -23983,7 +24118,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       return;
     }
     try {
-      const res = await fetch("/api/reserved-orders/board");
+      const res = await fetch(reservedApiBase() + "/board");
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload.error || "board");
       rvBoardOrders = payload;
@@ -25322,8 +25457,13 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       }
     };
     paintWorkRegion();
+    if (typeof paintWaitAdminPush === "function") paintWaitAdminPush();
     if (window.ReportSheetAuth && ReportSheetAuth.fetchRegion) {
-      ReportSheetAuth.fetchRegion().then(paintWorkRegion).catch(() => {});
+      ReportSheetAuth.fetchRegion().then(() => {
+        paintWorkRegion();
+        if (typeof paintWaitAdminPush === "function") paintWaitAdminPush();
+        if (typeof renderSummaryDashboard === "function") renderSummaryDashboard();
+      }).catch(() => {});
     }
     if (btn) {
       btn.addEventListener("click", () => {

@@ -484,12 +484,23 @@
 
   <script>
 (function () {
+  function compareRegionId() {
+    try {
+      return (window.ReportSheetAuth && (ReportSheetAuth.readWorkRegion() || ReportSheetAuth.effectiveRegion())) || "esal";
+    } catch {
+      return "esal";
+    }
+  }
+  function withRegion(url) {
+    const id = compareRegionId();
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "region=" + encodeURIComponent(id);
+  }
   const API_META = "/api/rtl-daily/meta";
   const API_SNAPSHOT = "/api/rtl-daily/";
-  const API_BY_DAY_EXCEL = (dateKey) => `/api/rtl-daily/by-day/${encodeURIComponent(dateKey)}/excel`;
+  const API_BY_DAY_EXCEL = (dateKey) => withRegion(`/api/rtl-daily/by-day/${encodeURIComponent(dateKey)}/excel`);
   const RTL_IDB_NAME = "toyota_rtl_daily_files_v1";
   const RTL_IDB_STORE = "day_files";
-  const RTL_IDB_KEY = "by_date_v1";
+  const RTL_IDB_KEY = "by_date_v1:" + compareRegionId();
 
   const TARGET_AREA = "retail electronic sales";
   const AREA_EXACT = ["searchareadesc"];
@@ -885,7 +896,7 @@
 
   async function loadSalesRaw() {
     try {
-      const res = await fetch(SALES_API, { cache: "no-store" });
+      const res = await fetch(withRegion(SALES_API), { cache: "no-store" });
       if (res.ok) {
         let fileName = "sales.xlsx";
         const hdr = res.headers.get("X-Report-Sheet-Name");
@@ -1010,7 +1021,7 @@
 
   async function loadDisplayCentral() {
     try {
-      const res = await fetch(CENTRAL_API, { cache: "no-store" });
+      const res = await fetch(withRegion(CENTRAL_API), { cache: "no-store" });
       if (res.ok) {
         let fileName = "central.xlsx";
         const hdr = res.headers.get("X-Report-Sheet-Name");
@@ -1041,7 +1052,7 @@
   /* ---------- File list ---------- */
   async function loadMeta() {
     try {
-      const res = await fetch(API_META, { cache: "no-store" });
+      const res = await fetch(withRegion(API_META), { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.json();
     } catch (err) {
@@ -1108,7 +1119,7 @@
       } catch { /* fall through */ }
     }
     if (entry.id) {
-      const res = await fetch(API_SNAPSHOT + encodeURIComponent(entry.id), { cache: "no-store" });
+      const res = await fetch(withRegion(API_SNAPSHOT + encodeURIComponent(entry.id)), { cache: "no-store" });
       if (res.ok) {
         const snap = await res.json();
         if (!entry.fileName && snap.fileName) entry.fileName = snap.fileName;

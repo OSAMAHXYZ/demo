@@ -696,6 +696,17 @@
 (function () {
   if (!window.ReportSheetAuth || !ReportSheetAuth.current() || !ReportSheetAuth.isAdmin()) return;
 
+  function uploaderRegionId() {
+    try {
+      return (window.ReportSheetAuth && (ReportSheetAuth.readWorkRegion() || ReportSheetAuth.effectiveRegion())) || "esal";
+    } catch {
+      return "esal";
+    }
+  }
+  function withRegion(url) {
+    const id = uploaderRegionId();
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "region=" + encodeURIComponent(id);
+  }
   const API_META = "/api/rtl-daily/meta";
   const API_SAVE = "/api/rtl-daily/save";
   const API_SAVE_FILE = "/api/rtl-daily/save-file";
@@ -704,7 +715,7 @@
   const API_USE = "/api/rtl-daily/use";
   const RTL_IDB_NAME = "toyota_rtl_daily_files_v1";
   const RTL_IDB_STORE = "day_files";
-  const RTL_IDB_KEY = "by_date_v1";
+  const RTL_IDB_KEY = "by_date_v1:" + uploaderRegionId();
   const RTL_IDB_VERSION = 2;
 
   let scanned = [];
@@ -1059,6 +1070,7 @@
         fileName: fileName || "rtl.xlsx",
         source: source || "uploader",
       });
+      qs.set("region", uploaderRegionId());
       const res = await fetch(`${API_SAVE_FILE}?${qs.toString()}`, {
         method: "POST",
         headers: {
@@ -1083,6 +1095,7 @@
           vehicles: vehicles || [],
           excelBase64,
           source: source || "uploader",
+          region: uploaderRegionId(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1540,7 +1553,7 @@
       const updates = {};
       await mapPool(missing, 4, async (dateKey) => {
         if (gen !== archiveSyncGen) return;
-        const excelRes = await fetch(`/api/rtl-daily/by-day/${encodeURIComponent(dateKey)}/excel`, { cache: "no-store" });
+        const excelRes = await fetch(withRegion(`/api/rtl-daily/by-day/${encodeURIComponent(dateKey)}/excel`), { cache: "no-store" });
         if (!excelRes.ok) return;
         const buf = await excelRes.arrayBuffer();
         const snap = snapshots.find((s) => (s.date || "") === dateKey && s.active)
@@ -1566,7 +1579,7 @@
     setStatus($("#list-status"), "Loading…");
     try {
       try { await pruneBrowserDaysOutsideCurrentMonth(); } catch { /* keep going */ }
-      const res = await fetch(API_META, { cache: "no-store" });
+      const res = await fetch(withRegion(API_META), { cache: "no-store" });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
       const data = await res.json();
       if (gen !== archiveSyncGen) return;
@@ -1956,7 +1969,7 @@
       const id = delBtn.getAttribute("data-del");
       if (!id || !confirm(`Delete RTL snapshot ${id}? This cannot be undone.`)) return;
       try {
-        const res = await fetch(`${API_DELETE}/${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await fetch(withRegion(`${API_DELETE}/${encodeURIComponent(id)}`), { method: "DELETE" });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || res.statusText);
         await loadMeta();
@@ -1985,12 +1998,13 @@
       dateBtn.disabled = true;
       setStatus($("#list-status"), `Setting active file for schedule day ${formatDateDisplay(scheduleDate)}…`);
       try {
-        const res = await fetch(API_USE, {
+        const res = await fetch(withRegion(API_USE), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id,
             scheduleDate,
+            region: uploaderRegionId(),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -2023,7 +2037,7 @@
     }
     setStatus($("#cmp-status"), "Comparing…");
     try {
-      const res = await fetch(`${API_COMPARE}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+      const res = await fetch(withRegion(`${API_COMPARE}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`), {
         cache: "no-store",
       });
       const data = await res.json().catch(() => ({}));
@@ -2154,8 +2168,8 @@
     try {
       // Fetch both snapshots with full data
       const [resFrom, resTo] = await Promise.all([
-        fetch(`/api/rtl-daily/${encodeURIComponent(from)}`, { cache: "no-store" }).then(r => r.json()),
-        fetch(`/api/rtl-daily/${encodeURIComponent(to)}`, { cache: "no-store" }).then(r => r.json())
+        fetch(withRegion(`/api/rtl-daily/${encodeURIComponent(from)}`), { cache: "no-store" }).then(r => r.json()),
+        fetch(withRegion(`/api/rtl-daily/${encodeURIComponent(to)}`), { cache: "no-store" }).then(r => r.json())
       ]);
       
       if (!resFrom.vehicles || !resTo.vehicles) {

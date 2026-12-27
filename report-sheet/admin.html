@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="bo-error-admin.css?v=20261202flow1" />
   <script src="auth.js?v=20261226reg1"></script>
   <script src="employee-roster.js?v=20260928id1"></script>
-  <script src="data-store.js?v=20261226reg1"></script>
+  <script src="data-store.js?v=20261227iso1"></script>
   <script src="region-form.js?v=20261226reg1"></script>
   <script src="region-admin.js?v=20261226reg1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
@@ -612,6 +612,8 @@
     body.admin-page .target-row:hover{background:rgba(148,163,184,.04) !important}
     body.admin-page .target-row.is-vacation{opacity:.6}
     body.admin-page .target-emp-code{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--muted) !important;background:rgba(148,163,184,.08) !important;border-radius:6px;padding:2px 6px}
+    body.admin-page .target-remove{min-width:72px}
+    body.admin-page .target-empty{margin:12px 0 0;color:var(--muted);font-size:13px}
 
     /* hide empty boxes the builder leaves behind (they show up again when filled) */
     body.admin-page #boe-rules-root :is(div,p,section,pre):empty{display:none !important}
@@ -1142,6 +1144,7 @@
         <input id="target-search" type="search" placeholder="Search employee…" />
         <input id="bulk-target" type="number" min="0" step="1" placeholder="Bulk target" />
         <button type="button" id="bulk-apply-btn" class="btn">Apply to all</button>
+        <button type="button" id="add-employee-btn" class="btn">Add employee</button>
         <button type="button" id="reset-targets-btn" class="btn">Reset names</button>
         <button type="button" class="btn-primary" id="push-btn-2">Push to live</button>
         <span class="hint">Names must match Sales Raw Col A</span>
@@ -1205,7 +1208,7 @@
 
       <div class="card admin-section-card admin-allocation-card">
         <div class="pbi-viz-head">
-          <h2>ESAL · Allocation Plan</h2>
+          <h2 id="alloc-plan-title">Allocation Plan</h2>
           <span class="admin-section-tag">Seg · Product · SFX · E-Sales</span>
         </div>
         <div class="alloc-edit-bar" id="alloc-edit-bar">
@@ -1442,7 +1445,13 @@
     const liveInfo = Auth.regionInfo(liveId);
     const workInfo = Auth.regionInfo(workId);
     const eyebrow = document.getElementById("admin-eyebrow");
-    if (eyebrow) eyebrow.textContent = "TOYOTA · LIVE: " + liveInfo.label.toUpperCase() + " · " + liveInfo.city.toUpperCase();
+    if (eyebrow) {
+      eyebrow.textContent = workId !== liveId
+        ? ("TOYOTA · WORKING: " + workInfo.label.toUpperCase() + " · " + workInfo.city.toUpperCase())
+        : ("TOYOTA · LIVE: " + liveInfo.label.toUpperCase() + " · " + liveInfo.city.toUpperCase());
+    }
+    const regionLabel = document.querySelector("[data-rs-region]");
+    if (regionLabel) regionLabel.textContent = (workInfo && workInfo.city) || liveInfo.city || "Jeddah";
     const wrap = document.getElementById("work-region-wrap");
     const sel = document.getElementById("work-region-select");
     if (wrap && sel && isFullAdmin) {
@@ -1465,6 +1474,8 @@
       }
     }
     paintPushButtons();
+    const allocTitle = document.getElementById("alloc-plan-title");
+    if (allocTitle) allocTitle.textContent = ((workInfo && workInfo.label) || "Region") + " · Allocation Plan";
   }
   let regionPick = "";
   function paintRegionPanel(payload) {
@@ -1594,8 +1605,23 @@
 
   const EMPLOYEE_ROSTER = window.EmployeeRoster.EMPLOYEES;
   const DEFAULT_EMPLOYEE_NAMES = EMPLOYEE_ROSTER.map((e) => e.name);
-  const EMPLOYEE_COUNT = DEFAULT_EMPLOYEE_NAMES.length;
   const DEFAULT_EMPLOYEES = DEFAULT_EMPLOYEE_NAMES.map((name, i) => ({ id: i + 1, name, target: 0 }));
+  function adminRegionId() {
+    return (typeof editRegionId === "function" && editRegionId()) || "esal";
+  }
+  function usesJeddahRoster() {
+    return adminRegionId() === "esal";
+  }
+  function defaultEmployeesForRegion() {
+    return usesJeddahRoster()
+      ? DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }))
+      : [];
+  }
+  function regionApi(url) {
+    const q = Store.regionQuery ? Store.regionQuery(adminRegionId()) : "";
+    if (!q) return url;
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + q;
+  }
 
   const slots = Object.fromEntries(SLOT_DEFS.map((s) => [s.id, { name: "", buffer: null, size: 0 }]));
   /* Draft (not live): uploads, Clear files and GEC Control stay here until Push to live. */
@@ -1735,6 +1761,7 @@
         return window.AllocationPlanData.normalizeCatalog(parsed.catalog);
       }
     } catch { /* template */ }
+    if (!usesJeddahRoster()) return [];
     return window.AllocationPlanData.cloneSegments();
   }
 
@@ -2002,39 +2029,46 @@
     updateAllocationTotalsDom();
   }
 
+  function employeeVacationNote(name) {
+    const key = String(name).trim().toLowerCase().replace(/\s+/g, " ");
+    const meta = {
+      "samaher abdulmoghni al amri": "Vacation",
+      "haneen talal aqeel al madani": "Vacation",
+      "not assigned": "Vacation",
+    };
+    return meta[key] || "";
+  }
+
+  function normalizeEmployeeRow(row, i) {
+    const savedName = String((row && row.name) || "").trim();
+    const fallback = usesJeddahRoster()
+      ? (DEFAULT_EMPLOYEES[i]?.name || `Employee ${i + 1}`)
+      : (savedName || `Employee ${i + 1}`);
+    const name = !savedName || isPlaceholderName(savedName) ? fallback : savedName;
+    const vacation = row && row.vacation != null
+      ? !!row.vacation
+      : /vacation/i.test(String((row && row.note) || employeeVacationNote(name)));
+    return {
+      id: i + 1,
+      name,
+      target: Math.max(0, Number(row && row.target) || 0),
+      vacation,
+      guestExpCenter: !!(row && row.guestExpCenter),
+    };
+  }
+
   function loadEmployeeTargets() {
     try {
       const raw = localStorage.getItem(TARGETS_KEY);
-      if (!raw) return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
+      if (!raw) return defaultEmployeesForRegion();
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed) || !parsed.length) return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
-      return Array.from({ length: EMPLOYEE_COUNT }, (_, i) => {
-        const row = parsed[i] || {};
-        const savedName = String(row.name || "").trim();
-        const fallback = DEFAULT_EMPLOYEES[i]?.name || `Employee ${i + 1}`;
-        const name = !savedName || isPlaceholderName(savedName) ? fallback : savedName;
-        const metaNote = (() => {
-          const key = String(name).trim().toLowerCase().replace(/\s+/g, " ");
-          const meta = {
-            "samaher abdulmoghni al amri": "Vacation",
-            "haneen talal aqeel al madani": "Vacation",
-            "not assigned": "Vacation",
-          };
-          return meta[key] || "";
-        })();
-        const vacation = row.vacation != null
-          ? !!row.vacation
-          : /vacation/i.test(String(row.note || metaNote));
-        return {
-          id: i + 1,
-          name,
-          target: Math.max(0, Number(row.target) || 0),
-          vacation,
-          guestExpCenter: !!row.guestExpCenter,
-        };
-      });
+      if (!Array.isArray(parsed) || !parsed.length) return defaultEmployeesForRegion();
+      if (usesJeddahRoster()) {
+        return Array.from({ length: DEFAULT_EMPLOYEES.length }, (_, i) => normalizeEmployeeRow(parsed[i] || {}, i));
+      }
+      return parsed.map((row, i) => normalizeEmployeeRow(row || {}, i));
     } catch {
-      return DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }));
+      return defaultEmployeesForRegion();
     }
   }
 
@@ -2043,7 +2077,8 @@
   }
 
   function collectTargetsFromForm() {
-    return Array.from({ length: EMPLOYEE_COUNT }, (_, i) => {
+    const count = Math.max(employeeTargets.length, document.querySelectorAll("[data-emp-name]").length);
+    return Array.from({ length: count }, (_, i) => {
       const nameEl = document.querySelector(`[data-emp-name="${i}"]`);
       const targetEl = document.querySelector(`[data-emp-target="${i}"]`);
       const vacEl = document.querySelector(`[data-emp-vacation="${i}"]`);
@@ -2051,18 +2086,19 @@
       const onVacation = vacEl ? vacEl.checked : !!employeeTargets[i]?.vacation;
       const prev = employeeTargets[i] || {};
       const typedTarget = Math.max(0, Number(targetEl ? targetEl.value : prev.target) || 0);
+      const fallback = usesJeddahRoster()
+        ? (DEFAULT_EMPLOYEES[i]?.name || `Employee ${i + 1}`)
+        : (`Employee ${i + 1}`);
       return {
         id: i + 1,
-        name: (nameEl ? nameEl.value : prev.name || DEFAULT_EMPLOYEES[i].name).trim()
-          || DEFAULT_EMPLOYEES[i]?.name
-          || `Employee ${i + 1}`,
+        name: (nameEl ? nameEl.value : prev.name || fallback).trim() || fallback,
         vacation: onVacation,
         guestExpCenter: guestEl ? guestEl.checked : !!prev.guestExpCenter,
         target: onVacation
           ? Math.max(0, Number(prev.target) || typedTarget)
           : typedTarget,
       };
-    });
+    }).filter((row) => row.name);
   }
 
   function renderAdminKpis() {
@@ -2076,7 +2112,7 @@
     $("#admin-kpis").innerHTML = `
       <div class="pbi-kpi"><div class="lab">Files loaded</div><div class="val">${loaded}<span style="font-size:.75rem;font-weight:600;color:var(--muted)"> / ${SLOT_DEFS.length}</span></div></div>
       <div class="pbi-kpi"><div class="lab">Sales Raw</div><div class="val">${hasSales ? "Ready" : "Missing"}</div></div>
-      <div class="pbi-kpi"><div class="lab">Employees</div><div class="val">${EMPLOYEE_COUNT}</div></div>
+      <div class="pbi-kpi"><div class="lab">Employees</div><div class="val">${employeeTargets.length}</div></div>
       <div class="pbi-kpi"><div class="lab">Named</div><div class="val">${named}</div></div>
       <div class="pbi-kpi"><div class="lab">Targets set</div><div class="val">${filled}</div></div>
       <div class="pbi-kpi"><div class="lab">Total target</div><div class="val">${formatNumber(totalTarget)}</div></div>
@@ -2103,19 +2139,20 @@
     const filled = employeeTargets.filter((e) => effectiveTarget(e) > 0).length;
     const named = employeeTargets.filter((e) => e.name && !isPlaceholderName(e.name) && e.name !== "Not assigned").length;
     $("#target-summary").innerHTML = `
-      <div class="admin-side-stat"><span>Employees</span><b>${EMPLOYEE_COUNT}</b></div>
+      <div class="admin-side-stat"><span>Employees</span><b>${employeeTargets.length}</b></div>
       <div class="admin-side-stat"><span>Named</span><b>${named}</b></div>
       <div class="admin-side-stat"><span>Targets set</span><b>${filled}</b></div>
       <div class="admin-side-stat"><span>Total target</span><b>${formatNumber(totalTarget)}</b></div>
     `;
-    $("#target-grid").innerHTML = employeeTargets.map((e, i) => {
+    $("#target-grid").innerHTML = employeeTargets.length
+      ? employeeTargets.map((e, i) => {
       const code = employeeCodeFor(e.name);
       const hidden = q && !String(e.name).toLowerCase().includes(q) && !code.includes(q) ? ' style="display:none"' : "";
       const onVac = !!e.vacation;
       const onGuest = !!e.guestExpCenter;
       return `<div class="target-row${onVac ? " is-vacation" : ""}${onGuest ? " is-guest" : ""}"${hidden}>
         <div class="idx">${e.id}</div>
-        <input data-emp-name="${i}" type="text" value="${escapeHtml(e.name || DEFAULT_EMPLOYEES[i].name)}" placeholder="Employee name" autocomplete="off" />
+        <input data-emp-name="${i}" type="text" value="${escapeHtml(e.name || "")}" placeholder="Employee name" autocomplete="off" />
         <div class="target-row-controls">
           ${code ? `<span class="target-emp-code" title="Employee ID">ID ${escapeHtml(code)}</span>` : ""}
           <label class="target-vacation" title="Target counts as 0 · shows VACATION on report">
@@ -2127,11 +2164,16 @@
             <span>Guest Exp</span>
           </label>
           <input data-emp-target="${i}" type="number" min="0" step="1" value="${onVac ? 0 : (e.target || 0)}" title="Monthly target"${onVac ? " disabled" : ""} />
+          <button type="button" class="btn target-remove" data-emp-remove="${i}">Remove</button>
         </div>
       </div>`;
-    }).join("");
-    $("#target-foot").textContent = `${EMPLOYEE_COUNT} employees · Guest Exp → Summary Guest Experience · then Push to live`;
+    }).join("")
+      : `<p class="target-empty">No employees in this region yet. Click Add employee, then Push to live.</p>`;
+    $("#target-foot").textContent = employeeTargets.length
+      ? `${employeeTargets.length} employees · Guest Exp → Summary Guest Experience · then Push to live`
+      : "Add employees for this region · then Push to live";
     renderAdminKpis();
+    if (typeof paintYtdTargets === "function") paintYtdTargets();
   }
 
   function renderSlots() {
@@ -2651,7 +2693,7 @@
     const box = document.getElementById("ytd-months-list");
     if (!box) return;
     try {
-      const res = await fetch("/api/report-sheet/ytd-months", { cache: "no-store" });
+      const res = await fetch(regionApi("/api/report-sheet/ytd-months"), { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       const months = (data && data.months) || {};
       const keys = Object.keys(months).sort();
@@ -2667,10 +2709,10 @@
       box.querySelectorAll("[data-ytd-remove]").forEach((btn) => btn.addEventListener("click", async () => {
         btn.disabled = true;
         try {
-          const res = await fetch("/api/report-sheet/ytd-months/remove", {
+          const res = await fetch(regionApi("/api/report-sheet/ytd-months/remove"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ month: btn.dataset.ytdRemove }),
+            body: JSON.stringify({ month: btn.dataset.ytdRemove, region: adminRegionId() }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Could not remove the month.");
@@ -2710,10 +2752,10 @@
       return { ok: false, message };
     }
     const base64 = await readYtdSalesFile(ytdSalesFile);
-    const res = await fetch("/api/report-sheet/ytd-months", {
+    const res = await fetch(regionApi("/api/report-sheet/ytd-months"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ month, fileName: ytdSalesFile.name, base64 }),
+      body: JSON.stringify({ month, fileName: ytdSalesFile.name, base64, region: adminRegionId() }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -3090,11 +3132,44 @@
     renderAdminKpis();
     setStatus("Bulk value applied — click Push to live", "busy");
   });
-  $("#reset-targets-btn").addEventListener("click", () => {
-    if (!confirm("Reset all employee names to the official list and keep current target numbers?")) return;
-    document.querySelectorAll("[data-emp-name]").forEach((el, i) => {
-      el.value = DEFAULT_EMPLOYEES[i]?.name || `Employee ${i + 1}`;
+  $("#add-employee-btn").addEventListener("click", () => {
+    employeeTargets = collectTargetsFromForm();
+    employeeTargets.push({
+      id: employeeTargets.length + 1,
+      name: "",
+      target: 0,
+      vacation: false,
+      guestExpCenter: false,
     });
+    renderTargetsPanel();
+    const last = document.querySelector(`[data-emp-name="${employeeTargets.length - 1}"]`);
+    if (last) last.focus();
+    setStatus("Employee added — click Push to live", "busy");
+  });
+  $("#target-grid").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-emp-remove]");
+    if (!btn) return;
+    const i = Number(btn.getAttribute("data-emp-remove"));
+    employeeTargets = collectTargetsFromForm();
+    if (!Number.isFinite(i) || i < 0 || i >= employeeTargets.length) return;
+    employeeTargets.splice(i, 1);
+    employeeTargets = employeeTargets.map((row, idx) => ({ ...row, id: idx + 1 }));
+    renderTargetsPanel();
+    setStatus("Employee removed — click Push to live", "busy");
+  });
+  $("#reset-targets-btn").addEventListener("click", () => {
+    if (usesJeddahRoster()) {
+      if (!confirm("Reset all employee names to the official list and keep current target numbers?")) return;
+      document.querySelectorAll("[data-emp-name]").forEach((el, i) => {
+        el.value = DEFAULT_EMPLOYEES[i]?.name || `Employee ${i + 1}`;
+      });
+    } else {
+      if (!confirm("Reload the last pushed employee names for this region?")) return;
+      employeeTargets = loadEmployeeTargets();
+      renderTargetsPanel();
+      setStatus("Names reloaded — click Push to live", "busy");
+      return;
+    }
     employeeTargets = collectTargetsFromForm();
     renderTargetsPanel();
     setStatus("Names reset — click Push to live", "busy");
@@ -3246,7 +3321,11 @@
   function ytdTgPeople(month) {
     const saved = (ytdTargetStore.months && ytdTargetStore.months[month]) || {};
     const people = new Map();
-    EMPLOYEE_ROSTER.forEach((e) => {
+    const roster = usesJeddahRoster()
+      ? EMPLOYEE_ROSTER
+      : (employeeTargets || []).map((e) => ({ name: e.name, code: e.id || "" }));
+    roster.forEach((e) => {
+      if (!e || !e.name) return;
       if (!isPlaceholderName(e.name) && !/^(not assigned|unassigned)$/i.test(String(e.name).trim())) people.set(ytdTgKey(e.name), { name: e.name, id: e.code || "", target: null });
     });
     Object.values(saved).forEach((row) => {
@@ -3275,7 +3354,14 @@
     if (!grid) return;
     if (!month) { grid.innerHTML = '<p class="foot" style="margin:0">Choose a month.</p>'; return; }
     const pushed = ytdTargetStore.months && ytdTargetStore.months[month] && Object.keys(ytdTargetStore.months[month]).length;
-    grid.innerHTML = ytdTgPeople(month).map((p) => `<label class="ytd-tg-row">
+    const people = ytdTgPeople(month);
+    if (!people.length) {
+      grid.innerHTML = '<p class="foot" style="margin:0">No employees in this region yet. Add employees, then Push to live.</p>';
+      ytdTgTotal();
+      ytdTgNote(pushed ? `${month} targets are live. Change them and click Push targets to replace.` : `No targets pushed for ${month} yet.`, pushed ? "ok" : "");
+      return;
+    }
+    grid.innerHTML = people.map((p) => `<label class="ytd-tg-row">
         <span>${escapeHtml(p.name)}${p.id ? `<small>${escapeHtml(p.id)}</small>` : ""}</span>
         <input type="number" min="0" step="1" inputmode="numeric" data-tg-name="${escapeHtml(p.name)}" data-tg-id="${escapeHtml(p.id || "")}" value="${p.target == null ? "" : p.target}" aria-label="Target for ${escapeHtml(p.name)}" />
       </label>`).join("");
@@ -3284,7 +3370,7 @@
   }
   async function loadYtdTargets() {
     try {
-      const res = await fetch("/api/report-sheet/ytd-targets", { cache: "no-store" });
+      const res = await fetch(regionApi("/api/report-sheet/ytd-targets"), { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       ytdTargetStore = data && data.months ? { months: data.months } : { months: {} };
     } catch (err) {
@@ -3308,10 +3394,10 @@
     if (btn) btn.disabled = true;
     ytdTgNote(`Pushing ${month} targets…`);
     try {
-      const res = await fetch("/api/report-sheet/ytd-targets", {
+      const res = await fetch(regionApi("/api/report-sheet/ytd-targets"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month, employees }),
+        body: JSON.stringify({ month, employees, region: adminRegionId() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Targets were not pushed.");
@@ -3573,7 +3659,8 @@
   var sel = document.getElementById("work-region-select");
   function paintRegion() {
     if (!region) return;
-    var info = window.ReportSheetAuth && ReportSheetAuth.regionInfo(sel && sel.value);
+    var work = (window.ReportSheetAuth && (ReportSheetAuth.readWorkRegion() || ReportSheetAuth.readRegion())) || (sel && sel.value);
+    var info = window.ReportSheetAuth && ReportSheetAuth.regionInfo(work);
     region.textContent = (info && info.city) || "Jeddah";
   }
   paintRegion();

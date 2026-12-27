@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { AsyncLocalStorage } = require('async_hooks');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const XLSX = require('xlsx');
@@ -38,11 +39,48 @@ const REPORT_REGION_FILE = path.join(REPORT_SHEET_DIR, 'region.json');
 const REPORT_REGION_CATALOG = path.join(REPORT_SHEET_DIR, 'regions-catalog.json');
 const REPORT_REGION_COPIES = path.join(REPORT_SHEET_DIR, 'region-copies');
 let liveReportRegionCache = null;
-/** Append-only RTL historical archive — never cleared by live Push/clear. */
-const RTL_DAILY_DIR = path.join(REPORT_SHEET_DIR, 'rtl-daily');
-const RTL_DAILY_FILES_DIR = path.join(RTL_DAILY_DIR, 'excel');
-const RTL_DAILY_INDEX = path.join(RTL_DAILY_DIR, 'index.json');
+/** Append-only RTL historical archive — never cleared by live Push/clear. Jeddah keeps the original folder. */
+const rtlRegionAls = new AsyncLocalStorage();
+const ytdRegionAls = new AsyncLocalStorage();
+function rtlRegionId() {
+  return (typeof normReportRegion === 'function' && normReportRegion(rtlRegionAls.getStore())) || REPORT_MAIN_REGION;
+}
+function ytdRegionId() {
+  return (typeof normReportRegion === 'function' && normReportRegion(ytdRegionAls.getStore())) || REPORT_MAIN_REGION;
+}
+function rtlDailyDir(region) {
+  const id = (typeof normReportRegion === 'function' && normReportRegion(region)) || rtlRegionId();
+  if (id === REPORT_MAIN_REGION) return path.join(REPORT_SHEET_DIR, 'rtl-daily');
+  return path.join(REPORT_SHEET_DIR, 'regions', id, 'rtl-daily');
+}
+function rtlDailyFilesDir(region) {
+  return path.join(rtlDailyDir(region), 'excel');
+}
+function rtlDailyIndexPath(region) {
+  return path.join(rtlDailyDir(region), 'index.json');
+}
+function ytdRootDir(region) {
+  const id = (typeof normReportRegion === 'function' && normReportRegion(region)) || ytdRegionId();
+  if (id === REPORT_MAIN_REGION) return REPORT_SHEET_DIR;
+  return path.join(REPORT_SHEET_DIR, 'regions', id);
+}
+function ytdTargetsFile(region) {
+  return path.join(ytdRootDir(region), 'ytd-employee-targets.json');
+}
+function ytdHistoryFile(region) {
+  return path.join(ytdRootDir(region), 'ytd-history.json');
+}
+function ytdMonthsFile(region) {
+  return path.join(ytdRootDir(region), 'ytd-months.json');
+}
+function ytdSnapshotDir(region) {
+  return path.join(ytdRootDir(region), 'ytd-snapshots');
+}
+function ytdSnapshotIndexPath(region) {
+  return path.join(ytdSnapshotDir(region), 'index.json');
+}
 const LEGACY_RTL_DAILY_DIR = path.join(ROOT, 'report-sheet-data', 'rtl-daily');
+let mountReservedHubForRegion = function () {};
 const REPORT_SLOT_IDS = Object.freeze([
   'backorder', 'rtl', 'central', 'reserved', 'sales', 'cancelled', 'accessories', 'gec', 'gecVisitors', 'lexusB2c', 'toyotaB2c'
 ]);
@@ -1008,7 +1046,7 @@ function broadcastReportSheetUpdate(at) {
 
 function clearReportSheetFiles(region) {
   ensureReportSheetDirs();
-  // Slot files only — NEVER touch RTL_DAILY_DIR historical archive.
+  // Slot files only — NEVER touch rtlDailyDir() historical archive.
   for (const id of REPORT_SLOT_IDS) {
     const fp = reportSheetFilePath(id, region);
     if (fp && fs.existsSync(fp)) fs.unlinkSync(fp);
@@ -1128,16 +1166,21 @@ function listRegionCopies() {
     .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
 }
 
+let regionAreasCache = { at: 0, data: null };
+
 function collectRegionAreas() {
+  if (regionAreasCache.data && Date.now() - regionAreasCache.at < 20000) return regionAreasCache.data;
   const rtl = new Set();
   const stock = new Set();
-  try {
-    const index = loadRtlDailyIndex();
-    const snaps = Array.isArray(index.snapshots) ? index.snapshots.slice().sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)) : [];
-    const latest = snaps[0];
-    if (latest && latest.id) {
-      const fp = path.join(RTL_DAILY_DIR, `${latest.id}.json`);
-      if (fs.existsSync(fp)) {
+  Object.keys(REPORT_REGIONS).forEach((regionId) => {
+    try {
+      rtlRegionAls.run(regionId, () => {
+        const index = loadRtlDailyIndex();
+        const snaps = Array.isArray(index.snapshots) ? index.snapshots.slice().sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)) : [];
+        const latest = snaps[0];
+        if (!latest || !latest.id) return;
+        const fp = path.join(rtlDailyDir(regionId), `${latest.id}.json`);
+        if (!fs.existsSync(fp)) return;
         const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
         (Array.isArray(parsed.vehicles) ? parsed.vehicles : []).forEach((row) => {
           const area = String(row.vehicleSearchArea || row.searchAreaDesc || row.searchArea || '').trim();
@@ -1145,11 +1188,11 @@ function collectRegionAreas() {
           if (area) rtl.add(area);
           if (loc) stock.add(loc);
         });
-      }
+      });
+    } catch {
+      /* ignore scan errors */
     }
-  } catch {
-    /* ignore scan errors */
-  }
+  });
   Object.keys(REPORT_REGIONS).forEach((id) => {
     ['rtl', 'central'].forEach((slot) => {
       const fp = reportSheetFilePath(slot, id);
@@ -1183,10 +1226,12 @@ function collectRegionAreas() {
       }
     });
   });
-  return {
+  const data = {
     rtlAreas: [...rtl].sort((a, b) => a.localeCompare(b)),
     stockAreas: [...stock].sort((a, b) => a.localeCompare(b))
   };
+  regionAreasCache = { at: Date.now(), data };
+  return data;
 }
 
 function upsertCustomRegion(body, existingId) {
@@ -1229,19 +1274,27 @@ function upsertCustomRegion(body, existingId) {
     image: String(body.image != null ? body.image : (prev.image || '')).trim().slice(0, 180)
   };
   saveRegionCatalog();
+  regionAreasCache = { at: 0, data: null };
   const filesDir = reportSheetFilesDir(id);
   fs.mkdirSync(filesDir, { recursive: true });
+  fs.mkdirSync(path.join(reportRegionDir(id), 'rtl-daily', 'excel'), { recursive: true });
+  fs.mkdirSync(path.join(reportRegionDir(id), 'rtl-daily', 'by-day'), { recursive: true });
+  fs.mkdirSync(path.join(reportRegionDir(id), 'ytd-snapshots'), { recursive: true });
+  fs.mkdirSync(path.join(reportRegionDir(id), 'reserved-orders'), { recursive: true });
   const meta = loadReportSheetMeta(id);
   if (!Number(meta.at)) saveReportSheetMeta(meta, id);
+  try { mountReservedHubForRegion(id); } catch (err) {
+    console.error('[reserved-orders] mount', id, err.message || err);
+  }
   return publicReportRegion(id);
 }
 
 /** RTL daily snapshots — isolated from live dashboard push (never clears with report-sheet). */
 function ensureRtlDailyDirs() {
   ensureReportSheetDirs();
-  if (!fs.existsSync(RTL_DAILY_DIR)) fs.mkdirSync(RTL_DAILY_DIR, { recursive: true });
-  if (!fs.existsSync(RTL_DAILY_FILES_DIR)) fs.mkdirSync(RTL_DAILY_FILES_DIR, { recursive: true });
-  const byDay = path.join(RTL_DAILY_DIR, 'by-day');
+  if (!fs.existsSync(rtlDailyDir())) fs.mkdirSync(rtlDailyDir(), { recursive: true });
+  if (!fs.existsSync(rtlDailyFilesDir())) fs.mkdirSync(rtlDailyFilesDir(), { recursive: true });
+  const byDay = path.join(rtlDailyDir(), 'by-day');
   if (!fs.existsSync(byDay)) fs.mkdirSync(byDay, { recursive: true });
 }
 
@@ -1249,13 +1302,13 @@ function ensureRtlDailyDirs() {
 function rtlDailyByDayExcelPath(dateKey) {
   const key = normalizeDateKey(dateKey);
   if (!key) return '';
-  return path.join(RTL_DAILY_DIR, 'by-day', `${key}.xlsx`);
+  return path.join(rtlDailyDir(), 'by-day', `${key}.xlsx`);
 }
 
 function rtlDailyByDayMetaPath(dateKey) {
   const key = normalizeDateKey(dateKey);
   if (!key) return '';
-  return path.join(RTL_DAILY_DIR, 'by-day', `${key}.json`);
+  return path.join(rtlDailyDir(), 'by-day', `${key}.json`);
 }
 
 function mirrorRtlActiveDayFiles(snap, excelPath) {
@@ -1293,7 +1346,7 @@ function mirrorRtlActiveDayFiles(snap, excelPath) {
  */
 function rehydrateRtlFromByDayMirrors() {
   ensureRtlDailyDirs();
-  const byDayDir = path.join(RTL_DAILY_DIR, 'by-day');
+  const byDayDir = path.join(rtlDailyDir(), 'by-day');
   if (!fs.existsSync(byDayDir)) return { restored: 0 };
   let names = [];
   try {
@@ -1399,17 +1452,19 @@ function makeRtlSnapshotId(at) {
 function rtlDailySnapshotPath(idOrDate) {
   const id = normalizeRtlSnapshotId(idOrDate) || normalizeDateKey(idOrDate);
   if (!id) return null;
-  return path.join(RTL_DAILY_DIR, `${id}.json`);
+  return path.join(rtlDailyDir(), `${id}.json`);
 }
 
 function rtlDailyExcelPath(id) {
   const key = normalizeRtlSnapshotId(id);
   if (!key) return null;
-  return path.join(RTL_DAILY_FILES_DIR, `${key}.xlsx`);
+  return path.join(rtlDailyFilesDir(), `${key}.xlsx`);
 }
 
 function migrateLegacyRtlDailyDir() {
-  if (!LEGACY_RTL_DAILY_DIR || LEGACY_RTL_DAILY_DIR === RTL_DAILY_DIR) return;
+  if (rtlRegionId() !== REPORT_MAIN_REGION) return;
+  const destDir = rtlDailyDir(REPORT_MAIN_REGION);
+  if (!LEGACY_RTL_DAILY_DIR || LEGACY_RTL_DAILY_DIR === destDir) return;
   if (!fs.existsSync(LEGACY_RTL_DAILY_DIR)) return;
   ensureRtlDailyDirs();
   let names = [];
@@ -1421,7 +1476,7 @@ function migrateLegacyRtlDailyDir() {
   for (const name of names) {
     if (!name || name.startsWith('.')) continue;
     const src = path.join(LEGACY_RTL_DAILY_DIR, name);
-    const dest = path.join(RTL_DAILY_DIR, name);
+    const dest = path.join(destDir, name);
     try {
       const st = fs.statSync(src);
       if (!st.isFile()) continue;
@@ -1470,7 +1525,7 @@ function listRtlSnapshotIdsOnDisk() {
   ensureRtlDailyDirs();
   let names = [];
   try {
-    names = fs.readdirSync(RTL_DAILY_DIR);
+    names = fs.readdirSync(rtlDailyDir());
   } catch {
     return [];
   }
@@ -1558,10 +1613,10 @@ function loadRtlDailyIndex() {
   migrateLegacyRtlDailyDir();
   ensureRtlDailyDirs();
   try {
-    if (!fs.existsSync(RTL_DAILY_INDEX)) {
+    if (!fs.existsSync(rtlDailyIndexPath())) {
       return rebuildRtlDailyIndexFromDisk();
     }
-    const parsed = JSON.parse(fs.readFileSync(RTL_DAILY_INDEX, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(rtlDailyIndexPath(), 'utf8'));
     let snapshots = Array.isArray(parsed?.snapshots) ? parsed.snapshots : [];
     // Normalize legacy entries (date-only) and merge any on-disk files missing from index.
     const byId = new Map();
@@ -1622,9 +1677,9 @@ function saveRtlDailyIndex(index) {
     snapshots,
     activeByDay: normalizeRtlActiveByDay(index?.activeByDay, snapshots)
   };
-  const tmp = `${RTL_DAILY_INDEX}.${process.pid}.tmp`;
+  const tmp = `${rtlDailyIndexPath()}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf8');
-  fs.renameSync(tmp, RTL_DAILY_INDEX);
+  fs.renameSync(tmp, rtlDailyIndexPath());
 }
 
 /** Mark a specific snapshot as the active RTL file for a calendar day (Use date).
@@ -2274,7 +2329,7 @@ function loadRtlActiveMonth(monthKey) {
   });
 
   // Also pull any by-day Excel mirrors not yet represented in the snapshot index.
-  const byDayDir = path.join(RTL_DAILY_DIR, 'by-day');
+  const byDayDir = path.join(rtlDailyDir(), 'by-day');
   if (fs.existsSync(byDayDir)) {
     let names = [];
     try { names = fs.readdirSync(byDayDir); } catch { names = []; }
@@ -3287,7 +3342,7 @@ function ensureRtlDayRollover() {
   try {
     ensureRtlDailyDirs();
     const today = todayIsoRiyadh();
-    const statePath = path.join(RTL_DAILY_DIR, 'rollover.json');
+    const statePath = path.join(rtlDailyDir(), 'rollover.json');
     let prev = '';
     try {
       if (fs.existsSync(statePath)) {
@@ -3303,7 +3358,7 @@ function ensureRtlDayRollover() {
       const ended = prev;
       const hasEnded = Boolean(resolveRtlActiveIdForDay(ended));
       if (!hasEnded) {
-        const liveRtl = reportSheetFilePath('rtl', REPORT_MAIN_REGION);
+        const liveRtl = reportSheetFilePath('rtl', rtlRegionId());
         if (liveRtl && fs.existsSync(liveRtl)) {
           try {
             const buf = fs.readFileSync(liveRtl);
@@ -5538,6 +5593,16 @@ function getDeliveryCheckPdfBuffer() {
 // ——— HTTP app ———
 const app = express();
 
+app.use('/api/rtl-daily', (req, _res, next) => {
+  rtlRegionAls.run(regionFromReq(req), next);
+});
+app.use((req, _res, next) => {
+  if (String(req.path || '').startsWith('/api/report-sheet/ytd-')) {
+    return ytdRegionAls.run(regionFromReq(req), next);
+  }
+  next();
+});
+
 /** Binary upload — avoids base64 JSON bloat (Railway/proxy size limits). Must be before express.json. */
 app.post('/api/delivery-inventory/restore-export-bin', express.raw({ limit: '80mb', type: '*/*' }), (req, res) => {
   try {
@@ -6061,13 +6126,20 @@ const YTD_SNAPSHOT_INDEX = path.join(YTD_SNAPSHOT_DIR, 'index.json');
 
 function loadYtdTargets() {
   try {
-    if (!fs.existsSync(YTD_TARGETS_FILE)) return { months: {} };
-    const data = JSON.parse(fs.readFileSync(YTD_TARGETS_FILE, 'utf8'));
+    const fp = ytdTargetsFile();
+    if (!fs.existsSync(fp)) return { months: {} };
+    const data = JSON.parse(fs.readFileSync(fp, 'utf8'));
     if (!data || typeof data !== 'object' || !data.months || typeof data.months !== 'object') return { months: {} };
     return { months: data.months };
   } catch (err) {
     return { months: {} };
   }
+}
+
+function saveYtdTargets(store) {
+  const fp = ytdTargetsFile();
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  fs.writeFileSync(fp, JSON.stringify(store));
 }
 
 /** Employee monthly targets for YTD Sales. Sales Raw uploads never write this file. */
@@ -6101,8 +6173,7 @@ app.post('/api/report-sheet/ytd-targets', (req, res) => {
     });
     const store = loadYtdTargets();
     store.months[month] = next;
-    fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-    fs.writeFileSync(YTD_TARGETS_FILE, JSON.stringify(store));
+    saveYtdTargets(store);
     broadcastReportSheetUpdate(Date.now());
     return res.json({ ok: true, month, employees: next });
   } catch (err) {
@@ -6193,12 +6264,12 @@ function ytdInvoiceRowsFromBuffer(buf) {
 }
 
 function loadYtdHistoryStore() {
-  const data = readJsonFile(YTD_HISTORY_FILE, { imports: [] });
+  const data = readJsonFile(ytdHistoryFile(), { imports: [] });
   return data && Array.isArray(data.imports) ? data : { imports: [] };
 }
 
 function loadYtdSnapshotIndex() {
-  const data = readJsonFile(YTD_SNAPSHOT_INDEX, []);
+  const data = readJsonFile(ytdSnapshotIndexPath(), []);
   return Array.isArray(data) ? data : [];
 }
 
@@ -6214,14 +6285,13 @@ function mergeHistoryTargets(parsed) {
     });
     store.months[month] = dest;
   });
-  fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-  fs.writeFileSync(YTD_TARGETS_FILE, JSON.stringify(store));
+  saveYtdTargets(store);
 }
 
 function createYtdSnapshot(buf, fileName, at) {
   const crypto = require('crypto');
   const hash = crypto.createHash('sha1').update(buf).digest('hex');
-  fs.mkdirSync(YTD_SNAPSHOT_DIR, { recursive: true });
+  fs.mkdirSync(ytdSnapshotDir(), { recursive: true });
   const index = loadYtdSnapshotIndex();
   const prior = index.find((row) => row.hash === hash);
   if (prior) return { ok: true, skipped: true, id: prior.id, at: prior.at };
@@ -6258,10 +6328,10 @@ function createYtdSnapshot(buf, fileName, at) {
     invoiceHeader: parsed.invoiceHeader, sheet: parsed.sheet, historyId: latest ? latest.id : '',
     calculation: 'ytd-history-1', months,
   };
-  const fp = path.join(YTD_SNAPSHOT_DIR, `${id}.json`);
+  const fp = path.join(ytdSnapshotDir(), `${id}.json`);
   fs.writeFileSync(fp, JSON.stringify(body));
   index.push({ id, at, fileName: body.fileName, hash, year, historyId: body.historyId });
-  fs.writeFileSync(YTD_SNAPSHOT_INDEX, JSON.stringify(index));
+  fs.writeFileSync(ytdSnapshotIndexPath(), JSON.stringify(index));
   return { ok: true, id, at, year };
 }
 
@@ -6319,8 +6389,8 @@ app.post('/api/report-sheet/ytd-history', (req, res) => {
       ...parsed,
     };
     store.imports.push(record);
-    fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-    fs.writeFileSync(YTD_HISTORY_FILE, JSON.stringify(store));
+    fs.mkdirSync(ytdRootDir(), { recursive: true });
+    fs.writeFileSync(ytdHistoryFile(), JSON.stringify(store));
     mergeHistoryTargets(parsed);
     return res.json({ ok: true, latest: record });
   } catch (err) {
@@ -6332,13 +6402,14 @@ app.post('/api/report-sheet/ytd-history', (req, res) => {
 const YTD_MONTHS_FILE = path.join(REPORT_SHEET_DIR, 'ytd-months.json');
 
 function loadYtdMonths() {
-  const data = readJsonFile(YTD_MONTHS_FILE, { months: {} });
+  const data = readJsonFile(ytdMonthsFile(), { months: {} });
   return data && data.months && typeof data.months === 'object' ? { months: data.months } : { months: {} };
 }
 
 function saveYtdMonths(store) {
-  fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
-  fs.writeFileSync(YTD_MONTHS_FILE, JSON.stringify(store));
+  const fp = ytdMonthsFile();
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  fs.writeFileSync(fp, JSON.stringify(store));
 }
 
 /** YTD past months, pushed one month at a time from the Admin page. Pushing a month replaces only that month. */
@@ -6434,7 +6505,7 @@ app.get('/api/report-sheet/ytd-snapshots', (_req, res) => {
 app.get('/api/report-sheet/ytd-snapshots/:id', (req, res) => {
   const id = String(req.params.id || '');
   if (!/^ytd-\d+-[a-f0-9]{8}$/.test(id)) return res.status(400).json({ error: 'Unknown snapshot' });
-  const fp = path.join(YTD_SNAPSHOT_DIR, `${id}.json`);
+  const fp = path.join(ytdSnapshotDir(), `${id}.json`);
   if (!fs.existsSync(fp)) return res.status(404).json({ error: 'That snapshot could not be loaded.' });
   res.setHeader('Cache-Control', 'no-store');
   return res.sendFile(fp);
@@ -6752,7 +6823,6 @@ function pushLexusB2c(prevBuf, prevName, buf, name, slot = 'lexusB2c') {
 app.post('/api/report-sheet/push', async (req, res) => {
   try {
     ensureReportSheetDirs();
-    ensureRtlDayRollover();
     const body = req.body || {};
     const at = Date.now();
     const wanted = body.region != null && String(body.region).trim() !== ''
@@ -6762,6 +6832,16 @@ app.post('/api/report-sheet/push', async (req, res) => {
       return res.status(400).json({ error: 'Unknown region' });
     }
     const region = wanted || activeReportRegion();
+    return await rtlRegionAls.run(region, () => ytdRegionAls.run(region, () => handleReportSheetPush(req, res, region, at, body)));
+  } catch (err) {
+    console.error('[report-sheet/push]', err);
+    return res.status(500).json({ error: err.message || 'Push failed' });
+  }
+});
+
+async function handleReportSheetPush(req, res, region, at, body) {
+  try {
+    ensureRtlDayRollover();
     const live = activeReportRegion();
     const isEsal = region === REPORT_MAIN_REGION;
     const filesIn = body.files && typeof body.files === 'object' ? body.files : {};
@@ -6816,7 +6896,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
       slots.push(id);
       if (isEsal && B2C_SLOTS[id]) rehomeB2cTracker(id, buf);
 
-      if (isEsal && id === 'sales') {
+      if (id === 'sales') {
         try {
           ytdPushSnapshot = createYtdSnapshot(buf, name, at);
         } catch (snapErr) {
@@ -6825,7 +6905,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
         }
       }
 
-      if (isEsal && id === 'rtl') {
+      if (id === 'rtl') {
         try {
           const vehicles = scanRtlStockBuffer(buf);
           // Live Push always archives as TODAY (Riyadh) only — past schedule days stay on Data Uploader day files.
@@ -6840,6 +6920,9 @@ app.post('/api/report-sheet/push', async (req, res) => {
         } catch (snapErr) {
           console.error('[report-sheet/push] RTL snapshot', snapErr);
         }
+      }
+
+      if (isEsal && id === 'rtl') {
         try {
           deliveryRtl = deliveryTransformation.syncFromRtlPush({
             buffer: buf,
@@ -7001,7 +7084,7 @@ app.post('/api/report-sheet/push', async (req, res) => {
     console.error('[report-sheet/push]', err);
     return res.status(500).json({ error: err.message || 'Push failed' });
   }
-});
+}
 
 app.post('/api/report-sheet/clear', (req, res) => {
   try {
@@ -7369,8 +7452,8 @@ app.get('/api/rtl-daily/meta', (_req, res) => {
       activeByDay,
       today: todayIsoRiyadh(),
       persistentRoot: PERSISTENT_ROOT,
-      archiveDir: RTL_DAILY_DIR,
-      byDayDir: path.join(RTL_DAILY_DIR, 'by-day'),
+      archiveDir: rtlDailyDir(),
+      byDayDir: path.join(rtlDailyDir(), 'by-day'),
       rehydratedDays: Number(hydrated && hydrated.restored) || 0,
       storedMonth: todayIsoRiyadh().slice(0, 7),
       prunedDays: Number(pruned && pruned.removed) || 0
@@ -10103,6 +10186,82 @@ try {
   console.error('[reserved-orders-jubail] hub mount failed', jubailRoErr.message || jubailRoErr);
 }
 
+const reservedRegionHubs = Object.create(null);
+mountReservedHubForRegion = function mountReservedHubForRegion(id) {
+  const region = normReportRegion(id);
+  if (!region || region === REPORT_MAIN_REGION || region === 'jubail' || reservedRegionHubs[region]) return reservedRegionHubs[region] || null;
+  const storeDir = path.join(reportRegionDir(region), 'reserved-orders');
+  fs.mkdirSync(storeDir, { recursive: true });
+  reservedRegionHubs[region] = reservedOrdersApi.attachReservedOrders(app, {
+    apiBase: `/api/reserved-orders-${region}`,
+    storeDir,
+    storedBoLabel: `Back Order · ${region} (Admin Push)`,
+    seedEmployees: false,
+    adminPassword: process.env.RESERVED_ORDERS_ADMIN_PASSWORD || 'osama1234',
+    broadcast() {},
+    readStoredBackOrder() {
+      const boPath = reportSheetFilePath('backorder', region);
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
+      try {
+        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
+      } catch {
+        return { headers: [], rows: [] };
+      }
+    },
+    readReportSheetBackOrder() {
+      const boPath = reportSheetFilePath('backorder', region);
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [] };
+      try {
+        return reservedOrdersApi.backOrderTableFromBuffer(fs.readFileSync(boPath));
+      } catch {
+        return { headers: [], rows: [] };
+      }
+    },
+    readStoredReserved() {
+      const reservedPath = reportSheetFilePath('reserved', region);
+      if (!reservedPath || !fs.existsSync(reservedPath)) return null;
+      return fs.readFileSync(reservedPath);
+    },
+    readStoredRtl() {
+      const rtlPath = reportSheetFilePath('rtl', region);
+      if (!rtlPath || !fs.existsSync(rtlPath)) return null;
+      return fs.readFileSync(rtlPath);
+    },
+    readStoredSales() {
+      const salesPath = reportSheetFilePath('sales', region);
+      if (!salesPath || !fs.existsSync(salesPath)) return null;
+      return fs.readFileSync(salesPath);
+    },
+    onSourceFiles(files) {
+      return saveReservedFilesToReportSheet(files || {}, region);
+    },
+    readAnalysisBackOrder() {
+      const boPath = reportSheetFilePath('backorder', region);
+      if (!boPath || !fs.existsSync(boPath)) return { headers: [], rows: [], fileName: '', updatedAt: '', sheetName: '' };
+      const stat = fs.statSync(boPath);
+      const table = reservedOrdersApi.firstWorksheetTableFromBuffer(fs.readFileSync(boPath));
+      const meta = loadReportSheetMeta(region);
+      return {
+        headers: table.headers,
+        rows: table.rows,
+        sheetName: table.sheetName || '',
+        fileName: (meta.fileNames && meta.fileNames.backorder) || path.basename(boPath),
+        updatedAt: stat.mtime.toISOString()
+      };
+    }
+  });
+  return reservedRegionHubs[region];
+};
+try {
+  loadRegionCatalog();
+  Object.keys(REPORT_REGIONS).forEach((id) => {
+    if (id === REPORT_MAIN_REGION || id === 'jubail') return;
+    mountReservedHubForRegion(id);
+  });
+} catch (customRoErr) {
+  console.error('[reserved-orders] custom region mount failed', customRoErr.message || customRoErr);
+}
+
 // Look up · Jubail: same BO lookup as Jeddah, but isolated. It reads ONLY the Back Order file
 // pushed for the Jubail region (Admin Push → Working in Jubail) and keeps its own stats folder.
 try {
@@ -10321,11 +10480,11 @@ function seedReportSheetFromGitBackup() {
   }
   copied += copyDirFilesIfMissing(
     path.join(seedRoot, 'rtl-daily', 'by-day'),
-    path.join(RTL_DAILY_DIR, 'by-day')
+    path.join(rtlDailyDir(REPORT_MAIN_REGION), 'by-day')
   );
   copied += copyDirFilesIfMissing(
     path.join(ROOT, 'rtl-daily-seed', 'by-day'),
-    path.join(RTL_DAILY_DIR, 'by-day')
+    path.join(rtlDailyDir(REPORT_MAIN_REGION), 'by-day')
   );
   const trackerPairs = [
     [path.join(seedRoot, 'api', 'toyota-b2c-tracker.json'), path.join(PERSISTENT_ROOT, 'toyota-b2c-tracker-data.json')],
@@ -10428,6 +10587,6 @@ server.listen(PORT, () => {
   console.log(`[delivery-team] UI: http://localhost:${PORT}/deliveryteam/`);
   console.log(`[delivery] persistent root: ${PERSISTENT_ROOT}`);
   console.log(`[delivery] data file: ${DATA_FILE}`);
-  console.log(`[delivery] RTL archive (append-only): ${RTL_DAILY_DIR}`);
-  console.log(`[delivery] RTL by-day mirrors: ${path.join(RTL_DAILY_DIR, 'by-day')}`);
+  console.log(`[delivery] RTL archive (append-only): ${rtlDailyDir(REPORT_MAIN_REGION)}`);
+  console.log(`[delivery] RTL by-day mirrors: ${path.join(rtlDailyDir(REPORT_MAIN_REGION), 'by-day')}`);
 });
