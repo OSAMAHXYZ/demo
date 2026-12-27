@@ -14,9 +14,11 @@
   <link rel="stylesheet" href="contact-performance.css?v=20261106cp2" />
   <link rel="stylesheet" href="bo-notifications.css?v=20261112boe2" />
   <link rel="stylesheet" href="bo-error-admin.css?v=20261202flow1" />
-  <script src="auth.js?v=20261206usr1"></script>
+  <script src="auth.js?v=20261226reg1"></script>
   <script src="employee-roster.js?v=20260928id1"></script>
-  <script src="data-store.js?v=20261207ct1"></script>
+  <script src="data-store.js?v=20261226reg1"></script>
+  <script src="region-form.js?v=20261226reg1"></script>
+  <script src="region-admin.js?v=20261226reg1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <link rel="stylesheet" href="announcements-admin.css?v=20261202live1" />
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
@@ -78,7 +80,21 @@
     .work-region-wrap select { height: 34px; border-radius: 10px; border: 1px solid #cbd5e1; padding: 0 10px; font: inherit; font-weight: 700; }
     .rg-work-banner { display: none; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 13.5px; font-weight: 650; }
     .rg-work-banner.is-on { display: block; }
-    body.admin-page #panel-region .rg-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    body.admin-page #panel-region .rg-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    body.admin-page #panel-region .rg-card.is-extra {
+      background: linear-gradient(160deg, #0f1b2f 0%, #1e3a5f 55%, #0f766e 100%) !important;
+      color: #fff !important; border: 0 !important;
+    }
+    #rg-manage-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+    .rg-manage-card { border: 1px solid var(--line, #d8e1ee); border-radius: 14px; padding: 12px; }
+    .rg-manage-card p { margin: 6px 0 0; font-size: 13px; }
+    .rg-manage-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .rg-copy-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line, #d8e1ee); }
+    .rg-copy-row span { display: block; font-size: 12px; opacity: .8; }
+    #rg-form-host .rg-form { display: grid; gap: 10px; margin: 12px 0; }
+    #rg-form-host .rg-form-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    #rg-form-host .rg-form label, #rg-form-host .rg-form legend { font-size: 12px; font-weight: 800; }
+    #rg-form-host .rg-form input[name] { width: 100%; margin-top: 4px; }
     body.admin-page #panel-region .rg-card {
       display: block; width: 100%; text-align: left; cursor: pointer;
       min-height: 168px; border-radius: 18px; padding: 18px 18px 16px; position: relative;
@@ -1314,18 +1330,7 @@
         <p class="admin-lead">
           Choose which region Mohammed and Ziyad see. You pick your own region when you sign in.
         </p>
-        <div class="rg-pick">
-          <button type="button" class="rg-card" data-region="esal" id="rg-card-esal">
-            <strong>E-Sales</strong>
-            <div>Jeddah</div>
-            <span class="rg-live" hidden>● Live now</span>
-          </button>
-          <button type="button" class="rg-card" data-region="jubail" id="rg-card-jubail">
-            <strong>Jubail Center</strong>
-            <div>Jubail</div>
-            <span class="rg-live" hidden>● Live now</span>
-          </button>
-        </div>
+        <div class="rg-pick" id="rg-pick"></div>
         <div class="rg-switch">
           <input type="password" id="rg-password" placeholder="Admin password" autocomplete="off" />
           <button type="button" class="btn-primary" id="rg-switch-btn">Switch region</button>
@@ -1442,9 +1447,10 @@
     const sel = document.getElementById("work-region-select");
     if (wrap && sel && isFullAdmin) {
       wrap.hidden = false;
-      if (!sel.options.length) {
-        sel.innerHTML = '<option value="esal">E-Sales · Jeddah</option><option value="jubail">Jubail Center · EAST region</option>';
-      }
+      sel.innerHTML = Auth.regionIds().map((id) => {
+        const info = Auth.regionInfo(id);
+        return '<option value="' + id + '">' + info.label + ' · ' + info.city + '</option>';
+      }).join("");
       sel.value = workId;
     } else if (wrap) wrap.hidden = true;
     const banner = document.getElementById("rg-work-banner");
@@ -1463,6 +1469,18 @@
   let regionPick = "";
   function paintRegionPanel(payload) {
     const liveId = (payload && payload.region) || liveRegionId();
+    const pickHost = document.getElementById("rg-pick");
+    if (pickHost) {
+      pickHost.innerHTML = Auth.regionIds().map((id) => {
+        const info = Auth.regionInfo(id);
+        const extra = id === "esal" || id === "jubail" ? "" : " is-extra";
+        return `<button type="button" class="rg-card${extra}" data-region="${id}" id="rg-card-${id}">
+            <strong>${info.label}</strong>
+            <div>${info.city}</div>
+            <span class="rg-live" hidden>● Live now</span>
+          </button>`;
+      }).join("");
+    }
     document.querySelectorAll("#panel-region .rg-card").forEach((card) => {
       const id = card.dataset.region;
       const isLive = id === liveId;
@@ -1478,7 +1496,7 @@
     const host = document.getElementById("rg-files");
     if (!host) return;
     const rows = (payload && payload.regions) || [];
-    host.innerHTML = ["esal", "jubail"].map((id) => {
+    host.innerHTML = Auth.regionIds().map((id) => {
       const pub = Auth.regionInfo(id);
       const row = rows.find((r) => r.region === id) || pub;
       const names = row.fileNames || {};
@@ -1502,10 +1520,12 @@
       const data = await Auth.fetchRegion();
       paintAdminRegionChrome();
       paintRegionPanel(data);
+      if (window.ReportSheetRegionAdmin) await ReportSheetRegionAdmin.mount();
     } catch {
       paintRegionPanel({ region: liveRegionId(), regions: [] });
     }
   }
+  window.reloadAdminRegionPanel = loadRegionPanel;
 
   function allowedSlots() {
     return SLOT_DEFS.filter((d) => Auth.canPushSlot(d.id, currentUser));
@@ -2218,11 +2238,8 @@
   function viewerCardHtml(user, row) {
     const access = row || Auth.emptyUserAccess();
     const regions = new Set(access.regions || []);
-    const esalOn = regions.has("esal");
-    const jubailOn = regions.has("jubail");
-    const esalView = (access.esal && access.esal.view) || access.view || [];
-    const jubailView = (access.jubail && access.jubail.view) || access.view || [];
     const push = (access.esal && access.esal.push && access.esal.push.length ? access.esal.push : access.push) || [];
+    const regionIds = Auth.regionIds();
     return `<article class="card" data-access-user="${escapeHtml(user.id)}" style="margin:0 0 14px;padding:14px">
       <div class="va-head">
         <input data-va-name placeholder="Full name" value="${escapeHtml(user.name || "")}" />
@@ -2232,26 +2249,24 @@
       </div>
       <p class="hint" style="margin:0 0 6px">Regions they can open</p>
       <div class="va-regions">
-        <label><input type="checkbox" data-viewer="${escapeHtml(user.id)}" data-kind="region" data-id="esal" ${esalOn ? "checked" : ""} /> E-Sales · Jeddah</label>
-        <label><input type="checkbox" data-viewer="${escapeHtml(user.id)}" data-kind="region" data-id="jubail" ${jubailOn ? "checked" : ""} /> Jubail Center · Jubail</label>
+        ${regionIds.map((id) => {
+          const info = Auth.regionInfo(id);
+          return `<label><input type="checkbox" data-viewer="${escapeHtml(user.id)}" data-kind="region" data-id="${escapeHtml(id)}" ${regions.has(id) ? "checked" : ""} /> ${escapeHtml(info.label)} · ${escapeHtml(info.city)}</label>`;
+        }).join("")}
       </div>
       <div class="va-cols">
-        <div class="va-col ${esalOn ? "" : "is-off"}" data-va-col="esal">
-          <h4>Jeddah pages</h4>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">${dashboardChecks(user.id, "esal", esalView)}</div>
+        ${regionIds.map((id) => {
+          const info = Auth.regionInfo(id);
+          const view = (access[id] && access[id].view) || access.view || [];
+          return `<div class="va-col ${regions.has(id) ? "" : "is-off"}" data-va-col="${escapeHtml(id)}">
+          <h4>${escapeHtml(info.city)} pages</h4>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">${dashboardChecks(user.id, id, view)}</div>
           <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn small" data-access-all="${escapeHtml(user.id)}" data-kind="view" data-region="esal">Select all</button>
-            <button type="button" class="btn small" data-access-none="${escapeHtml(user.id)}" data-kind="view" data-region="esal">Clear</button>
+            <button type="button" class="btn small" data-access-all="${escapeHtml(user.id)}" data-kind="view" data-region="${escapeHtml(id)}">Select all</button>
+            <button type="button" class="btn small" data-access-none="${escapeHtml(user.id)}" data-kind="view" data-region="${escapeHtml(id)}">Clear</button>
           </div>
-        </div>
-        <div class="va-col ${jubailOn ? "" : "is-off"}" data-va-col="jubail">
-          <h4>Jubail pages</h4>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">${dashboardChecks(user.id, "jubail", jubailView)}</div>
-          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn small" data-access-all="${escapeHtml(user.id)}" data-kind="view" data-region="jubail">Select all</button>
-            <button type="button" class="btn small" data-access-none="${escapeHtml(user.id)}" data-kind="view" data-region="jubail">Clear</button>
-          </div>
-        </div>
+        </div>`;
+        }).join("")}
       </div>
       <h4 style="margin:18px 0 8px">Admin Push areas they can use</h4>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${pushChecks(user.id, push)}</div>
@@ -2264,7 +2279,7 @@
 
   function syncViewerRegionCols(card) {
     if (!card) return;
-    ["esal", "jubail"].forEach((id) => {
+    Auth.regionIds().forEach((id) => {
       const on = !!(card.querySelector(`input[data-kind="region"][data-id="${id}"]`) || {}).checked;
       const col = card.querySelector(`[data-va-col="${id}"]`);
       if (col) col.classList.toggle("is-off", !on);
@@ -2312,11 +2327,14 @@
       }
       if (kind === "push") {
         next[id].push.push(value);
-        next[id].esal.push.push(value);
-        next[id].jubail.push.push(value);
+        Auth.regionIds().forEach((rid) => {
+          if (!next[id][rid]) next[id][rid] = { view: [], push: [] };
+          next[id][rid].push.push(value);
+        });
         return;
       }
-      if (kind === "view" && (region === "esal" || region === "jubail")) {
+      if (kind === "view" && region && Auth.REGIONS[region]) {
+        if (!next[id][region]) next[id][region] = { view: [], push: [] };
         next[id][region].view.push(value);
         next[id].view.push(value);
       }
@@ -3012,15 +3030,18 @@
       location.replace("login.html?pick=1&next=admin.html");
     });
   }
-  document.querySelectorAll("#panel-region .rg-card").forEach((card) => {
-    card.addEventListener("click", () => {
+  const rgPick = document.getElementById("rg-pick");
+  if (rgPick) {
+    rgPick.addEventListener("click", (event) => {
+      const card = event.target.closest(".rg-card");
+      if (!card) return;
       regionPick = card.dataset.region;
       document.querySelectorAll("#panel-region .rg-card").forEach((el) => el.classList.toggle("is-pick", el === card));
       const info = Auth.regionInfo(regionPick);
       const btn = document.getElementById("rg-switch-btn");
       if (btn) btn.textContent = "Switch to " + info.label + " · " + info.city;
     });
-  });
+  }
   const rgSwitch = document.getElementById("rg-switch-btn");
   if (rgSwitch) {
     rgSwitch.addEventListener("click", async () => {
@@ -3552,7 +3573,8 @@
   var sel = document.getElementById("work-region-select");
   function paintRegion() {
     if (!region) return;
-    region.textContent = sel && sel.value === "jubail" ? "Jubail" : "Jeddah";
+    var info = window.ReportSheetAuth && ReportSheetAuth.regionInfo(sel && sel.value);
+    region.textContent = (info && info.city) || "Jeddah";
   }
   paintRegion();
   if (sel) sel.addEventListener("change", paintRegion);

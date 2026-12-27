@@ -24,8 +24,8 @@
     }
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
-  <script src="auth.js?v=20261206usr1"></script>
-  <script src="data-store.js?v=20261207ct1"></script>
+  <script src="auth.js?v=20261226reg1"></script>
+  <script src="data-store.js?v=20261226reg1"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
@@ -36,7 +36,7 @@
   <script src="inventory-command-center.js?v=20260907icc"></script>
   <script src="vin-color-match.js"></script>
   <script src="lib/bo-order-lookup.js?v=20261111q1"></script>
-  <script src="plan-tracker.js?v=20261207jb1"></script>
+  <script src="plan-tracker.js?v=20261226reg1"></script>
   <script src="zone-tracker.js?v=20261119ptcolor1"></script>
   <script src="rv-dashboard-ops.js?v=20261118fit1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
@@ -22710,7 +22710,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   let jubailCentersAt = 0;
   function summaryRegion() {
     try {
-      return String(localStorage.getItem(Store.DATA_REGION_KEY) || "").trim().toLowerCase() === "jubail" ? "jubail" : "esal";
+      const id = String(localStorage.getItem(Store.DATA_REGION_KEY) || "").trim().toLowerCase();
+      return id === "jubail" ? "jubail" : (id || "esal");
     } catch {
       return "esal";
     }
@@ -25310,13 +25311,19 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (saved === "dark" || saved === "light") initial = saved;
     } catch { /* ignore */ }
     apply(initial);
-    const regionId = window.ReportSheetAuth && ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
-    const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
-    const city = info && info.city ? info.city : "";
-    const regionEl = document.getElementById("sr-region-label");
-    if (regionEl && city) regionEl.textContent = city;
-    if (city) {
-      document.querySelectorAll("[data-rs-region]").forEach((el) => { el.textContent = city; });
+    const paintWorkRegion = () => {
+      const regionId = window.ReportSheetAuth && ReportSheetAuth.readWorkRegion ? ReportSheetAuth.readWorkRegion() : "";
+      const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
+      const city = info && info.city ? info.city : "";
+      const regionEl = document.getElementById("sr-region-label");
+      if (regionEl && city) regionEl.textContent = city;
+      if (city) {
+        document.querySelectorAll("[data-rs-region]").forEach((el) => { el.textContent = city; });
+      }
+    };
+    paintWorkRegion();
+    if (window.ReportSheetAuth && ReportSheetAuth.fetchRegion) {
+      ReportSheetAuth.fetchRegion().then(paintWorkRegion).catch(() => {});
     }
     if (btn) {
       btn.addEventListener("click", () => {

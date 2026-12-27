@@ -13,6 +13,18 @@
     esal: { label: "Retail Electronic Sales", code: "rtlesal", short: "RES" },
     jubail: { label: "BIT Eastern", code: "rtlbeas", short: "BEAS" },
   };
+  function regionTargetFor(id) {
+    if (REGION_TARGETS[id]) return REGION_TARGETS[id];
+    const info = global.ReportSheetAuth && global.ReportSheetAuth.regionInfo ? global.ReportSheetAuth.regionInfo(id) : null;
+    const areas = (info && Array.isArray(info.rtlAreas) && info.rtlAreas.length) ? info.rtlAreas : [];
+    const label = areas[0] || (info && info.city) || id;
+    return {
+      label,
+      code: String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, ""),
+      short: String((info && info.city) || id).slice(0, 4).toUpperCase(),
+      areas,
+    };
+  }
   const DATA_REGION_STORAGE_KEY = "report_sheet_data_region_v1";
   let TARGET_REGION = "esal";
   let TARGET_SEARCH_AREA = REGION_TARGETS.esal.label;
@@ -104,9 +116,14 @@
     if (!t || !s) return false;
     if (s === t || s.includes(t)) return true;
     // Full label, truncated label, or RTL code used on Vehicle Search Area.
-    const code = REGION_TARGETS[TARGET_REGION].code;
+    const target = regionTargetFor(TARGET_REGION);
+    const code = target.code;
     if (s === code || s.includes(code)) return true;
-    if (TARGET_REGION === "jubail") return false;
+    if (Array.isArray(target.areas) && target.areas.some((area) => {
+      const n = normHeader(area);
+      return n && (s === n || s.includes(n));
+    })) return true;
+    if (TARGET_REGION === "jubail" || !REGION_TARGETS[TARGET_REGION]) return false;
     if (s.includes("retail") && s.includes("electronic") && (s.includes("sales") || s.includes("sale") || /\bsa\b/.test(s))) return true;
     return false;
   }
@@ -116,7 +133,9 @@
     try {
       const store = global.ReportSheetStore;
       const key = (store && store.DATA_REGION_KEY) || DATA_REGION_STORAGE_KEY;
-      return String(global.localStorage.getItem(key) || "").trim().toLowerCase() === "jubail" ? "jubail" : "esal";
+      const id = String(global.localStorage.getItem(key) || "").trim().toLowerCase();
+      if (global.ReportSheetAuth && global.ReportSheetAuth.REGIONS && global.ReportSheetAuth.REGIONS[id]) return id;
+      return id === "jubail" ? "jubail" : "esal";
     } catch {
       return "esal";
     }
@@ -203,8 +222,8 @@
     const id = activeDataRegion();
     if (id === TARGET_REGION) return false;
     TARGET_REGION = id;
-    TARGET_SEARCH_AREA = REGION_TARGETS[id].label;
-    TARGET_SHORT = REGION_TARGETS[id].short;
+    TARGET_SEARCH_AREA = regionTargetFor(id).label;
+    TARGET_SHORT = regionTargetFor(id).short;
     lastModel = null;
     return true;
   }

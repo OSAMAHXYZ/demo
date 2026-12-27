@@ -35,11 +35,18 @@
 
   const SLOT_IDS = ["backorder", "rtl", "central", "reserved", "sales", "cancelled", "accessories", "gec", "gecVisitors", "lexusB2c", "toyotaB2c"];
 
+  function knownRegion(id) {
+    const key = String(id || "").trim().toLowerCase();
+    if (!key) return "";
+    const auth = typeof window !== "undefined" ? window.ReportSheetAuth : null;
+    if (auth && auth.REGIONS && auth.REGIONS[key]) return key;
+    return /^[a-z][a-z0-9_-]{0,31}$/.test(key) ? key : "";
+  }
+
   function workRegion() {
     try {
       const raw = sessionStorage.getItem(WORK_REGION_KEY) || localStorage.getItem(WORK_REGION_KEY);
-      const id = String(raw || "").trim().toLowerCase();
-      return id === "esal" || id === "jubail" ? id : "";
+      return knownRegion(raw);
     } catch {
       return "";
     }
@@ -47,15 +54,14 @@
 
   function readDataRegion() {
     try {
-      const id = String(localStorage.getItem(DATA_REGION_KEY) || "").trim().toLowerCase();
-      return id === "jubail" ? "jubail" : "esal";
+      return knownRegion(localStorage.getItem(DATA_REGION_KEY)) || "esal";
     } catch {
       return "esal";
     }
   }
 
   function writeDataRegion(region) {
-    const id = region === "jubail" ? "jubail" : "esal";
+    const id = knownRegion(region) || "esal";
     try { localStorage.setItem(DATA_REGION_KEY, id); } catch { /* ignore */ }
     return id;
   }
@@ -66,7 +72,7 @@
   }
 
   async function adoptRegion(region) {
-    const id = region === "jubail" ? "jubail" : (region === "esal" ? "esal" : readDataRegion());
+    const id = knownRegion(region) || readDataRegion();
     if (id === readDataRegion()) return false;
     try { await idbDelete(WORKBOOK_KEY); } catch { /* ignore */ }
     try { await idbDelete(ADMIN_DRAFT_KEY); } catch { /* ignore */ }

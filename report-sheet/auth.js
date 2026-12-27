@@ -21,6 +21,9 @@
       image: "../images/regions/jeddah.jpg",
       ar: "جدة · المملكة العربية السعودية",
       tag: "E-SALES",
+      builtin: true,
+      rtlAreas: ["Retail Electronic Sales"],
+      stockAreas: ["RTLESAL"],
     },
     jubail: {
       id: "jubail",
@@ -30,8 +33,42 @@
       image: "../images/regions/jubail.jpg",
       ar: "الجبيل · المملكة العربية السعودية",
       tag: "JUBAIL CENTER",
+      builtin: true,
+      rtlAreas: ["BIT Eastern"],
+      stockAreas: ["RTLBEAS"],
     },
   };
+
+  function regionIds() {
+    return Object.keys(REGIONS);
+  }
+
+  function applyRegionCatalog(rows) {
+    const keep = { esal: REGIONS.esal, jubail: REGIONS.jubail };
+    Object.keys(REGIONS).forEach((id) => {
+      if (id !== "esal" && id !== "jubail") delete REGIONS[id];
+    });
+    (Array.isArray(rows) ? rows : []).forEach((raw) => {
+      const id = String((raw && (raw.id || raw.region)) || "").trim().toLowerCase();
+      if (!id) return;
+      const prev = REGIONS[id] || keep[id] || {};
+      REGIONS[id] = {
+        id,
+        label: String(raw.label || prev.label || id),
+        city: String(raw.city || prev.city || id),
+        source: String(raw.source || prev.source || raw.label || id),
+        image: String(raw.image || prev.image || ""),
+        ar: String(raw.ar || prev.ar || ""),
+        tag: String(raw.tag || prev.tag || raw.label || id).toUpperCase(),
+        builtin: id === "esal" || id === "jubail" || !!raw.builtin,
+        rtlAreas: Array.isArray(raw.rtlAreas) ? raw.rtlAreas.slice() : (prev.rtlAreas || []),
+        stockAreas: Array.isArray(raw.stockAreas) ? raw.stockAreas.slice() : (prev.stockAreas || []),
+      };
+    });
+    if (!REGIONS.esal) REGIONS.esal = keep.esal;
+    if (!REGIONS.jubail) REGIONS.jubail = keep.jubail;
+    return REGIONS;
+  }
 
   const DASHBOARDS = [
     { id: "summary", label: "Summary · Del vs Prof" },
@@ -219,18 +256,23 @@
     location.replace("login.html");
   }
 
+  function knownRegionId(id) {
+    const key = String(id || "").trim().toLowerCase();
+    if (REGIONS[key]) return key;
+    return /^[a-z][a-z0-9_-]{0,31}$/.test(key) ? key : "";
+  }
+
   function readRegion() {
     try {
       const raw = localStorage.getItem(REGION_KEY) || sessionStorage.getItem(REGION_KEY);
-      const id = String(raw || "").trim().toLowerCase();
-      return REGIONS[id] ? id : "esal";
+      return knownRegionId(raw) || "esal";
     } catch {
       return "esal";
     }
   }
 
   function writeRegion(region) {
-    const id = REGIONS[region] ? region : "esal";
+    const id = knownRegionId(region) || "esal";
     try {
       localStorage.setItem(REGION_KEY, id);
       sessionStorage.setItem(REGION_KEY, id);
@@ -239,7 +281,23 @@
   }
 
   function regionInfo(id) {
-    return REGIONS[id] || REGIONS.esal;
+    const key = knownRegionId(id);
+    if (REGIONS[key]) return REGIONS[key];
+    if (key) {
+      return {
+        id: key,
+        label: key,
+        city: key,
+        source: key,
+        image: "",
+        ar: "",
+        tag: key.toUpperCase(),
+        builtin: false,
+        rtlAreas: [],
+        stockAreas: [],
+      };
+    }
+    return REGIONS.esal;
   }
 
   async function fetchRegion() {
@@ -247,6 +305,7 @@
       const res = await fetch(API_REGION, { cache: "no-store" });
       if (!res.ok) throw new Error("Could not load region");
       const data = await res.json();
+      if (data && Array.isArray(data.regions)) applyRegionCatalog(data.regions);
       if (data && data.region && REGIONS[data.region]) writeRegion(data.region);
       return data;
     } catch {
@@ -269,15 +328,14 @@
   function readWorkRegion() {
     try {
       const raw = sessionStorage.getItem(WORK_REGION_KEY) || localStorage.getItem(WORK_REGION_KEY);
-      const id = String(raw || "").trim().toLowerCase();
-      return REGIONS[id] ? id : "";
+      return knownRegionId(raw);
     } catch {
       return "";
     }
   }
 
   function setWorkRegion(region) {
-    const id = REGIONS[region] ? region : "";
+    const id = knownRegionId(region);
     try {
       if (id) {
         sessionStorage.setItem(WORK_REGION_KEY, id);
@@ -420,7 +478,7 @@
       if (Array.isArray(raw)) {
         const view = uniqueAllowed(raw, VIEW_IDS);
         out[id] = {
-          regions: ["esal", "jubail"],
+          regions: regionIds(),
           view,
           push: [],
           esal: { view: view.slice(), push: [] },
@@ -442,13 +500,20 @@
         jubail.view = view.slice();
         jubail.push = push.slice();
       }
-      let regions = uniqueAllowed(row.regions, new Set(["esal", "jubail"]));
+      let regions = uniqueAllowed(row.regions, new Set(regionIds()));
       if (!regions.length) {
         if (esal.view.length || esal.push.length) regions.push("esal");
         if (jubail.view.length || jubail.push.length) regions.push("jubail");
         if (!regions.length && hasLegacy) regions = ["esal", "jubail"];
       }
-      out[id] = { regions, view, push, esal, jubail };
+      const next = { regions, view, push, esal, jubail };
+      regionIds().forEach((rid) => {
+        if (rid === "esal" || rid === "jubail") return;
+        next[rid] = sanitizeAccessBlock(row[rid]);
+        if ((next[rid].view.length || next[rid].push.length) && regions.indexOf(rid) < 0) regions.push(rid);
+      });
+      next.regions = regions;
+      out[id] = next;
     });
     return out;
   }
@@ -505,18 +570,18 @@
   function allowedRegions(user) {
     const who = user || current();
     if (!who) return [];
-    if (who.role === "admin") return ["esal", "jubail"];
+    if (who.role === "admin") return regionIds();
     const row = readAccess()[who.id];
     if (!row) return [];
     if (Array.isArray(row.regions) && row.regions.length) {
       return row.regions.filter((id) => REGIONS[id]);
     }
-    const fromBlocks = ["esal", "jubail"].filter((id) => {
+    const fromBlocks = regionIds().filter((id) => {
       const block = row[id];
       return block && Array.isArray(block.view) && block.view.length;
     });
     if (fromBlocks.length) return fromBlocks;
-    if ((row.view && row.view.length) || (row.push && row.push.length)) return ["esal", "jubail"];
+    if ((row.view && row.view.length) || (row.push && row.push.length)) return regionIds();
     return [];
   }
 
@@ -525,7 +590,7 @@
     if (!who) return emptyUserAccess();
     if (who.role === "admin") {
       return {
-        regions: ["esal", "jubail"],
+        regions: regionIds(),
         view: DASHBOARDS.map((d) => d.id),
         push: PUSH_AREAS.map((d) => d.id),
       };
@@ -637,6 +702,8 @@
     REGION_KEY,
     WORK_REGION_KEY,
     REGIONS,
+    regionIds,
+    applyRegionCatalog,
     DASHBOARDS,
     PUSH_AREAS,
     viewerList,

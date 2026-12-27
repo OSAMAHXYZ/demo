@@ -7,8 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
-  <script src="auth.js?v=20261206usr1"></script>
-  <script src="data-store.js?v=20261206reg1"></script>
+  <script src="auth.js?v=20261226reg1"></script>
+  <script src="data-store.js?v=20261226reg1"></script>
+  <script src="region-form.js?v=20261226reg1"></script>
   <style>
     :root {
       --bg: #070b14;
@@ -111,9 +112,39 @@
     @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-4px); } }
     .pick {
       display: flex; min-height: 100vh; opacity: 0; pointer-events: none;
-      transform: scale(.98);
+      transform: scale(.98); overflow-x: auto;
       transition: opacity .55s var(--ease), transform .55s var(--ease);
     }
+    .panel.is-add {
+      display: grid; place-items: center; background: #0b1220; min-width: 180px;
+    }
+    .panel.is-add .plus {
+      font: 700 72px/1 "Space Grotesk", Manrope, sans-serif; color: #fff;
+    }
+    .panel.is-add .add-label {
+      display: block; margin-top: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .rg-modal {
+      position: absolute; inset: 0; z-index: 8; display: grid; place-items: center;
+      background: rgba(7, 11, 20, .72); padding: 24px;
+    }
+    .rg-modal[hidden] { display: none !important; }
+    .rg-form {
+      width: min(560px, 100%); max-height: 86vh; overflow: auto;
+      background: #101a2b; border: 1px solid var(--line); border-radius: 18px; padding: 20px;
+      display: grid; gap: 10px;
+    }
+    .rg-form h3 { margin: 0 0 6px; font-family: "Space Grotesk", Manrope, sans-serif; }
+    .rg-form label, .rg-form legend { font-size: 12px; font-weight: 800; color: var(--muted); }
+    .rg-form input[type="text"], .rg-form input[type="password"], .rg-form input:not([type]) {
+      width: 100%; margin-top: 4px;
+    }
+    .rg-form-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .rg-form-areas label { display: flex; gap: 8px; align-items: center; color: var(--ink); font-weight: 600; }
+    .rg-form-actions { display: flex; gap: 8px; }
+    .rg-form-actions button { height: 40px; border: 0; border-radius: 10px; padding: 0 14px; font: inherit; font-weight: 800; cursor: pointer; }
+    .rg-form-actions button[type="submit"] { background: var(--toyota); color: #fff; }
+    .rg-form-error { color: #fb7185; margin: 0; }
     .pick.is-on { opacity: 1; pointer-events: auto; transform: none; }
     .pick-head {
       position: absolute; z-index: 4; left: 0; right: 0; top: 0;
@@ -221,9 +252,12 @@
       <h2 id="pick-title">Choose your region</h2>
       <p>Each region has its own files and settings</p>
     </div>
-    <button type="button" class="panel is-esal" data-region="esal" id="panel-esal"></button>
-    <button type="button" class="panel is-jubail" data-region="jubail" id="panel-jubail"></button>
+    <div id="pick-panels" style="display:flex; flex:1; min-width:0;">
+      <button type="button" class="panel is-esal" data-region="esal" id="panel-esal"></button>
+      <button type="button" class="panel is-jubail" data-region="jubail" id="panel-jubail"></button>
+    </div>
     <p class="pick-foot">Each region has its own files and settings · Not you? <button type="button" id="sign-out">Sign out</button></p>
+    <div class="rg-modal" id="rg-modal" hidden></div>
   </section>
   <div class="curtain" id="curtain" hidden></div>
   <div class="progress-wrap" id="progress-wrap" hidden>
@@ -326,7 +360,15 @@
       function paintChooser(user) {
         const allowed = Auth.allowedRegions(user);
         const rows = (regionPayload && regionPayload.regions) || [];
-        ["esal", "jubail"].forEach((id) => {
+        const host = document.getElementById("pick-panels");
+        const ids = Auth.regionIds ? Auth.regionIds() : ["esal", "jubail"];
+        host.innerHTML = ids.map((id) => {
+          const kind = id === "jubail" ? "is-jubail" : (id === "esal" ? "is-esal" : "is-extra");
+          return `<button type="button" class="panel ${kind}" data-region="${id}" id="panel-${id}"></button>`;
+        }).join("") + (user && user.role === "admin"
+          ? `<button type="button" class="panel is-add" id="panel-add" data-add-region="1"><span><span class="plus">+</span><span class="add-label">Add region</span></span></button>`
+          : "");
+        ids.forEach((id) => {
           const el = document.getElementById("panel-" + id);
           const ok = !allowed.length || allowed.indexOf(id) >= 0;
           el.hidden = !ok;
@@ -341,6 +383,34 @@
           </div>
           <span class="enter">Enter ${Auth.regionInfo(id).city} →</span>`;
           el.innerHTML = `<div class="scene">${sceneHtml(id, "pick-" + id, extra)}</div>`;
+        });
+      }
+
+      async function openAddRegion() {
+        const modal = document.getElementById("rg-modal");
+        const areas = await ReportSheetRegionForm.loadAreas();
+        modal.hidden = false;
+        modal.innerHTML = ReportSheetRegionForm.formHtml({ areas, editing: false, formId: "rg-login-form" });
+        const form = document.getElementById("rg-login-form");
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const err = form.querySelector(".rg-form-error");
+          try {
+            await ReportSheetRegionForm.saveRegion(ReportSheetRegionForm.readForm(form));
+            modal.hidden = true;
+            modal.innerHTML = "";
+            await loadRegion();
+            paintChooser(Auth.current());
+          } catch (e) {
+            if (err) {
+              err.hidden = false;
+              err.textContent = e.message || "Could not add region";
+            }
+          }
+        });
+        form.querySelector("[data-rg-cancel]").addEventListener("click", () => {
+          modal.hidden = true;
+          modal.innerHTML = "";
         });
       }
 
@@ -424,20 +494,31 @@
         }
       });
 
-      document.querySelectorAll(".panel").forEach((btn) => {
-        btn.addEventListener("click", () => enterRegion(btn.dataset.region));
-        btn.addEventListener("focus", () => {
-          document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("is-focus", p === btn));
-        });
+      document.getElementById("stage-pick").addEventListener("click", (event) => {
+        const add = event.target.closest("[data-add-region]");
+        if (add) {
+          openAddRegion();
+          return;
+        }
+        const btn = event.target.closest(".panel[data-region]");
+        if (btn && !btn.hidden) enterRegion(btn.dataset.region);
+      });
+      document.getElementById("stage-pick").addEventListener("focusin", (event) => {
+        const btn = event.target.closest(".panel");
+        if (!btn) return;
+        document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("is-focus", p === btn));
       });
       document.addEventListener("keydown", (event) => {
         if (!document.body.classList.contains("is-pick") || document.body.classList.contains("is-enter")) return;
-        const esal = document.getElementById("panel-esal");
-        const jubail = document.getElementById("panel-jubail");
-        if (event.key === "1" && !esal.hidden) enterRegion("esal");
-        if (event.key === "2" && !jubail.hidden) enterRegion("jubail");
-        if (event.key === "ArrowLeft" && !esal.hidden) esal.focus();
-        if (event.key === "ArrowRight" && !jubail.hidden) jubail.focus();
+        if (!document.getElementById("rg-modal").hidden) return;
+        const panels = Array.from(document.querySelectorAll("#pick-panels .panel[data-region]:not([hidden])"));
+        const n = Number(event.key);
+        if (n >= 1 && n <= panels.length) enterRegion(panels[n - 1].dataset.region);
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          const i = panels.indexOf(document.activeElement);
+          const next = event.key === "ArrowRight" ? panels[Math.min(panels.length - 1, i + 1)] : panels[Math.max(0, i - 1)];
+          if (next) next.focus();
+        }
       });
       document.getElementById("sign-out").addEventListener("click", () => Auth.logout());
     })();

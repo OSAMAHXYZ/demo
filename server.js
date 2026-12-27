@@ -21,11 +21,22 @@ const REPORT_SHEET_DIR = path.join(PERSISTENT_ROOT, 'report-sheet-data');
 const REPORT_SHEET_META = path.join(REPORT_SHEET_DIR, 'meta.json');
 const REPORT_SHEET_FILES = path.join(REPORT_SHEET_DIR, 'files');
 const REPORT_MAIN_REGION = 'esal';
-const REPORT_REGIONS = Object.freeze({
-  esal: { id: 'esal', label: 'E-Sales', city: 'Jeddah', source: 'E-Sales Jeddah' },
-  jubail: { id: 'jubail', label: 'Jubail Center', city: 'Jubail', source: 'EAST region' }
+const REPORT_BUILTIN_REGIONS = Object.freeze({
+  esal: {
+    id: 'esal', label: 'E-Sales', city: 'Jeddah', source: 'E-Sales Jeddah', builtin: true,
+    rtlAreas: ['Retail Electronic Sales'], stockAreas: ['RTLESAL'],
+    ar: 'جدة · المملكة العربية السعودية', tag: 'E-SALES', image: '../images/regions/jeddah.jpg'
+  },
+  jubail: {
+    id: 'jubail', label: 'Jubail Center', city: 'Jubail', source: 'EAST region', builtin: true,
+    rtlAreas: ['BIT Eastern'], stockAreas: ['RTLBEAS'],
+    ar: 'الجبيل · المملكة العربية السعودية', tag: 'JUBAIL CENTER', image: '../images/regions/jubail.jpg'
+  }
 });
+let REPORT_REGIONS = { ...REPORT_BUILTIN_REGIONS };
 const REPORT_REGION_FILE = path.join(REPORT_SHEET_DIR, 'region.json');
+const REPORT_REGION_CATALOG = path.join(REPORT_SHEET_DIR, 'regions-catalog.json');
+const REPORT_REGION_COPIES = path.join(REPORT_SHEET_DIR, 'region-copies');
 let liveReportRegionCache = null;
 /** Append-only RTL historical archive — never cleared by live Push/clear. */
 const RTL_DAILY_DIR = path.join(REPORT_SHEET_DIR, 'rtl-daily');
@@ -341,9 +352,109 @@ function broadcastHubUpdate() {
   }
 }
 
+function regionSlug(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+}
+
+function cleanAreaList(input) {
+  const seen = new Set();
+  return (Array.isArray(input) ? input : String(input || '').split(/[,|\n]/))
+    .map((item) => String(item || '').trim())
+    .filter((item) => item && !seen.has(item.toLowerCase()) && (seen.add(item.toLowerCase()) || true))
+    .slice(0, 80);
+}
+
+function publicRegionRow(row) {
+  const src = row && typeof row === 'object' ? row : REPORT_BUILTIN_REGIONS.esal;
+  return {
+    id: src.id,
+    region: src.id,
+    label: src.label,
+    city: src.city,
+    source: src.source,
+    builtin: !!src.builtin,
+    rtlAreas: Array.isArray(src.rtlAreas) ? src.rtlAreas.slice() : [],
+    stockAreas: Array.isArray(src.stockAreas) ? src.stockAreas.slice() : [],
+    ar: src.ar || '',
+    tag: src.tag || String(src.label || src.id || '').toUpperCase(),
+    image: src.image || ''
+  };
+}
+
+function loadRegionCatalog() {
+  const next = {
+    esal: { ...REPORT_BUILTIN_REGIONS.esal },
+    jubail: { ...REPORT_BUILTIN_REGIONS.jubail }
+  };
+  try {
+    if (fs.existsSync(REPORT_REGION_CATALOG)) {
+      const parsed = JSON.parse(fs.readFileSync(REPORT_REGION_CATALOG, 'utf8'));
+      const extras = Array.isArray(parsed && parsed.regions) ? parsed.regions : [];
+      extras.forEach((raw) => {
+        const id = regionSlug(raw && (raw.id || raw.city || raw.label));
+        if (!id || next[id] || id === 'esal' || id === 'jubail') return;
+        next[id] = {
+          id,
+          label: String(raw.label || raw.city || id).trim().slice(0, 60) || id,
+          city: String(raw.city || raw.label || id).trim().slice(0, 60) || id,
+          source: String(raw.source || raw.label || id).trim().slice(0, 80) || id,
+          builtin: false,
+          rtlAreas: cleanAreaList(raw.rtlAreas),
+          stockAreas: cleanAreaList(raw.stockAreas),
+          ar: String(raw.ar || '').trim().slice(0, 80),
+          tag: String(raw.tag || raw.label || id).trim().slice(0, 40).toUpperCase(),
+          image: String(raw.image || '').trim().slice(0, 180)
+        };
+      });
+      ['esal', 'jubail'].forEach((id) => {
+        const over = extras.find((row) => regionSlug(row && row.id) === id);
+        if (!over) return;
+        next[id] = {
+          ...next[id],
+          label: String(over.label || next[id].label).trim().slice(0, 60) || next[id].label,
+          city: String(over.city || next[id].city).trim().slice(0, 60) || next[id].city,
+          source: String(over.source || next[id].source).trim().slice(0, 80) || next[id].source,
+          rtlAreas: cleanAreaList(over.rtlAreas).length ? cleanAreaList(over.rtlAreas) : next[id].rtlAreas,
+          stockAreas: cleanAreaList(over.stockAreas).length ? cleanAreaList(over.stockAreas) : next[id].stockAreas,
+          ar: String(over.ar || next[id].ar).trim().slice(0, 80),
+          tag: String(over.tag || next[id].tag).trim().slice(0, 40)
+        };
+      });
+    }
+  } catch {
+    /* keep builtins */
+  }
+  REPORT_REGIONS = next;
+  return REPORT_REGIONS;
+}
+
+function saveRegionCatalog() {
+  if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
+  const extras = Object.keys(REPORT_REGIONS).map((id) => publicRegionRow(REPORT_REGIONS[id]));
+  const tmp = `${REPORT_REGION_CATALOG}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ regions: extras }, null, 2), 'utf8');
+  fs.renameSync(tmp, REPORT_REGION_CATALOG);
+}
+
+function reportAdminPasswordOk(password) {
+  const given = String(password || '');
+  return given === (process.env.END_OF_MONTH_PASSWORD || '1234') || given === END_OF_MONTH_PASSWORD;
+}
+
 function ensureReportSheetDirs() {
   if (!fs.existsSync(REPORT_SHEET_DIR)) fs.mkdirSync(REPORT_SHEET_DIR, { recursive: true });
   if (!fs.existsSync(REPORT_SHEET_FILES)) fs.mkdirSync(REPORT_SHEET_FILES, { recursive: true });
+  loadRegionCatalog();
+  Object.keys(REPORT_REGIONS).forEach((id) => {
+    if (id === REPORT_MAIN_REGION) return;
+    const dir = path.join(REPORT_SHEET_DIR, 'regions', id, 'files');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  });
   const liveFiles = reportSheetFilesDir(activeReportRegion());
   if (liveFiles && !fs.existsSync(liveFiles)) fs.mkdirSync(liveFiles, { recursive: true });
 }
@@ -359,8 +470,19 @@ function isMainReportRegion(id) {
 
 function publicReportRegion(id) {
   const key = normReportRegion(id) || REPORT_MAIN_REGION;
-  const row = REPORT_REGIONS[key];
-  return { region: row.id, label: row.label, city: row.city, source: row.source };
+  const row = publicRegionRow(REPORT_REGIONS[key]);
+  return {
+    region: row.id,
+    label: row.label,
+    city: row.city,
+    source: row.source,
+    builtin: row.builtin,
+    rtlAreas: row.rtlAreas,
+    stockAreas: row.stockAreas,
+    ar: row.ar,
+    tag: row.tag,
+    image: row.image
+  };
 }
 
 function activeReportRegion() {
@@ -658,7 +780,14 @@ function sanitizeUserAccessRow(raw) {
     if (jubail.view.length || jubail.push.length) regions.push('jubail');
     if (!regions.length && hasLegacy) regions = ['esal', 'jubail'];
   }
-  return { regions, view, push, esal, jubail };
+  const out = { regions, view, push, esal, jubail };
+  Object.keys(REPORT_REGIONS).forEach((id) => {
+    if (id === 'esal' || id === 'jubail') return;
+    out[id] = sanitizeAccessBlock(row[id], viewAllowed, pushAllowed);
+    if ((out[id].view.length || out[id].push.length) && !regions.includes(id)) regions.push(id);
+  });
+  out.regions = regions;
+  return out;
 }
 
 function sanitizeViewerAccess(input, ids) {
@@ -947,6 +1076,164 @@ function regionStatusRow(id) {
     slots: Array.isArray(meta.slots) ? meta.slots : [],
     fileNames: meta.fileNames && typeof meta.fileNames === 'object' ? meta.fileNames : {}
   };
+}
+
+function copyDirSync(src, dest) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dest, { recursive: true });
+  fs.readdirSync(src, { withFileTypes: true }).forEach((entry) => {
+    const from = path.join(src, entry.name);
+    const to = path.join(dest, entry.name);
+    if (entry.isDirectory()) copyDirSync(from, to);
+    else fs.copyFileSync(from, to);
+  });
+}
+
+function saveRegionCopy(id, reason) {
+  const region = normReportRegion(id);
+  if (!region) return null;
+  if (!fs.existsSync(REPORT_REGION_COPIES)) fs.mkdirSync(REPORT_REGION_COPIES, { recursive: true });
+  const copyId = `${region}-${Date.now()}`;
+  const dest = path.join(REPORT_REGION_COPIES, copyId);
+  fs.mkdirSync(dest, { recursive: true });
+  const row = publicRegionRow(REPORT_REGIONS[region]);
+  fs.writeFileSync(path.join(dest, 'region.json'), JSON.stringify({ ...row, reason: reason || 'save', savedAt: Date.now() }, null, 2), 'utf8');
+  const metaPath = reportSheetMetaPath(region);
+  if (fs.existsSync(metaPath)) fs.copyFileSync(metaPath, path.join(dest, 'meta.json'));
+  copyDirSync(reportSheetFilesDir(region), path.join(dest, 'files'));
+  return { id: copyId, region, label: row.label, city: row.city, savedAt: Date.now(), reason: reason || 'save' };
+}
+
+function listRegionCopies() {
+  if (!fs.existsSync(REPORT_REGION_COPIES)) return [];
+  return fs.readdirSync(REPORT_REGION_COPIES, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const fp = path.join(REPORT_REGION_COPIES, entry.name, 'region.json');
+      try {
+        const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+        return {
+          id: entry.name,
+          region: parsed.id || parsed.region || '',
+          label: parsed.label || '',
+          city: parsed.city || '',
+          savedAt: Number(parsed.savedAt) || 0,
+          reason: parsed.reason || 'save',
+          builtin: !!parsed.builtin
+        };
+      } catch {
+        return { id: entry.name, region: '', label: entry.name, city: '', savedAt: 0, reason: 'save' };
+      }
+    })
+    .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+}
+
+function collectRegionAreas() {
+  const rtl = new Set();
+  const stock = new Set();
+  try {
+    const index = loadRtlDailyIndex();
+    const snaps = Array.isArray(index.snapshots) ? index.snapshots.slice().sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)) : [];
+    const latest = snaps[0];
+    if (latest && latest.id) {
+      const fp = path.join(RTL_DAILY_DIR, `${latest.id}.json`);
+      if (fs.existsSync(fp)) {
+        const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+        (Array.isArray(parsed.vehicles) ? parsed.vehicles : []).forEach((row) => {
+          const area = String(row.vehicleSearchArea || row.searchAreaDesc || row.searchArea || '').trim();
+          const loc = String(row.location || '').trim();
+          if (area) rtl.add(area);
+          if (loc) stock.add(loc);
+        });
+      }
+    }
+  } catch {
+    /* ignore scan errors */
+  }
+  Object.keys(REPORT_REGIONS).forEach((id) => {
+    ['rtl', 'central'].forEach((slot) => {
+      const fp = reportSheetFilePath(slot, id);
+      if (!fp || !fs.existsSync(fp)) return;
+      try {
+        const wb = XLSX.read(fs.readFileSync(fp), { type: 'buffer' });
+        wb.SheetNames.forEach((name) => {
+          const raw = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+          let headerAt = raw.findIndex((row) => Array.isArray(row) && row.some((cell) => /search area|location|sharing level/i.test(String(cell || ''))));
+          if (headerAt < 0) return;
+          const headers = raw[headerAt].map((cell) => String(cell || '').trim());
+          const areaIdx = headers.findIndex((h) => /search area desc|vehicle search area|search area/i.test(h));
+          const locIdx = headers.findIndex((h) => /^(current location|location|allocated location)$/i.test(h));
+          raw.slice(headerAt + 1).forEach((row) => {
+            if (!Array.isArray(row)) return;
+            if (areaIdx >= 0) {
+              const area = String(row[areaIdx] || '').trim();
+              if (area) {
+                if (slot === 'central') stock.add(area);
+                else rtl.add(area);
+              }
+            }
+            if (locIdx >= 0) {
+              const loc = String(row[locIdx] || '').trim();
+              if (loc) stock.add(loc);
+            }
+          });
+        });
+      } catch {
+        /* skip unreadable slot */
+      }
+    });
+  });
+  return {
+    rtlAreas: [...rtl].sort((a, b) => a.localeCompare(b)),
+    stockAreas: [...stock].sort((a, b) => a.localeCompare(b))
+  };
+}
+
+function upsertCustomRegion(body, existingId) {
+  loadRegionCatalog();
+  const city = String(body.city || '').trim().slice(0, 60);
+  const label = String(body.label || city).trim().slice(0, 60);
+  if (!city || !label) {
+    const err = new Error('City and name are required');
+    err.status = 400;
+    throw err;
+  }
+  let id = existingId ? normReportRegion(existingId) : regionSlug(body.id || city);
+  if (!existingId) {
+    if (!id) {
+      const err = new Error('Could not make a region id from that city');
+      err.status = 400;
+      throw err;
+    }
+    if (REPORT_REGIONS[id]) {
+      const err = new Error('That region already exists');
+      err.status = 409;
+      throw err;
+    }
+  } else if (!id) {
+    const err = new Error('Unknown region');
+    err.status = 400;
+    throw err;
+  }
+  const prev = REPORT_REGIONS[id] || {};
+  REPORT_REGIONS[id] = {
+    id,
+    label,
+    city,
+    source: String(body.source || prev.source || label).trim().slice(0, 80) || label,
+    builtin: !!prev.builtin,
+    rtlAreas: cleanAreaList(body.rtlAreas != null ? body.rtlAreas : prev.rtlAreas),
+    stockAreas: cleanAreaList(body.stockAreas != null ? body.stockAreas : prev.stockAreas),
+    ar: String(body.ar != null ? body.ar : (prev.ar || '')).trim().slice(0, 80),
+    tag: String(body.tag || prev.tag || label).trim().slice(0, 40).toUpperCase(),
+    image: String(body.image != null ? body.image : (prev.image || '')).trim().slice(0, 180)
+  };
+  saveRegionCatalog();
+  const filesDir = reportSheetFilesDir(id);
+  fs.mkdirSync(filesDir, { recursive: true });
+  const meta = loadReportSheetMeta(id);
+  if (!Number(meta.at)) saveReportSheetMeta(meta, id);
+  return publicReportRegion(id);
 }
 
 /** RTL daily snapshots — isolated from live dashboard push (never clears with report-sheet). */
@@ -5387,6 +5674,115 @@ app.post('/api/report-sheet/region', (req, res) => {
   } catch (err) {
     console.error('[report-sheet/region]', err);
     return res.status(500).json({ error: err.message || 'Could not switch region' });
+  }
+});
+
+app.get('/api/report-sheet/region-areas', (_req, res) => {
+  try {
+    loadRegionCatalog();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(collectRegionAreas());
+  } catch (err) {
+    console.error('[report-sheet/region-areas]', err);
+    res.status(500).json({ error: err.message || 'Could not load areas' });
+  }
+});
+
+app.get('/api/report-sheet/region-copies', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ copies: listRegionCopies() });
+});
+
+app.post('/api/report-sheet/regions', (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!reportAdminPasswordOk(body.password)) return res.status(403).json({ error: 'Wrong password' });
+    const row = upsertCustomRegion(body);
+    saveRegionCopy(row.region, 'add');
+    return res.json({ ok: true, region: row, regions: Object.keys(REPORT_REGIONS).map(regionStatusRow) });
+  } catch (err) {
+    console.error('[report-sheet/regions]', err);
+    return res.status(err.status || 500).json({ error: err.message || 'Could not add region' });
+  }
+});
+
+app.put('/api/report-sheet/regions/:id', (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!reportAdminPasswordOk(body.password)) return res.status(403).json({ error: 'Wrong password' });
+    const id = normReportRegion(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Unknown region' });
+    saveRegionCopy(id, 'edit');
+    const row = upsertCustomRegion(body, id);
+    return res.json({ ok: true, region: row, regions: Object.keys(REPORT_REGIONS).map(regionStatusRow) });
+  } catch (err) {
+    console.error('[report-sheet/regions/edit]', err);
+    return res.status(err.status || 500).json({ error: err.message || 'Could not edit region' });
+  }
+});
+
+app.delete('/api/report-sheet/regions/:id', (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!reportAdminPasswordOk(body.password)) return res.status(403).json({ error: 'Wrong password' });
+    loadRegionCatalog();
+    const id = normReportRegion(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Unknown region' });
+    if (REPORT_REGIONS[id] && REPORT_REGIONS[id].builtin) {
+      return res.status(400).json({ error: 'Jeddah and Jubail stay in the list' });
+    }
+    if (activeReportRegion() === id) {
+      return res.status(400).json({ error: 'Switch the live region before removing this one' });
+    }
+    const copy = saveRegionCopy(id, 'remove');
+    delete REPORT_REGIONS[id];
+    saveRegionCatalog();
+    const dir = path.join(REPORT_SHEET_DIR, 'regions', id);
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    return res.json({ ok: true, copy, regions: Object.keys(REPORT_REGIONS).map(regionStatusRow) });
+  } catch (err) {
+    console.error('[report-sheet/regions/remove]', err);
+    return res.status(500).json({ error: err.message || 'Could not remove region' });
+  }
+});
+
+app.post('/api/report-sheet/region-copies/restore', (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!reportAdminPasswordOk(body.password)) return res.status(403).json({ error: 'Wrong password' });
+    const copyId = String(body.id || '').trim();
+    const src = path.join(REPORT_REGION_COPIES, copyId);
+    const metaFile = path.join(src, 'region.json');
+    if (!copyId || !fs.existsSync(metaFile)) return res.status(404).json({ error: 'Saved copy not found' });
+    const parsed = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+    const id = regionSlug(parsed.id || parsed.region);
+    if (!id) return res.status(400).json({ error: 'Saved copy is missing a region id' });
+    loadRegionCatalog();
+    if (REPORT_REGIONS[id]) saveRegionCopy(id, 'before-restore');
+    REPORT_REGIONS[id] = {
+      ...(REPORT_BUILTIN_REGIONS[id] || {}),
+      id,
+      label: String(parsed.label || id).trim().slice(0, 60) || id,
+      city: String(parsed.city || id).trim().slice(0, 60) || id,
+      source: String(parsed.source || parsed.label || id).trim().slice(0, 80) || id,
+      builtin: !!REPORT_BUILTIN_REGIONS[id],
+      rtlAreas: cleanAreaList(parsed.rtlAreas),
+      stockAreas: cleanAreaList(parsed.stockAreas),
+      ar: String(parsed.ar || '').trim().slice(0, 80),
+      tag: String(parsed.tag || parsed.label || id).trim().slice(0, 40).toUpperCase(),
+      image: String(parsed.image || '').trim().slice(0, 180)
+    };
+    saveRegionCatalog();
+    const destMeta = reportSheetMetaPath(id);
+    fs.mkdirSync(path.dirname(destMeta), { recursive: true });
+    if (fs.existsSync(path.join(src, 'meta.json'))) fs.copyFileSync(path.join(src, 'meta.json'), destMeta);
+    const destFiles = reportSheetFilesDir(id);
+    if (fs.existsSync(destFiles)) fs.rmSync(destFiles, { recursive: true, force: true });
+    copyDirSync(path.join(src, 'files'), destFiles);
+    return res.json({ ok: true, region: publicReportRegion(id), regions: Object.keys(REPORT_REGIONS).map(regionStatusRow) });
+  } catch (err) {
+    console.error('[report-sheet/region-copies/restore]', err);
+    return res.status(500).json({ error: err.message || 'Could not restore saved copy' });
   }
 });
 
