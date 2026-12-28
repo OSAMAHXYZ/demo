@@ -410,7 +410,7 @@ exports.mount = function mount(app, ctx) {
         throw say(502, late ? 'The AI took too long to answer. Try again, or ask for less at once.' : 'This server could not reach api.anthropic.com. Check its internet connection or the company firewall.');
       }
       if (res.ok) {
-        try { return await res.json(); } catch { throw say(signal.aborted ? 499 : 502, signal.aborted ? 'Stopped.' : 'The connection to the AI broke. Try again.'); } finally { tidy(); }
+        try { return await res.json(); } catch { throw say(signal.aborted ? 499 : 502, signal.aborted ? 'Stopped.' : 'The answer did not come from Anthropic. A firewall or proxy on this network may be blocking api.anthropic.com.'); } finally { tidy(); }
       }
       tidy();
       const info = await res.json().catch(() => ({}));

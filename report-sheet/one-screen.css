@@ -1,0 +1,223 @@
+/* One screen: every dashboard fits the window. The page does not scroll; long tables scroll inside their own card.
+   Layout only, no numbers. Below 1101px wide (tablets, phones) the dashboards keep their scrolling layout.
+   --fz makes the whole dashboard a little smaller on low windows, so nothing is cut off. */
+
+@media (min-width: 1101px) and (min-height: 560px) {
+  :root { --fz: 1; --dock: 46px; }
+}
+@media (min-width: 1101px) and (min-height: 560px) and (max-height: 860px) { :root { --fz: .92; } }
+@media (min-width: 1101px) and (min-height: 560px) and (max-height: 760px) { :root { --fz: .86; } }
+@media (min-width: 1101px) and (min-height: 560px) and (max-height: 690px) { :root { --fz: .8; } }
+
+@media (min-width: 1101px) and (min-height: 560px) {
+  html body #sales-host#sales-host .gec-root.sc-root,
+  html body .gcc.gcc, html body .lxt.lxt, html body .tbt.tbt,
+  html body #panel-salesreport#panel-salesreport,
+  html body #panel-plantracker#panel-plantracker,
+  html body #panel-zonetracker#panel-zonetracker,
+  html body #panel-ytdsales#panel-ytdsales,
+  html body #panel-contact#panel-contact,
+  html body #panel-bodashboard#panel-bodashboard,
+  html body #panel-boerrors#panel-boerrors,
+  html body #panel-boallocstock#panel-boallocstock,
+  html body #panel-reservedvehicles#panel-reservedvehicles { zoom: var(--fz); }
+
+  /* the window in the dashboard's own (zoomed) pixels */
+  html body { --win-h: calc(100dvh / var(--fz)); --win-w: calc(100vw / var(--fz)); }
+
+  /* The Exit / Dashboards buttons get their own strip at the bottom. */
+  html body .dx-dock { bottom: 5px; padding: 3px; }
+  html body .dx-dock button { height: 28px; }
+
+  /* ---------- Summary ---------- */
+  html body.sc-mode #sales-host#sales-host .gec-root.sc-root {
+    height: var(--win-h) !important; max-height: none !important; width: var(--win-w) !important;
+    overflow: hidden !important;
+    padding: 12px 16px 12px !important; gap: 10px !important;
+    grid-template-rows: 118px max-content minmax(0, 1fr) minmax(190px, .82fr) 34px !important;
+  }
+  html body.sc-mode[data-merged] #sales-host#sales-host .gec-root.sc-root { grid-template-rows: 104px max-content minmax(332px, 1fr) minmax(170px, .5fr) 32px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .gec-header { padding: 10px 16px !important; overflow: hidden; }
+  html body.sc-mode #sales-host#sales-host .sc-root .sc-kpis .gec-kpi { min-height: 0 !important; justify-content: space-between; padding: 10px 15px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .gec-filters { padding: 6px 12px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .sc-channels { min-height: 0 !important; grid-auto-rows: minmax(0, 1fr) !important; gap: 10px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-channels .sc-card { height: auto !important; min-height: 0 !important; overflow: hidden !important; justify-content: space-between; gap: 4px !important; padding: 10px 14px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .sc-main { min-height: 0 !important; height: auto !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .sc-main > * { min-height: 0 !important; }
+  /* achieved % and remaining share one line */
+  html body.sc-mode #sales-host#sales-host .sc-card .sc-num { padding: 0 !important; min-height: 0 !important; gap: 0 !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-card .sc-card-acc { padding: 3px 0 0 !important; margin: 0 !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-card .sc-num b { font-size: 21px !important; line-height: 1.1 !important; margin: 0 !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-card .sc-num em { font-size: 11px !important; line-height: 1.25 !important; margin: 0 !important; }
+
+  /* ---------- GEC, Lexus, B2C ---------- */
+  html body .gcc.gcc, html body .lxt.lxt, html body .tbt.tbt { inset: 0 !important; width: var(--win-w) !important; height: var(--win-h) !important; max-height: none !important; overflow: hidden !important; padding-bottom: var(--dock) !important; }
+  html body .gcc.gcc { grid-template-rows: 40px 42px 82px minmax(144px, .9fr) minmax(126px, .95fr) minmax(220px, 1.7fr) 34px !important; }
+
+  /* ---------- BO Dashboard ---------- */
+  html body.bo-dash-mode #panel-bodashboard#panel-bodashboard { overflow: hidden !important; padding: 10px 16px var(--dock) !important; }
+  html body.bo-dash-mode #panel-bodashboard #bo-dash#bo-dash.bo-tower {
+    display: grid !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important;
+    height: 100% !important; min-height: 0 !important; overflow: hidden !important; gap: 10px !important;
+    grid-template-columns: repeat(20, minmax(0, 1fr)) !important;
+    grid-template-rows: 92px max-content max-content repeat(3, minmax(0, 1fr)) !important;
+    grid-template-areas: none !important;
+  }
+  html body.bo-dash-mode #bo-dash#bo-dash > *, html body.bo-dash-mode #bo-dash#bo-dash .bo-row > * { grid-area: auto; min-width: 0; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-dash-brand { grid-area: 1 / 1 / 2 / span 4 !important; padding: 10px 16px !important; min-height: 0 !important; overflow: hidden; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-dash-brand .bo-dash-eyebrow { display: none; }
+  html body.bo-dash-mode #bo-dash#bo-dash #bo-kpis > .bo-kpi { grid-row: 1 !important; grid-column: span 4 !important; min-height: 0 !important; padding: 8px 14px !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-toolbar { grid-area: 2 / 1 / 3 / -1 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash #bo-chips { grid-area: 3 / 1 / 4 / -1 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash #bo-chips:empty { display: none !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash [data-chart-id="chart-bo-top5"] { grid-area: 4 / 1 / 5 / span 6 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-status-card { grid-area: 4 / 7 / 5 / span 4 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-aging-panel { grid-area: 4 / 11 / 5 / span 5 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash #bo-insights { grid-area: 4 / 16 / 5 / span 5 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-20pct-card { grid-area: 5 / 1 / 6 / span 7 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-product-panel { grid-area: 5 / 8 / 6 / span 7 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-model-panel { grid-area: 5 / 15 / 6 / span 6 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-row-ops > .bo-ops-card:nth-child(1) { grid-area: 6 / 1 / 7 / span 4 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-row-ops > .bo-ops-card:nth-child(2) { grid-area: 6 / 5 / 7 / span 4 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-row-ops > .bo-ops-card:nth-child(3) { grid-area: 6 / 9 / 7 / span 4 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-oldest-card { grid-area: 6 / 13 / 7 / span 5 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash #bo-quality { grid-area: 6 / 18 / 7 / span 3 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .card:not(details) { height: auto !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; padding: 9px 12px !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .card > .table-wrap, html body.bo-dash-mode #bo-dash#bo-dash .card > ul { flex: 1 1 0 !important; min-height: 0 !important; max-height: none !important; overflow: auto !important; }
+
+  /* ---------- BO Errors, Allocation, Reserved ---------- */
+  html body #panel-boerrors#panel-boerrors { overflow: hidden !important; padding-bottom: var(--dock) !important; }
+  html body #panel-boerrors #boe-dash#boe-dash { height: 100% !important; min-height: 0 !important; max-height: none !important; }
+  html body #panel-boallocstock#panel-boallocstock { overflow: hidden !important; padding-bottom: var(--dock) !important; }
+  html body #panel-boallocstock #bas-dash#bas-dash { height: calc(var(--win-h) - var(--dock) - 8px) !important; min-height: 0 !important; max-height: none !important; padding-bottom: 0 !important; }
+  html body #panel-boallocstock #bas-dash .act-details-block { flex: 1 1 0 !important; min-height: 0 !important; grid-template-rows: minmax(0, 1fr) !important; }
+  html body #panel-boallocstock #bas-alloc-section { height: 100% !important; min-height: 0 !important; max-height: none !important; overflow: hidden !important; }
+  html body #panel-reservedvehicles#panel-reservedvehicles { overflow: hidden !important; }
+  html body #panel-reservedvehicles #rv-dash#rv-dash { height: 100% !important; min-height: 0 !important; max-height: none !important; grid-template-rows: max-content max-content minmax(0, 1fr) minmax(0, 1fr) !important; overflow: hidden !important; padding-bottom: 12px !important; }
+  html body #panel-reservedvehicles #rv-team-card { min-height: 0 !important; max-height: none !important; }
+
+  /* ---------- Plan Tracker ---------- */
+  html body.pt-wide-mode #panel-plantracker #pt-dash#pt-dash.pt-tower.is-wide:not([hidden]) {
+    height: 100% !important; overflow: hidden !important; padding: 10px 14px 12px !important; gap: 10px !important;
+    grid-template-rows: max-content max-content 0 minmax(0, .6fr) minmax(0, .5fr) minmax(0, .82fr) !important;
+  }
+  html body.pt-wide-mode #panel-plantracker #pt-dash#pt-dash .pt-top { gap: 8px !important; }
+  html body.pt-wide-mode #panel-plantracker #pt-dash#pt-dash .pt-top-copy { padding: 8px 14px !important; }
+  html body.pt-wide-mode #panel-plantracker #pt-dash#pt-dash .pt-actions { padding: 5px 10px !important; }
+  html body.pt-wide-mode #panel-plantracker #pt-dash#pt-dash .pt-card { min-height: 0 !important; }
+
+  /* ---------- Zone Tracker ---------- */
+  html body #panel-zonetracker #zt-dash#zt-dash.zt-tower:not([hidden]) {
+    height: 100% !important; overflow: hidden !important; padding: 10px 14px 12px !important; gap: 8px !important;
+    grid-template-rows: max-content max-content 82px minmax(0, .9fr) minmax(0, .9fr) minmax(0, 1fr) !important;
+  }
+  html body #panel-zonetracker #zt-dash#zt-dash .zt-top { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 14px !important; }
+  html body #panel-zonetracker #zt-dash#zt-dash .zt-actions { flex-wrap: nowrap; margin: 0 !important; width: auto !important; }
+  html body #panel-zonetracker #zt-dash#zt-dash .zt-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  html body #panel-zonetracker #zt-dash#zt-dash .zt-card { min-height: 0 !important; }
+
+  /* ---------- YTD ---------- */
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) { overflow: hidden !important; padding-bottom: var(--dock) !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-sheet {
+    flex: 1 1 0 !important; height: auto !important; min-height: 0 !important; overflow: hidden !important; gap: 10px !important; padding: 10px 14px 0 !important;
+    grid-template-rows: 112px max-content minmax(0, 1.75fr) minmax(0, 1fr) !important;
+  }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-hero { padding: 10px 16px !important; min-height: 0 !important; overflow: hidden; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-kpi { min-height: 0 !important; padding: 8px 12px !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-year { padding: 5px 12px !important; min-height: 0 !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-months { height: auto !important; min-height: 0 !important; overflow: hidden !important; grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr) !important; gap: 8px !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-card { min-height: 0 !important; overflow: hidden !important; padding: 7px 12px !important; justify-content: space-between; gap: 2px !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-trend { min-height: 0 !important; height: auto !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-trend-canvas { flex: 1 1 0; min-height: 0 !important; height: auto !important; }
+
+  /* ---------- Sales, Contact ---------- */
+  html body #panel-salesreport#panel-salesreport .sr-dash { height: 100% !important; }
+
+  /* ---------- fixes shared by all ---------- */
+  html body #panel-salesreport#panel-salesreport, html body #panel-plantracker#panel-plantracker, html body #panel-zonetracker#panel-zonetracker,
+  html body #panel-ytdsales#panel-ytdsales, html body #panel-contact#panel-contact, html body #panel-bodashboard#panel-bodashboard,
+  html body #panel-boerrors#panel-boerrors, html body #panel-boallocstock#panel-boallocstock, html body #panel-reservedvehicles#panel-reservedvehicles {
+    width: var(--win-w) !important; max-width: none !important; height: var(--win-h) !important; max-height: none !important; box-sizing: border-box !important;
+  }
+  html body .gcc.gcc, html body .lxt.lxt, html body .tbt.tbt, html body #sales-host#sales-host .gec-root.sc-root { box-sizing: border-box !important; max-width: none !important; }
+
+  /* Summary: name on the left, period under it, buttons on the right */
+  html body.sc-mode #sales-host#sales-host .sc-root > .gec-header .gec-h-row { display: grid !important; grid-template-columns: minmax(0, 1fr) max-content !important; grid-template-rows: minmax(0, 1fr) max-content !important; align-items: center !important; width: 100%; height: 100%; gap: 2px 10px !important; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .gec-header .gec-range { grid-column: 1 / -1; grid-row: 2; }
+  html body.sc-mode #sales-host#sales-host .sc-root > .gec-header .gec-actions { grid-column: 2; grid-row: 1; flex-wrap: nowrap !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-main .sc-ring { flex-direction: row !important; align-items: center; gap: 14px !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-main .sc-ring-chart { flex: 0 0 150px !important; height: 100% !important; min-height: 0; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-main .sc-ring-legend { flex: 1 1 0; min-width: 0; grid-template-columns: 1fr !important; gap: 0 !important; max-height: 100%; overflow: auto; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .sc-main .sc-ring-legend button { min-height: 0 !important; padding: 1px 6px !important; border: 0 !important; background: none !important; font-size: 12px !important; }
+
+  /* GEC: the last line stands above the buttons */
+  html body .gcc.gcc { align-content: stretch !important; }
+  html body .gcc.gcc > .gcc-attention { margin: 0 !important; position: relative !important; inset: auto !important; }
+
+  /* BO Dashboard tables: words stay whole, wide tables scroll sideways */
+  html body.bo-dash-mode #bo-dash#bo-dash .table-wrap table { min-width: 100% !important; width: max-content !important; table-layout: auto !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .table-wrap :is(th, td), html body.bo-dash-mode #bo-dash#bo-dash .table-wrap :is(th, td) * { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .table-wrap :is(th, td) { height: auto !important; padding: 5px 9px !important; font-size: 12px !important; line-height: 1.25 !important; writing-mode: horizontal-tb !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .table-wrap thead th { font-size: 10.5px !important; letter-spacing: .04em !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .table-wrap tr { height: auto !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-20pct-card { gap: 4px !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-20pct-card > div:not(.table-wrap) { flex: none !important; margin: 0 !important; gap: 2px 12px !important; font-size: 11.5px !important; line-height: 1.35 !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-20pct-card > div:not(.table-wrap) span { font-size: inherit !important; }
+
+  html body.live-app.toyota-theme.bo-dash-mode #bo-dash#bo-dash tbody tr:last-child td { position: static !important; }
+  html body.live-app.toyota-theme.bo-dash-mode #bo-dash#bo-dash tfoot td { background: #fff !important; }
+  html body.live-app.theme-dark.toyota-theme.bo-dash-mode #bo-dash#bo-dash tfoot td { background: #0c111c !important; }
+  html body #panel-zonetracker#panel-zonetracker { padding: 0 0 var(--dock) !important; }
+  html body #panel-plantracker#panel-plantracker { padding: 0 !important; }
+  html body #panel-reservedvehicles#panel-reservedvehicles { padding: 0 !important; }
+  html body #panel-reservedvehicles #rv-dash#rv-dash { width: 100% !important; max-width: none !important; margin: 0 !important; }
+  html body #panel-reservedvehicles #rv-cancel-hints:empty { display: none !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-hero p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 11.5px !important; line-height: 1.35 !important; margin: 2px 0 0 !important; }
+  html body #panel-ytdsales#panel-ytdsales:not(.is-detail-open) .ytd-sheet { grid-template-rows: 112px max-content minmax(0, 2.9fr) minmax(0, 1fr) !important; }
+  html body #panel-zonetracker #zt-dash#zt-dash .zt-actions > * { flex: none; white-space: nowrap; }
+  html body #panel-salesreport#panel-salesreport .sr-dash-main { grid-template-rows: minmax(0, 1fr) !important; }
+  html body #panel-salesreport#panel-salesreport .sr-mock-grid { height: 100% !important; min-height: 0 !important; grid-template-rows: minmax(max-content, .85fr) minmax(max-content, 1fr) max-content !important; align-content: stretch !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-toolbar { display: flex !important; flex-wrap: wrap !important; height: auto !important; overflow: visible !important; padding: 7px 10px !important; gap: 7px !important; }
+  html body.bo-dash-mode #bo-dash#bo-dash .bo-toolbar > select { flex: 1 1 110px !important; min-width: 110px !important; }
+  html body #bas-alloc-table td { white-space: nowrap !important; }
+  /* Lexus and B2C: ring on the left with its number in the middle, legend on the right */
+  html body :is(#lexus-tracker-host, [id]) :is(.lxt-donut-wrap, .tbt-donut-wrap) { display: grid !important; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; gap: 18px !important; align-items: center !important; min-height: 0 !important; }
+  html body :is(#lexus-tracker-host, [id]) :is(.lxt-donut, .tbt-donut) { position: relative !important; height: 100% !important; min-height: 0 !important; display: grid !important; place-items: center !important; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; }
+  html body :is(#lexus-tracker-host, [id]) :is(.lxt-donut, .tbt-donut) :is(.lxt-ring, .tbt-ring) { width: 100% !important; height: 100% !important; max-height: 170px !important; aspect-ratio: auto !important; min-height: 0 !important; }
+  /* Allocation: the table takes the height that is left under the heading and filters */
+  html body #panel-boallocstock #bas-alloc-section #bas-alloc-table#bas-alloc-table { height: calc(var(--win-h) - 484px) !important; min-height: 0 !important; max-height: none !important; }
+  html body #panel-boallocstock #bas-alloc-section .bas-section-body, html body #panel-boallocstock #bas-alloc-section .mv-split { min-height: 0 !important; }
+  html body #panel-boallocstock #bas-alloc-section .mv-split { grid-template-rows: max-content !important; }
+  html body #panel-boallocstock #bas-alloc-section #bas-alloc-detail { position: static !important; min-height: 0 !important; height: calc(var(--win-h) - 440px) !important; max-height: none !important; }
+  /* Plan Tracker: dates and names on one line, tables scroll sideways */
+  html body.pt-wide-mode #pt-dash#pt-dash .pt-card :is(th, td) { white-space: nowrap !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+  html body.pt-wide-mode #pt-dash#pt-dash .pt-card :is(.table-wrap, .pt-vin-scroll) { overflow: auto !important; }
+}
+
+@media (min-width: 1101px) and (min-height: 861px) {
+  html body #panel-boallocstock #bas-alloc-section #bas-alloc-table#bas-alloc-table { height: calc(var(--win-h) - 516px) !important; }
+  html body.sc-mode #sales-host#sales-host .gec-root.sc-root { grid-template-rows: 128px max-content minmax(0, 1fr) minmax(190px, .82fr) 34px !important; }
+  html body.sc-mode[data-merged] #sales-host#sales-host .gec-root.sc-root { grid-template-rows: 128px max-content minmax(332px, 1fr) minmax(190px, .55fr) 34px !important; }
+}
+
+/* GEC is always dark: a few chips and tiles were white with pale text. */
+html body .gcc .gcc-car-chip, html body .gcc .gcc-ftile, html body .gcc .gcc-focus-tabs button:not(.is-on) { background-color: rgba(222, 218, 214, .07) !important; border-color: rgba(222, 218, 214, .16) !important; color: #f4efe8 !important; }
+html body .gcc .gcc-ftile * { color: #f4efe8; }
+html body .gcc .gcc-rate i { background-color: rgba(222, 218, 214, .14) !important; }
+html body.theme-dark #bo-dash .bo-status-legend span { color: #c9c4c2 !important; }
+html body.theme-dark #panel-ytdsales#panel-ytdsales tfoot :is(td, th), html body.theme-dark #panel-ytdsales#panel-ytdsales .ytd-table tr.is-total :is(td, th) { background: #0c111c !important; }
+html body.bo-dash-mode #bo-dash#bo-dash .bo-car-kpis { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)) !important; }
+html body.bo-dash-mode #bo-dash#bo-dash .bo-car-kpis > .bo-kpi { grid-area: auto !important; min-width: 0; }
+html body.theme-dark #bo-dash#bo-dash .bo-drawer > summary { background: #0c111c !important; color: #f4efe8 !important; }
+
+/* Day mode: rows, buttons and ring numbers that kept their dark-mode colours */
+html body:not(.theme-dark) #pt-dash#pt-dash.pt-tower .pt-table tbody tr:nth-child(even) td,
+html body:not(.theme-dark) #panel-ytdsales#panel-ytdsales .ytd-table tbody tr:nth-child(even) td,
+html body:not(.theme-dark) #panel-boerrors#panel-boerrors .boe-table tbody tr:nth-child(even) td { background: #f5f7fa !important; }
+html body:not(.theme-dark) #pt-dash#pt-dash .pt-table td, html body:not(.theme-dark) #panel-ytdsales#panel-ytdsales .ytd-table td { color: #14202b !important; border-color: #e3e7ec !important; }
+html body:not(.theme-dark) #pt-dash#pt-dash .pt-table th { border-color: #e3e7ec !important; }
+html body:not(.theme-dark) #pt-dash#pt-dash .pt-actions .btn:not(.btn-primary, .primary, #pt-refresh) { background: #eef1f5 !important; color: #14202b !important; border-color: #d5dbe3 !important; }
+html body:not(.theme-dark) #pt-dash#pt-dash .pt-actions * { opacity: 1; }
+html body:not(.theme-dark) #bo-dash#bo-dash .bo-donut-center *, html body:not(.theme-dark) #bo-dash#bo-dash .bo-strat, html body:not(.theme-dark) #bo-dash#bo-dash .bo-strat *,
+html body:not(.theme-dark) #bo-dash#bo-dash .bo-model-panel :is(strong, b, span, h3), html body:not(.theme-dark) #pt-dash#pt-dash .pt-donut-card :is(strong, b, span) { color: #14202b !important; }
+html body:not(.theme-dark) #bo-dash#bo-dash :is(td, th) a, html body:not(.theme-dark) #bo-dash#bo-dash td button { color: #1757ac !important; }

@@ -619,6 +619,13 @@
         try {
           const res = await fetch("/api/report-control/ai", { method: "POST", signal: stopper.signal, headers: { "Content-Type": "application/json", "x-control-token": Auth.controlToken() }, body: JSON.stringify({ message: text, talk, chosen: chosen.map(cityOf) }) });
           if (!res.ok) { const d = await res.json().catch(() => ({})); if (d.signIn) askPassword(); throw new Error(d.error || "The server did not answer."); }
+          if (!/ndjson/i.test(res.headers.get("content-type") || "")) {
+            // Something in front of the server (firewall, host, another program) answered with its own web page.
+            const page = await res.text();
+            const pick = new DOMParser().parseFromString(page, "text/html");
+            const words = [pick.title, pick.body ? pick.body.textContent : ""].join(". ").replace(/\s+/g, " ").trim().slice(0, 220);
+            throw new Error(`${location.host} answered with a web page instead of the assistant (${res.status}${res.redirected ? `, sent on to ${res.url}` : ""}). The page says: "${words || "nothing"}"`);
+          }
           const reader = res.body.getReader(); const dec = new TextDecoder(); let rest = "";
           for (;;) {
             const { value, done: end } = await reader.read();

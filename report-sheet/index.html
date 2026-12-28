@@ -2071,7 +2071,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="reserved-theme.css?v=20261226rv3" />
   <link rel="stylesheet" href="plan-theme.css?v=20261226pt4" />
   <link rel="stylesheet" href="ytd-theme.css?v=20261226ytd6" />
-  <link rel="stylesheet" href="space-theme.css?v=20261228ct2" />
+  <link rel="stylesheet" href="space-theme.css?v=20261228os1" />
+<link rel="stylesheet" href="one-screen.css?v=20261228os3" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -4458,6 +4459,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       })
       .catch(() => {});
   }
+  let salesPaintedFor = null;
   function defaultEmployeesForRegion() {
     return usesJeddahRoster()
       ? DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }))
@@ -10266,6 +10268,14 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       dateEl.textContent = `TOYOTA · ${d}`;
     }
     if (panelId === "summary") renderSummaryDashboard();
+    // Opened from another dashboard: draw it now (it used to stay empty until a date or filter was pressed).
+    if (panelId === "salesreport" && window._data && window._data.salesReport && salesPaintedFor !== window._data && hasSalesReportInputs()) {
+      salesPaintedFor = window._data;
+      window._srRowsByKey = Object.fromEntries((window._data.salesReport.rows || []).map((r) => [r._key, r]));
+      renderSalesReportKpis(window._data.salesReport);
+      syncSrDateControls(window._data.salesReport);
+      refreshSalesSelection();
+    }
     if (panelId === "ytdsales") renderYtdSales();
     if (panelId === "boerrors") {
       const dash = $("#dashboard");
