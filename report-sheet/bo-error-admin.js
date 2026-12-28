@@ -46,7 +46,9 @@
   }
 
   function withRegion(url, options) {
-    const wr = (global.ReportSheetStore && typeof global.ReportSheetStore.workRegion === "function" && global.ReportSheetStore.workRegion()) || "";
+    const wr = (global.ReportSheetStore && typeof global.ReportSheetStore.activeRegion === "function" && global.ReportSheetStore.activeRegion())
+      || (global.ReportSheetStore && typeof global.ReportSheetStore.workRegion === "function" && global.ReportSheetStore.workRegion())
+      || "";
     if (!wr) return { url, options };
     const nextUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "region=" + encodeURIComponent(wr);
     const opts = options ? Object.assign({}, options) : {};

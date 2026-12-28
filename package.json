@@ -1,24 +1,19 @@
 {
-  "name": "delivery-operations",
+  "name": "toyota-programs-hub",
   "version": "1.0.0",
   "private": true,
-  "description": "Toyota Delivery Hub — coordinator queue, agent workspace, admin inventory",
+  "description": "Report Sheet, Reserved Orders, BO Hub, and Detailed Calculator",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test:plan-tracker": "node report-sheet/plan-tracker.test.js",
-    "test:company-performance": "node delivery-transformation/lib/company-performance.test.js",
-    "admin:dev": "npm run dev --prefix admin-app",
-    "admin:build": "npm run build --prefix admin-app"
+    "test:plan-tracker": "node report-sheet/plan-tracker.test.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "docxtemplater": "^3.55.0",
     "express": "^4.21.2",
-    "pizzip": "^3.1.7",
     "ws": "^8.18.0",
     "xlsx": "^0.18.5"
   }

@@ -8,6 +8,22 @@
   "use strict";
 
   const RES_ZONE = "Retail Electronic Sales";
+  function regionHomeAreas() {
+    try {
+      const store = global.ReportSheetStore;
+      const auth = global.ReportSheetAuth;
+      const id = (store && typeof store.activeRegion === "function" && store.activeRegion())
+        || (auth && typeof auth.readWorkRegion === "function" && auth.readWorkRegion())
+        || "esal";
+      const info = auth && typeof auth.regionInfo === "function" ? auth.regionInfo(id) : null;
+      const areas = info && Array.isArray(info.rtlAreas) ? info.rtlAreas.filter(Boolean) : [];
+      if (areas.length) return areas;
+      if (id === "jubail") return ["BIT Eastern"];
+      return [RES_ZONE];
+    } catch {
+      return [RES_ZONE];
+    }
+  }
   const NOT_IN_FILE = "(not in day file)";
   const BLANK_ZONE = "(No search area)";
   const USAGE_COLS = [
@@ -65,8 +81,9 @@
     return normHeader(desc || "");
   }
   function isResKey(key) {
-    const t = zoneKey(RES_ZONE);
-    return key === t || String(key || "").includes(t);
+    const homes = regionHomeAreas().map(zoneKey).filter(Boolean);
+    const k = String(key || "");
+    return homes.some((t) => k === t || k.includes(t));
   }
   function vinOf(car) {
     const ex = typeof global.extractVinValue === "function" ? global.extractVinValue(car && car.vin) : "";

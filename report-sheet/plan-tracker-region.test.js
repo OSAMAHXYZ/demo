@@ -54,5 +54,33 @@ check("jubail: RTLEAST is not mine", jub.isRES({ searchArea: "RTLEAST" }), false
 check("jubail: BIT Western is not mine", jub.isRES({ searchArea: "BIT Western" }), false);
 check("jubail: share level wins when present", jub.isRES({ details: { "Sharing Level": "BIT Eastern" }, searchArea: "Retail Central" }), true);
 
+function loadCustom(region, areas) {
+  const store = { report_sheet_data_region_v1: region, report_sheet_work_region_v1: region };
+  const sandbox = {
+    console,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+    sessionStorage: { getItem: (k) => (k in store ? store[k] : null) },
+    ReportSheetAuth: {
+      readWorkRegion: () => region,
+      regionInfo: () => ({ id: region, city: "Riyadh", rtlAreas: areas }),
+      REGIONS: { [region]: { id: region } },
+    },
+    ReportSheetStore: { activeRegion: () => region, DATA_REGION_KEY: "report_sheet_data_region_v1" },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox, { filename: "plan-tracker.js" });
+  sandbox.PlanTracker.applyRegionTarget();
+  return sandbox.PlanTracker;
+}
+
+const riyadh = loadCustom("riyadh", ["Retail Central", "Retail East"]);
+check("riyadh region id", riyadh.TARGET_REGION, "riyadh");
+check("riyadh target label", riyadh.TARGET_SEARCH_AREA, "Retail Central");
+check("riyadh: Retail Central is mine", riyadh.isRES({ searchArea: "Retail Central" }), true);
+check("riyadh: Retail East is mine", riyadh.isRES({ searchArea: "Retail East" }), true);
+check("riyadh: Retail Electronic Sales is not mine", riyadh.isRES({ searchArea: "Retail Electronic Sales" }), false);
+
 console.log(failed ? `${failed} failed` : "all region tests passed");
 process.exit(failed ? 1 : 0);

@@ -52,6 +52,10 @@
     }
   }
 
+  function activeRegion() {
+    return workRegion() || readDataRegion() || "esal";
+  }
+
   function readDataRegion() {
     try {
       return knownRegion(localStorage.getItem(DATA_REGION_KEY)) || "esal";
@@ -67,7 +71,7 @@
   }
 
   function regionQuery(region) {
-    const id = region || workRegion();
+    const id = knownRegion(region) || activeRegion();
     return id ? `region=${encodeURIComponent(id)}` : "";
   }
 
@@ -246,10 +250,10 @@
   }
 
   async function saveBoErrorRulesToServer(rules) {
-    const res = await fetch(API_BO_ERROR_RULES, {
+    const res = await fetch(`${API_BO_ERROR_RULES}?${regionQuery()}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rules: Array.isArray(rules) ? rules : [], region: workRegion() || undefined }),
+      body: JSON.stringify({ rules: Array.isArray(rules) ? rules : [], region: activeRegion() }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Save failed (${res.status})`);
@@ -445,7 +449,7 @@
   }
 
   async function fetchServerMeta(region) {
-    const q = regionQuery(region === undefined ? workRegion() : region);
+    const q = regionQuery(region === undefined ? activeRegion() : region);
     const res = await fetch(q ? `${API_META}?${q}` : API_META, { cache: "no-store" });
     if (!res.ok) throw new Error(`Server meta ${res.status}`);
     return res.json();
@@ -491,14 +495,27 @@
       return null;
     }
     if (!meta) return null;
-    const switched = await adoptRegion(meta.region || "esal");
+    const switched = await adoptRegion(meta.region || activeRegion());
     if (switched) {
       applySettingsToLocalStorage(meta);
       try { localStorage.setItem(DATA_PUSH_KEY, JSON.stringify({ at: Number(meta.at) || 0, slots: meta.slots || [] })); } catch { /* ignore */ }
       setTimeout(() => { try { location.reload(); } catch { /* ignore */ } }, 0);
       return { at: Number(meta.at) || 0, fromServer: true, meta, switched: true };
     }
-    if (!Number(meta.at)) return null;
+    if (!Number(meta.at)) {
+      if (!(Array.isArray(meta.slots) && meta.slots.length)) {
+        await clearWorkbookFiles();
+        localStorage.setItem(DATA_PUSH_KEY, JSON.stringify({
+          at: 0,
+          slots: [],
+          hasSales: false,
+          hasCancelled: false,
+        }));
+        applySettingsToLocalStorage(meta);
+        return { at: 0, fromServer: true, meta, cleared: true };
+      }
+      return null;
+    }
 
     applySettingsToLocalStorage(meta);
     fetchBoeBuiltinsFromServer().catch(() => {});
@@ -574,7 +591,7 @@
         gecSlaMinutes: normGecSla(gecSlaMinutes),
         gecControl: gecControl !== undefined ? gecControl : readGecControl(),
         files,
-        region: region || workRegion() || undefined,
+        region: region || activeRegion(),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -583,7 +600,7 @@
   }
 
   async function clearOnServer(region) {
-    const q = regionQuery(region === undefined ? workRegion() : region);
+    const q = regionQuery(region === undefined ? activeRegion() : region);
     const res = await fetch(q ? `${API_CLEAR}?${q}` : API_CLEAR, { method: "POST" });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Clear failed (${res.status})`);
@@ -750,6 +767,7 @@
     clearOnServer,
     startLiveSync,
     workRegion,
+    activeRegion,
     adoptRegion,
     regionQuery,
     readDataRegion,

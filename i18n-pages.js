@@ -300,54 +300,6 @@ window.PAGE_TRANSLATIONS = {
       unit_singular: 'وحدة واحدة في هذا الطلب',
       unit_plural: '{n} وحدات في هذا الطلب'
     }
-  },
-  'toyota-sales-barcodes': {
-    en: {
-      page_title: 'Toyota Sales - QR Codes',
-      lang_switch_ar: 'العربية',
-      lang_switch_en: 'English',
-      nav_calc: '← Calculator',
-      nav_brand: 'Car specs & QR',
-      nav_detailed: '← Detailed Calculator',
-      page_title_h1: '🚗 Toyota Car QR Codes',
-      register: 'Register',
-      flip_register: 'Click to flip',
-      flip_portal: 'Tap for specs portal',
-      tap_for_details: 'Touch for details',
-      tap_to_flip: 'Touch to flip',
-      close: 'Close',
-      close_aria: 'Close',
-      no_image: 'No Image',
-      add_image: 'Click to add image',
-      view_toyota: 'View on Toyota.com.sa',
-      open_browser: 'Open in browser',
-      scan_open: 'Scan to open',
-      trims_label: 'Trims:',
-      portal_open_official: 'Open official page'
-    },
-    ar: {
-      page_title: 'تويوتا - رموز QR',
-      lang_switch_ar: 'العربية',
-      lang_switch_en: 'English',
-      nav_calc: 'الحاسبة ←',
-      nav_brand: 'مواصفات السيارات و QR',
-      nav_detailed: 'الحاسبة التفصيلية ←',
-      page_title_h1: '🚗 رموز QR لسيارات تويوتا',
-      register: 'التسجيل',
-      flip_register: 'انقر للقلب',
-      flip_portal: 'اضغط لبوابة المواصفات',
-      tap_for_details: 'المس لعرض التفاصيل',
-      tap_to_flip: 'المس للقلب',
-      close: 'إغلاق',
-      close_aria: 'إغلاق',
-      no_image: 'لا توجد صورة',
-      add_image: 'انقر لإضافة صورة',
-      view_toyota: 'عرض على Toyota.com.sa',
-      open_browser: 'فتح في المتصفح',
-      scan_open: 'امسح للفتح',
-      trims_label: 'الفئات:',
-      portal_open_official: 'فتح الصفحة الرسمية'
-    }
   }
 };
 

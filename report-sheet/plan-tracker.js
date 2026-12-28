@@ -131,11 +131,17 @@
   /** Region whose data the dashboard is showing (set when the report data is adopted). */
   function activeDataRegion() {
     try {
+      const auth = global.ReportSheetAuth;
+      const work = auth && typeof auth.readWorkRegion === "function" ? String(auth.readWorkRegion() || "").trim().toLowerCase() : "";
+      if (work) return work;
       const store = global.ReportSheetStore;
+      if (store && typeof store.activeRegion === "function") {
+        const active = String(store.activeRegion() || "").trim().toLowerCase();
+        if (active) return active;
+      }
       const key = (store && store.DATA_REGION_KEY) || DATA_REGION_STORAGE_KEY;
       const id = String(global.localStorage.getItem(key) || "").trim().toLowerCase();
-      if (global.ReportSheetAuth && global.ReportSheetAuth.REGIONS && global.ReportSheetAuth.REGIONS[id]) return id;
-      return id === "jubail" ? "jubail" : "esal";
+      return id || "esal";
     } catch {
       return "esal";
     }
@@ -220,10 +226,11 @@
   /** Switch the share target when the dashboard region changes (E-Sales <-> Jubail). */
   function applyRegionTarget() {
     const id = activeDataRegion();
-    if (id === TARGET_REGION) return false;
+    const target = regionTargetFor(id);
+    if (id === TARGET_REGION && TARGET_SEARCH_AREA === target.label && TARGET_SHORT === target.short) return false;
     TARGET_REGION = id;
-    TARGET_SEARCH_AREA = regionTargetFor(id).label;
-    TARGET_SHORT = regionTargetFor(id).short;
+    TARGET_SEARCH_AREA = target.label;
+    TARGET_SHORT = target.short;
     lastModel = null;
     return true;
   }

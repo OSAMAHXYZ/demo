@@ -3923,6 +3923,47 @@ function attachReservedOrders(app, options) {
         },
         reanalyzeActive(req) {
             if (boRulesApi) boRulesApi.reanalyzeActive(req || null, 'BO_FILE_UPDATED');
+        },
+        syncStaffFromAdminTargets(targets) {
+            const staff = ensureStaff();
+            const wanted = (Array.isArray(targets) ? targets : [])
+                .map((row, index) => ({
+                    name: String((row && row.name) || '').replace(/\s+/g, ' ').trim(),
+                    id: String((row && (row.code || row.employeeId || row.id)) || (index + 1)).trim()
+                }))
+                .filter((row) => row.name && !/^Employee\s*\d+$/i.test(row.name) && row.name !== 'Not assigned');
+            const keep = new Set(['emp-reserved-admin']);
+            wanted.forEach((row) => {
+                const key = row.name.toLowerCase();
+                let person = staff.find((item) => String(item.name || '').replace(/\s+/g, ' ').trim().toLowerCase() === key);
+                if (!person) {
+                    person = {
+                        recordId: `emp-admin-${key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'user'}`,
+                        id: row.id,
+                        name: row.name,
+                        role: 'employee',
+                        active: true,
+                        canEditOrdersStartingWith5: false,
+                        editFiveOnly: false,
+                        matchedSalesman: row.name,
+                        center: '',
+                        editFor: []
+                    };
+                    staff.push(person);
+                } else {
+                    person.name = row.name;
+                    person.id = row.id || person.id;
+                    person.active = true;
+                    if (!person.matchedSalesman) person.matchedSalesman = row.name;
+                }
+                keep.add(person.recordId);
+            });
+            staff.forEach((person) => {
+                if (person.role === 'admin' || person.recordId === 'emp-reserved-admin') return;
+                if (!keep.has(person.recordId)) person.active = false;
+            });
+            saveStaff(staff);
+            return staff;
         }
     };
 }

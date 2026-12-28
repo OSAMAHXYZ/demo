@@ -1,10 +1,8 @@
 @echo off
-echo Starting Toyota Queue + Lease Calculator Server...
+echo Starting Report Sheet, Reserved Orders, and BO Hub...
 echo.
 echo Server will be available at:
-echo   http://localhost:8000/
-echo   http://localhost:8000/simple-app.html
-echo   http://localhost:8000/promoter-queue.html
+echo   http://localhost:3000/
 echo.
 echo Press Ctrl+C to stop the server
 echo.

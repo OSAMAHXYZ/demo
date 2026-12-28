@@ -98,17 +98,24 @@
     const list = document.getElementById("rg-manage-list");
     if (!list) return;
     await Auth.fetchRegion();
+    const who = Auth.current && Auth.current();
+    const canRemove = !!(who && who.id === "khayri");
     list.innerHTML = Auth.regionIds().map((id) => {
       const info = Auth.regionInfo(id);
       const rtl = (info.rtlAreas || []).join(", ") || "none";
       const stock = (info.stockAreas || []).join(", ") || "none";
+      const reserved = info.builtin
+        ? ""
+        : `<p><a href="../reserved-orders-${id}.html" target="_blank" rel="noopener">Reserved Orders · ${info.label}</a>
+            · <a href="../reserved-orders-admin-${id}.html" target="_blank" rel="noopener">Reserved Admin</a></p>`;
       return `<article class="rg-manage-card" data-region="${id}">
         <strong>${info.label} · ${info.city}</strong>
         <p>RTL: ${rtl}</p>
         <p>Stock E-Sales: ${stock}</p>
+        ${reserved}
         <div class="rg-manage-actions">
           <button type="button" class="btn" data-rg-edit-region="${id}">Edit</button>
-          ${info.builtin ? "" : `<button type="button" class="btn" data-rg-remove="${id}">Remove</button>`}
+          ${info.builtin || !canRemove ? "" : `<button type="button" class="btn" data-rg-remove="${id}">Remove</button>`}
         </div>
       </article>`;
     }).join("");
@@ -134,13 +141,18 @@
       if (remove) {
         const id = remove.getAttribute("data-rg-remove");
         const info = Auth.regionInfo(id);
-        const password = prompt("Admin password to remove " + info.label + " · " + info.city);
+        const who = Auth.current && Auth.current();
+        if (!who || who.id !== "khayri") {
+          alert("Only Khayri can remove a region.");
+          return;
+        }
+        const password = prompt("Khayri password to remove " + info.label + " · " + info.city);
         if (password == null) return;
         try {
           const res = await fetch(`/api/report-sheet/regions/${encodeURIComponent(id)}`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ password }),
+            body: JSON.stringify({ password, username: "khayri" }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Could not remove region");
