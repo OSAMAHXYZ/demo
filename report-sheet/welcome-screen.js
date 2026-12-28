@@ -83,34 +83,32 @@
       "#welcome-screen *{box-sizing:border-box}",
       ".ws-layer{position:absolute;inset:0;clip-path:inset(0);transition:clip-path .7s cubic-bezier(.76,0,.24,1)}",
       ".ws-red{background:" + RED + "}",
-      ".ws-ink{background:radial-gradient(60% 55% at 10% 95%,rgba(235,10,30,.30),transparent 70%),radial-gradient(55% 55% at 92% 6%,rgba(46,112,255,.24),transparent 70%)," + INK + ";display:flex;flex-direction:column;justify-content:space-between;padding:clamp(18px,3.2vw,40px) 7vw clamp(22px,4vw,48px)}",
-      ".ws-ink::before{content:'';position:absolute;width:60vmax;height:60vmax;left:-20vmax;bottom:-35vmax;border-radius:50%;background:radial-gradient(circle,rgba(235,10,30,.16),transparent 65%);animation:ws-float 9s ease-in-out infinite alternate;pointer-events:none}",
-      "@keyframes ws-float{from{transform:translate(0,0)}to{transform:translate(8vw,-6vh)}}",
+      ".ws-ink{background:" + INK + ";display:flex;flex-direction:column;justify-content:space-between;padding:clamp(18px,3.2vw,40px) 7vw clamp(22px,4vw,48px)}",
+      ".ws-space{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}",
       ".ws-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px}",
-      ".ws-brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.78)}",
+      ".ws-brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:15px;color:rgba(255,255,255,.86)}",
       ".ws-brand img{width:36px;height:36px;object-fit:contain;background:#fff;border-radius:10px;padding:3px}",
-      ".ws-live{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:0 0 0 1px rgba(255,255,255,.1);font-weight:700;font-size:12px;letter-spacing:.04em;color:rgba(255,255,255,.78)}",
+      ".ws-live{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(9,13,23,.66);box-shadow:0 0 0 1px rgba(255,255,255,.14);font-weight:700;font-size:13px;color:rgba(255,255,255,.86)}",
       ".ws-live i{width:8px;height:8px;border-radius:50%;background:#19c37d;box-shadow:0 0 10px rgba(25,195,125,.9)}",
       ".ws-mid{position:relative}",
-      ".ws-greet{display:block;color:" + RED + ";font-weight:800;font-size:clamp(14px,1.5vw,20px);letter-spacing:.22em;text-transform:uppercase;padding-bottom:.7em}",
-      ".ws-title{display:block;font-weight:800;font-size:clamp(40px,8vw,132px);letter-spacing:-.045em;line-height:1.02;overflow-wrap:anywhere}",
-      ".ws-name{display:block;font-weight:600;font-size:clamp(16px,1.8vw,26px);letter-spacing:.04em;color:rgba(255,255,255,.7);padding:.7em 0 1em}",
-      ".ws-clock{display:block;font-family:'Space Grotesk',Manrope,Outfit,system-ui,sans-serif;font-weight:700;font-size:clamp(44px,7.5vw,118px);letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:#fff}",
-      ".ws-date{display:block;font-weight:600;font-size:clamp(13px,1.4vw,19px);letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6);padding-top:.8em}",
-      ".ws-line{height:3px;width:min(260px,40vw);margin-top:22px;background:" + RED + ";transform-origin:left center}",
+      ".ws-greet{display:block;font-weight:600;font-size:clamp(15px,1.4vw,20px);color:rgba(255,255,255,.72);padding-bottom:.5em}",
+      ".ws-title{display:block;font-family:'Space Grotesk',Manrope,sans-serif;font-weight:600;font-size:clamp(40px,6.6vw,108px);letter-spacing:-.045em;line-height:1.02;text-shadow:0 2px 40px rgba(4,6,12,.7);overflow-wrap:anywhere}",
+      ".ws-name{display:block;font-weight:600;font-size:clamp(16px,1.8vw,26px);color:rgba(255,255,255,.7);padding:.7em 0 1em}",
+      ".ws-clock{display:block;font-family:'Space Grotesk',Manrope,Outfit,system-ui,sans-serif;font-weight:500;font-size:clamp(34px,4vw,62px);letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;color:#fff}",
+      ".ws-date{display:block;font-weight:600;font-size:clamp(14px,1.3vw,18px);color:rgba(255,255,255,.72);padding-top:.8em}",
       ".ws-bottom{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}",
-      ".ws-updated{font-weight:600;font-size:13px;letter-spacing:.06em;color:rgba(255,255,255,.55)}",
-      ".ws-cue{font-weight:800;font-size:clamp(14px,1.4vw,18px);letter-spacing:.2em;text-transform:uppercase;color:#fff;animation:ws-pulse 2.2s ease-in-out infinite}",
+      ".ws-updated{font-weight:600;font-size:14px;color:rgba(255,255,255,.72)}",
+      ".ws-cue{font-weight:700;font-size:clamp(15px,1.3vw,18px);color:#fff;animation:ws-pulse 2.2s ease-in-out infinite}",
       "@keyframes ws-pulse{0%,100%{opacity:.35;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}",
       /* sign out + quick access */
       ".ws-top-right{display:flex;align-items:center;gap:10px}",
-      ".ws-btn{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 18px;border:0;border-radius:999px;font:800 12.5px/1 Manrope,Outfit,'Segoe UI',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;cursor:pointer;color:#fff;transition:background .18s ease,transform .18s ease,box-shadow .18s ease}",
+      ".ws-btn{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 18px;border:0;border-radius:999px;font:700 14px/1 Manrope,Outfit,'Segoe UI',system-ui,sans-serif;text-decoration:none;cursor:pointer;color:#fff;transition:background .18s ease,transform .18s ease,box-shadow .18s ease}",
       ".ws-btn:focus-visible{outline:2px solid #fff;outline-offset:3px}",
-      ".ws-signout{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}",
+      ".ws-signout{background:rgba(9,13,23,.66);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}",
       ".ws-signout:hover{background:rgba(235,10,30,.22);box-shadow:inset 0 0 0 1px rgba(235,10,30,.7)}",
       ".ws-body{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:5vw}",
-      ".ws-quick{flex:0 0 auto;width:min(330px,34vw);padding:18px;border-radius:22px;background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.025));box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 30px 80px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:default}",
-      ".ws-quick-h{display:block;padding:0 4px 12px;font-weight:800;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.5)}",
+      ".ws-quick{flex:0 0 auto;width:min(330px,34vw);padding:18px;border-radius:22px;background:rgba(9,13,23,.66);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 30px 80px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);cursor:default}",
+      ".ws-quick-h{display:block;padding:0 4px 12px;font-weight:700;font-size:14px;color:rgba(255,255,255,.72)}",
       ".ws-quick a{display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px;color:#fff;text-decoration:none;transition:background .18s ease,transform .18s ease}",
       ".ws-quick a + a{margin-top:6px}",
       ".ws-quick a:hover,.ws-quick a:focus-visible{background:rgba(255,255,255,.08);transform:translateX(4px);outline:none}",
@@ -134,7 +132,7 @@
       "#welcome-screen.ws-out .ws-red{transition-delay:.1s}",
       "#welcome-screen.ws-out .ws-body,#welcome-screen.ws-out .ws-top,#welcome-screen.ws-out .ws-bottom{opacity:0;transform:translateY(-14px);transition:opacity .3s ease,transform .45s ease}",
       "#welcome-screen.ws-fade{transition:opacity .35s ease;opacity:0}",
-      "@media (prefers-reduced-motion:reduce){.ws-ink::before,.ws-cue{animation:none !important}.ws-layer{transition:none !important}}",
+      "@media (prefers-reduced-motion:reduce){.ws-cue{animation:none !important}.ws-layer{transition:none !important}}",
       "@media (max-width:640px){.ws-brand{font-size:11px}.ws-live{font-size:11px}}"
     ].join("\n");
     var st = document.createElement("style");
@@ -162,6 +160,34 @@
       var A = window.ReportSheetAuth;
       return !!(A && A.isAdmin && A.isAdmin(A.current && A.current()));   // same rule as #nav-admin-push
     } catch (e) { return false; }
+  }
+  function regionText() {
+    try {
+      var A = window.ReportSheetAuth;
+      return A.regionInfo(A.effectiveRegion()).city || "Live";
+    } catch (e) { return "Live"; }
+  }
+  function canChangeRegion() {
+    try { return window.ReportSheetAuth.allowedRegions().length > 1; } catch (e) { return false; }
+  }
+
+  /* the open region's planet turns slowly behind the greeting; it stops with the page */
+  var space = null;
+  function startSpace() {
+    try {
+      if (!window.SpaceScene || !window.SpaceBackdrop) return;
+      var view = window.SpaceBackdrop.shot("welcome");
+      space = window.SpaceScene.create(root.querySelector(".ws-space"), {});
+      if (!space) return;
+      Object.assign(space.cam, view.camera, reduced() ? {} : { z: view.camera.z + 0.7 });
+      space.setBodies(view.bodies);
+      space.start();
+      if (!reduced()) space.moveTo({ z: view.camera.z }, 5200);
+    } catch (e) { space = null; }
+  }
+  function stopSpace() {
+    if (space) { try { space.destroy(); } catch (e) { /* ignore */ } }
+    space = null;
   }
   function firstTab() {
     return document.querySelector("#panel-tabs [data-panel]");
@@ -219,10 +245,12 @@
     root.innerHTML =
       '<div class="ws-layer ws-red"></div>' +
       '<div class="ws-layer ws-ink">' +
+        '<canvas class="ws-space" aria-hidden="true"></canvas>' +
         '<div class="ws-top">' +
-          '<div class="ws-brand"><img src="../images/logo/toyota.png" alt="" onerror="this.style.display=\'none\'"><span>TOYOTA \u00b7 ALJ Report Sheet</span></div>' +
+          '<div class="ws-brand"><img src="../images/logo/toyota.png" alt="" onerror="this.style.display=\'none\'"><span>ALJ Report Sheet</span></div>' +
           '<div class="ws-top-right">' +
-            '<span class="ws-live"><i></i>LIVE</span>' +
+            '<span class="ws-live"><i></i>' + esc(regionText()) + "</span>" +
+            (canChangeRegion() ? '<a class="ws-btn ws-signout" href="login.html?pick=1&amp;next=index.html" data-ws-act="link">All regions</a>' : "") +
             '<button type="button" class="ws-btn ws-signout" data-ws-act="signout"><span aria-hidden="true">\u21aa</span>Sign out</button>' +
           "</div>" +
         "</div>" +
@@ -233,7 +261,6 @@
             (name ? '<span class="ws-name">' + esc(name) + "</span>" : '<span class="ws-name">&nbsp;</span>') +
             '<span class="ws-clock" id="ws-clock">' + esc(clockText()) + "</span>" +
             '<span class="ws-date" id="ws-date">' + esc(dateText()) + "</span>" +
-            '<div class="ws-line"></div>' +
           "</div>" +
           quick +
         "</div>" +
@@ -243,6 +270,7 @@
         "</div>" +
       "</div>";
     document.body.appendChild(root);
+    startSpace();
     if (wipe) {
       reflow(root);
       root.classList.add("ws-wipe");
@@ -268,6 +296,7 @@
 
   function remove() {
     clearInterval(clockTimer);
+    stopSpace();
     window.removeEventListener("wheel", onWheelBlock, { capture: true });
     window.removeEventListener("touchmove", onTouchMoveBlock, { capture: true });
     if (root && root.parentNode) root.parentNode.removeChild(root);

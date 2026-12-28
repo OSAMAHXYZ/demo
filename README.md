@@ -15,6 +15,15 @@ Report Sheet, Reserved Orders, BO Hub, and Detailed Calculator.
 | [`bo-hub/bo-data-admin.html`](bo-hub/bo-data-admin.html) | BO data admin |
 | [`detailed-calculations.html`](detailed-calculations.html) | Detailed lease calculator |
 
+Report Sheet opens on a space scene where each region is a planet. Click a planet to see its numbers and open its
+dashboard, or merge two regions into one read-only dashboard.
+
+| File | What it does |
+|------|--------------|
+| `region-mix.js` | Joins two regions (rows, targets, plans, daily RTL). Test: `node tests/region-mix.test.js` |
+| `report-sheet/space-scene.js` | Draws the planets |
+| `report-sheet/space-backdrop.js`, `space-theme.css` | Space look behind the dashboards (dark mode) |
+
 Jubail and added regions have their own reserved-order pages. Jubail also has its own BO lookup pages.
 
 ## Run locally

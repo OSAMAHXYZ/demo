@@ -1,0 +1,59 @@
+/* Space theme for the Report Sheet dashboards (dark mode). Colours and surfaces only: no layout, no numbers.
+   --space-bg is painted by space-backdrop.js. Without WebGL the gradient below stays. */
+
+:root {
+  --space-bg: radial-gradient(90% 70% at 12% 0%, #221a22, transparent 70%), radial-gradient(80% 80% at 100% 100%, #0d2230, transparent 65%);
+  --space-void: #05070d;
+  --space-card: rgba(11, 15, 25, .9);
+  --space-solid: #0c111c;
+}
+
+html body.live-app.theme-dark {
+  --rs-bg: transparent;
+  --rs-panel: var(--space-card);
+  --rs-line: rgba(222, 218, 214, .13);
+  --rs-text: #f4efe8;
+  --rs-soft: #b3aeb0;
+  background: var(--space-void) var(--space-bg) center / cover no-repeat fixed !important;
+}
+
+/* Every full-screen dashboard sits on the same sky */
+html body.live-app.theme-dark #sales-host .gec-root.sc-root,
+html body.live-app.theme-dark .panel-section#panel-salesreport,
+html body.live-app.theme-dark .gcc,
+html body.live-app.theme-dark .panel-section#panel-plantracker,
+html body.live-app.theme-dark .panel-section#panel-zonetracker,
+html body.live-app.theme-dark .panel-section#panel-ytdsales,
+html body.live-app.theme-dark .panel-section#panel-contact,
+html body.live-app.theme-dark .lxt,
+html body.live-app.theme-dark .tbt,
+html body.live-app.theme-dark .panel-section#panel-bodashboard,
+html body.live-app.theme-dark .panel-section#panel-boerrors,
+html body.live-app.theme-dark .panel-section#panel-boallocstock,
+html body.live-app.theme-dark .panel-section#panel-reservedvehicles {
+  background: var(--space-void) var(--space-bg) center / cover no-repeat !important;
+}
+html body.live-app.theme-dark .app-content,
+html body.live-app.theme-dark #sr-pbi-page.sr-dash,
+html body.live-app.theme-dark #pt-dash.pt-dash {
+  background: transparent !important;
+}
+
+html body.live-app.theme-dark .mv-detail { background: var(--space-card); }
+
+/* Table headers stay solid so rows do not show through while scrolling */
+html body.live-app.theme-dark thead th { background-color: var(--space-solid); }
+
+/* Region chip with its planet */
+.rg-chip { display: inline-flex; align-items: center; gap: 9px; }
+.rg-chip::before { content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--planet-a, #2b8f92); box-shadow: inset -4px -4px 6px rgba(0, 0, 0, .55); }
+.rg-chip.is-merged::before { width: 30px; border-radius: 0; box-shadow: none; background: var(--planet-a) 0 0 / 18px 18px no-repeat, var(--planet-b) 12px 0 / 18px 18px no-repeat; clip-path: path("M9 0a9 9 0 1 0 0 18a9 9 0 0 0 6-2.3a9 9 0 1 0 0-13.4A9 9 0 0 0 9 0z"); }
+
+/* Summary of a merged view has two rows of channels, so the page scrolls instead of squeezing the charts */
+body.sc-mode[data-merged] #sales-host .gec-root.sc-root {
+  grid-template-rows: max-content max-content max-content minmax(300px, 1fr) max-content;
+  overflow-y: auto;
+  padding-bottom: 68px;
+}
+body.sc-mode[data-merged] #sales-host .sc-root > .sc-channels { min-height: max-content; grid-auto-rows: max-content; }
+body.sc-mode[data-merged] #sales-host .sc-channels .sc-card { height: auto; overflow: visible; }

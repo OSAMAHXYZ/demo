@@ -28,6 +28,9 @@
       { id: "hafr", title: "Hafr Albatin", short: "Hafr Albatin", brand: "TOYOTA", sub: "Hafr Albatin advisors", color: "#f472b6", img: "../images/cars/thumbs/lexus.webp" },
     ],
   };
+  // Merged view of two regions: each region keeps its own channels, side by side.
+  const CENTER_COLORS = { khafji: "#7dd87a", jubail: "#4f8dff", jubail3: "#ff8a66", hafr: "#f472b6" };
+  CHANNEL_SETS.merged = CHANNEL_SETS.esal.concat(CHANNEL_SETS.jubail.map((c) => ({ ...c, color: CENTER_COLORS[c.id] })));
   let channelSet = "esal";
   // CHANNELS / CH_INDEX are mutated in place when the set changes, so every reference stays valid.
   const CHANNELS = CHANNEL_SETS.esal.map((c) => ({ ...c }));
@@ -364,7 +367,8 @@
       : `<span class="sc-rule"><b style="color:${CHANNELS[0].color}">Lexus</b> Col A Hamid Saeed</span>
           <span class="sc-rule"><b style="color:${CHANNELS[2].color}">B2C</b> Col A Toyota B2C users</span>
           <span class="sc-rule"><b style="color:${CHANNELS[3].color}">Automall</b> Guest Exp advisors (Admin) <em data-el="guest-count"></em></span>
-          <span class="sc-rule"><b style="color:${CHANNELS[1].color}">Telesales</b> everyone else</span>`;
+          <span class="sc-rule"><b style="color:${CHANNELS[1].color}">Telesales</b> everyone else</span>${channelSet === "merged" ? `
+          <span class="sc-rule">${CHANNELS.slice(4).map((c) => `<b style="color:${c.color}">${esc(c.short)}</b>`).join(", ")} Jubail files, by the advisor's center</span>` : ""}`;
     const accTip = channelSet === "jubail"
       ? "Accessories are not split by center."
       : "Accessories follow the sales advisor. Experience Center advisors are on Experience Automall. Every other advisor is on Telesales. Number · amount · remaining (target − amount − in progress).";

@@ -6,521 +6,701 @@
   <title>Sign in · ALJ Report Sheet</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
-  <script src="auth.js?v=20261226reg1"></script>
-  <script src="data-store.js?v=20261227iso1"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="../region-mix.js?v=20261228sp1"></script>
+  <script src="auth.js?v=20261228sp1"></script>
+  <script src="data-store.js?v=20261228sp1"></script>
   <script src="region-form.js?v=20261226reg1"></script>
+  <script src="space-scene.js?v=20261228sp1"></script>
   <style>
     :root {
-      --bg: #070b14;
-      --panel: #101a2b;
-      --line: rgba(148, 163, 184, 0.22);
-      --ink: #e8eef7;
-      --muted: #8d9bb0;
+      --void: #04060c;
+      --hull: rgba(9, 13, 23, .74);
+      --hull-solid: #0b101c;
+      --line: rgba(226, 220, 212, .15);
+      --star: #f4efe8;
+      --dust: #b3aeb0;
       --toyota: #eb0a1e;
+      --live: #6fdcb0;
+      --bad: #ff8d98;
       --ease: cubic-bezier(.2, .8, .2, 1);
+      --display: "Space Grotesk", Manrope, sans-serif;
+      --body: Manrope, system-ui, sans-serif;
+      --ar: Tajawal, Manrope, sans-serif;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; }
-    body {
-      min-height: 100vh;
-      font-family: Manrope, system-ui, sans-serif;
-      color: var(--ink);
-      background: #070b14;
-      overflow: hidden;
-    }
-    .stage { position: absolute; inset: 0; }
-    #stage-login { z-index: 2; }
-    #stage-pick { z-index: 3; }
-    .pick[hidden] { display: none !important; }
-    .split {
-      display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(340px, 460px);
-      min-height: 100vh;
-    }
-    .scene {
-      position: relative;
-      overflow: hidden;
-      min-height: 100vh;
-    }
-    .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .scene .photo {
-      position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; opacity: 0; transition: opacity .8s var(--ease);
-    }
-    .scene .photo.is-on { opacity: .42; }
-    .scene .veil {
-      position: absolute; inset: 0;
-      background: linear-gradient(180deg, rgba(7,11,20,.15) 0%, rgba(7,11,20,.55) 55%, rgba(7,11,20,.88) 100%);
-    }
-    .scene .copy {
-      position: absolute; left: 40px; right: 40px; bottom: 48px; z-index: 2;
-    }
-    .scene .tag {
-      display: inline-block; margin: 0 0 10px;
-      font: 800 11px/1 Manrope, sans-serif;
-      letter-spacing: .18em; color: #fecaca; text-transform: uppercase;
-    }
-    .scene h2 {
-      margin: 0; font-family: "Space Grotesk", Manrope, sans-serif;
-      font-size: clamp(2.4rem, 6vw, 4.4rem); letter-spacing: -.04em; line-height: .95;
-    }
-    .scene .ar { margin: 10px 0 0; font-family: Tajawal, Manrope, sans-serif; color: #cbd5e1; font-size: 1.05rem; }
-    .scene-art { animation: drift 28s var(--ease) infinite alternate; transform-origin: 50% 70%; }
-    @keyframes drift { from { transform: translate3d(-1.2%, 0, 0) scale(1.04); } to { transform: translate3d(1.6%, 0, 0) scale(1.08); } }
-    .form-col {
-      display: grid; place-items: center; padding: 28px 22px;
-      background: #070b14;
-      border-left: 1px solid var(--line);
-    }
-    .card {
-      width: min(400px, 100%);
-      background: linear-gradient(180deg, rgba(18, 28, 46, 0.98), rgba(12, 20, 34, 0.98));
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 28px 26px 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-      transition: opacity .5s var(--ease), filter .5s var(--ease), transform .5s var(--ease);
-    }
-    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .brand img { width: 40px; height: 40px; object-fit: contain; }
-    .brand strong { display: block; font-family: "Space Grotesk", Manrope, sans-serif; letter-spacing: .08em; font-size: 13px; }
-    .brand span { color: var(--muted); font-size: 12px; }
-    .pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      margin: 0 0 14px; padding: 4px 10px; border-radius: 999px;
-      border: 1px solid var(--line); color: #fecaca; font-size: 11px; font-weight: 800; letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    h1 { margin: 0 0 16px; font-family: "Space Grotesk", Manrope, sans-serif; font-size: 1.55rem; letter-spacing: -.03em; }
-    .field { display: grid; gap: 6px; margin-bottom: 12px; }
-    label { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-    input {
-      height: 42px; border-radius: 11px; border: 1px solid var(--line);
-      background: #0b1220; color: var(--ink); padding: 0 12px; font: inherit;
-      pointer-events: auto; position: relative; z-index: 1;
-    }
-    .remember { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; color: var(--muted); font-size: .9rem; }
-    .remember input { width: auto; height: auto; }
-    .error { min-height: 18px; color: #fb7185; font-size: .88rem; margin: 0 0 10px; }
-    .go {
-      width: 100%; height: 44px; border: 0; border-radius: 11px;
-      background: var(--toyota); color: #fff; font: inherit; font-weight: 800; cursor: pointer;
-    }
-    .go:hover { filter: brightness(1.05); }
-    .shake { animation: shake .42s ease; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; }
+    body { font: 500 15px/1.5 var(--body); color: var(--star); background: var(--void); overflow: hidden; -webkit-font-smoothing: antialiased; }
+    button, input { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--star); outline-offset: 3px; }
+    #space { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .shade { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(2, 3, 7, .72) 100%); }
+
+    /* each view fades; the camera does the moving */
+    .view { position: fixed; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .45s var(--ease), visibility 0s .45s; }
+    body[data-view="login"] #view-login,
+    body[data-view="regions"] #view-regions,
+    body[data-view="brief"] #view-brief { opacity: 1; visibility: visible; transition: opacity .6s .35s var(--ease), visibility 0s; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 12px; background: rgba(244, 239, 232, .07); font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s; }
+    .btn:hover { background: rgba(244, 239, 232, .15); border-color: rgba(226, 220, 212, .34); }
+    .btn.primary { background: var(--toyota); border-color: transparent; color: #fff; }
+    .btn.primary:hover { background: #ff2438; }
+    .btn[disabled] { opacity: .5; cursor: default; }
+    .link { padding: 8px 0; border: 0; background: none; color: var(--dust); font-weight: 600; cursor: pointer; }
+    .link:hover { color: var(--star); }
+
+    /* sign in */
+    #view-login { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); align-items: center; gap: 40px; padding: 40px clamp(20px, 6vw, 96px); }
+    body[data-view="login"] #view-login > * { pointer-events: auto; }
+    .live-copy { align-self: end; padding-bottom: 12px; pointer-events: none; text-shadow: 0 2px 24px rgba(0, 0, 0, .8); }
+    .live-copy p { margin: 0; }
+    .live-copy .city { font: 600 clamp(48px, 7vw, 104px)/.95 var(--display); letter-spacing: -.045em; }
+    .live-copy .ar { margin-top: 12px; font: 500 20px/1.3 var(--ar); color: var(--dust); }
+    .form { padding: 34px 32px 30px; border: 1px solid var(--line); border-radius: 22px; background: var(--hull); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: opacity .4s var(--ease); }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; font-weight: 700; }
+    .brand img { width: 40px; height: 40px; padding: 4px; object-fit: contain; border-radius: 10px; background: #fff; }
+    .form h1 { margin: 0 0 20px; font: 600 32px/1.1 var(--display); letter-spacing: -.03em; }
+    .field { display: grid; gap: 7px; margin-bottom: 16px; }
+    .field label { font-weight: 600; color: var(--dust); }
+    .field input, .rg-form input:not([type="checkbox"]) { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); }
+    .field input:focus { border-color: var(--star); outline: 0; }
+    .remember { display: flex; align-items: center; gap: 10px; margin: 2px 0 14px; color: var(--dust); }
+    .remember input { width: 18px; height: 18px; accent-color: var(--toyota); }
+    .error { min-height: 22px; margin: 0 0 10px; color: var(--bad); font-weight: 600; }
+    .form .btn { width: 100%; }
+    .shake { animation: shake .4s ease; }
     @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-4px); } }
-    .pick {
-      display: flex; min-height: 100vh; opacity: 0; pointer-events: none;
-      transform: scale(.98); overflow-x: auto;
-      transition: opacity .55s var(--ease), transform .55s var(--ease);
+
+    /* regions */
+    .head { position: absolute; top: clamp(24px, 5vh, 52px); left: clamp(20px, 4vw, 64px); max-width: 560px; }
+    .head h2 { margin: 0; font: 600 clamp(28px, 3.2vw, 46px)/1.05 var(--display); letter-spacing: -.035em; }
+    .head p { margin: 10px 0 0; color: var(--dust); font-size: 16px; }
+    #planets { position: absolute; inset: 0; }
+    .planet { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; }
+    body[data-view="regions"] .planet { pointer-events: auto; }
+    .planet:focus-visible { outline-offset: 10px; }
+    .planet .disc { display: none; }
+    .planet .tag { position: absolute; left: 50%; top: calc(100% + 16px); width: max-content; max-width: 340px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 14px #000, 0 0 4px rgba(0, 0, 0, .8); pointer-events: none; }
+    .planet b { display: block; font: 600 clamp(22px, 2vw, 30px)/1.1 var(--display); letter-spacing: -.02em; }
+    .planet small { display: block; margin-top: 5px; color: var(--dust); font-size: 14px; font-weight: 600; }
+    .planet .on { display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--live); font-size: 14px; font-weight: 700; }
+    .planet .on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+    .planet.is-first .tag::before { content: "First region"; display: block; margin-bottom: 4px; color: var(--live); font-size: 14px; font-weight: 700; }
+    .planet.is-drag { cursor: grabbing; }
+    .planet.is-target b { color: var(--live); }
+    .foot { position: absolute; left: clamp(20px, 4vw, 64px); right: clamp(20px, 4vw, 64px); bottom: clamp(18px, 4vh, 40px); display: flex; align-items: center; gap: 12px; }
+    body[data-view="regions"] .foot > * { pointer-events: auto; }
+    .foot .link { margin-left: auto; }
+
+    /* one region, or two merged */
+    #view-brief { display: flex; flex-direction: column; justify-content: center; padding: 28px clamp(20px, 4vw, 64px); }
+    body[data-view="brief"] #view-brief > * { pointer-events: auto; }
+    .brief { width: min(540px, 44vw); max-height: 100%; overflow: auto; scrollbar-width: thin; }
+    .brief h2 { margin: 6px 0 0; font: 600 clamp(48px, 6.4vw, 96px)/.95 var(--display); letter-spacing: -.045em; }
+    .brief.is-merged h2 { font-size: clamp(38px, 4.4vw, 66px); line-height: 1; }
+    .brief .ar { margin: 10px 0 0; font: 500 20px/1.3 var(--ar); color: var(--dust); }
+    .brief .src { margin: 14px 0 0; color: var(--dust); max-width: 46ch; }
+    .stats { width: 100%; margin: 26px 0 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .stats th { padding: 11px 16px 11px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 600; color: var(--dust); }
+    .stats td { padding: 11px 0 11px 16px; border-top: 1px solid var(--line); text-align: right; font: 600 22px/1.2 var(--display); }
+    .stats thead th { padding-top: 0; border: 0; font-size: 14px; }
+    .stats thead th + th { text-align: right; padding: 0 0 8px 16px; }
+    .stats td.sum { color: #fff; }
+    .stats td.part { color: var(--dust); font-size: 18px; }
+    .stats td.when, .stats td.part.when { font: 600 14px/1.3 var(--body); }
+    .files { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; font-weight: 600; }
+    .files li.none { color: rgba(179, 174, 176, .5); text-decoration: line-through; text-decoration-thickness: 1px; }
+    .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .back { align-self: flex-start; margin-bottom: 14px; }
+
+    /* add region */
+    .rg-modal { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; background: rgba(2, 3, 7, .72); }
+    .rg-form { width: min(560px, 100%); max-height: 86vh; overflow: auto; display: grid; gap: 12px; padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--hull-solid); }
+    .rg-form h3 { margin: 0; font: 600 24px/1.2 var(--display); }
+    .rg-form label, .rg-form legend { font-weight: 600; color: var(--dust); }
+    .rg-form input:not([type="checkbox"]) { margin-top: 5px; }
+    .rg-form fieldset { margin: 0; border: 1px solid var(--line); border-radius: 12px; }
+    .rg-form-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .rg-form-areas label { display: flex; gap: 8px; align-items: center; color: var(--star); }
+    .rg-form-empty, .rg-form-error { margin: 0; }
+    .rg-form-error { color: var(--bad); }
+    .rg-form-actions { display: flex; gap: 10px; }
+    .rg-form-actions button { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: none; font-weight: 700; cursor: pointer; }
+    .rg-form-actions button[type="submit"] { background: var(--toyota); border-color: transparent; color: #fff; }
+
+    /* leaving */
+    .leave { position: fixed; inset: 0; z-index: 20; display: grid; place-items: end center; padding-bottom: 12vh; background: var(--void); opacity: 0; visibility: hidden; transition: opacity .5s var(--ease), visibility 0s .5s; }
+    .leave p { margin: 0; font: 600 20px/1.3 var(--display); }
+    body.is-dark .leave { opacity: 1; visibility: visible; transition: opacity .5s var(--ease), visibility 0s; }
+
+    /* no WebGL: same page, painted circles */
+    body.no-gl { background: radial-gradient(80% 70% at 20% 10%, #1b1722, transparent), var(--void); }
+    .no-gl #planets { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 90px; padding: 140px 24px; }
+    .no-gl .planet { position: relative; width: 200px; height: 200px; transform: none !important; }
+    .no-gl .planet .disc { display: block; width: 100%; height: 100%; border-radius: 50%; }
+
+    @media (max-width: 820px), (max-aspect-ratio: 1/1) {
+      #view-login { grid-template-columns: 1fr; align-content: end; gap: 18px; padding: 20px; }
+      .live-copy { padding: 0; }
+      .live-copy .city { font-size: 46px; }
+      .form { padding: 22px 20px; }
+      .brand { margin-bottom: 14px; }
+      .form h1 { margin-bottom: 14px; font-size: 26px; }
+      #view-brief { justify-content: flex-end; padding: 18px; background: linear-gradient(180deg, transparent 22%, rgba(3, 5, 10, .86) 52%); }
+      .brief { width: 100%; max-height: 72vh; }
+      .brief h2, .brief.is-merged h2 { font-size: 36px; }
+      .back { position: absolute; top: 14px; left: 18px; }
+      .foot { flex-wrap: wrap; }
+      .foot .btn { min-height: 44px; padding: 0 16px; }
+      .head p { font-size: 15px; }
+      .stats { margin-top: 16px; }
+      .stats th, .stats td { padding-top: 7px; padding-bottom: 7px; font-size: 14px; }
+      .files { display: none; }
+      .stats td, .stats td.part { font-size: 17px; padding-left: 8px; white-space: nowrap; }
+      .stats td.when, .stats td.part.when { white-space: normal; font-size: 13px; }
+      .brief .ar { margin-top: 4px; }
+      .brief .src { margin-top: 8px; font-size: 14px; }
+      .acts { margin-top: 16px; }
+      .planet .tag { top: calc(100% + 8px); }
     }
-    .panel.is-add {
-      display: grid; place-items: center; background: #0b1220; min-width: 180px;
-    }
-    .panel.is-add .plus {
-      font: 700 72px/1 "Space Grotesk", Manrope, sans-serif; color: #fff;
-    }
-    .panel.is-add .add-label {
-      display: block; margin-top: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-    }
-    .rg-modal {
-      position: absolute; inset: 0; z-index: 8; display: grid; place-items: center;
-      background: rgba(7, 11, 20, .72); padding: 24px;
-    }
-    .rg-modal[hidden] { display: none !important; }
-    .rg-form {
-      width: min(560px, 100%); max-height: 86vh; overflow: auto;
-      background: #101a2b; border: 1px solid var(--line); border-radius: 18px; padding: 20px;
-      display: grid; gap: 10px;
-    }
-    .rg-form h3 { margin: 0 0 6px; font-family: "Space Grotesk", Manrope, sans-serif; }
-    .rg-form label, .rg-form legend { font-size: 12px; font-weight: 800; color: var(--muted); }
-    .rg-form input[type="text"], .rg-form input[type="password"], .rg-form input:not([type]) {
-      width: 100%; margin-top: 4px;
-    }
-    .rg-form-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-    .rg-form-areas label { display: flex; gap: 8px; align-items: center; color: var(--ink); font-weight: 600; }
-    .rg-form-actions { display: flex; gap: 8px; }
-    .rg-form-actions button { height: 40px; border: 0; border-radius: 10px; padding: 0 14px; font: inherit; font-weight: 800; cursor: pointer; }
-    .rg-form-actions button[type="submit"] { background: var(--toyota); color: #fff; }
-    .rg-form-error { color: #fb7185; margin: 0; }
-    .pick.is-on { opacity: 1; pointer-events: auto; transform: none; }
-    .pick-head {
-      position: absolute; z-index: 4; left: 0; right: 0; top: 0;
-      padding: 28px 36px 0; text-align: center; pointer-events: none;
-    }
-    .pick-head h2 { margin: 0; font-family: "Space Grotesk", Manrope, sans-serif; font-size: 1.7rem; }
-    .pick-head p { margin: 6px 0 0; color: #cbd5e1; }
-    .panel {
-      position: relative; flex: .8 1 0; min-width: 0; overflow: hidden; cursor: pointer;
-      border: 0; padding: 0; color: inherit; text-align: left; background: #000;
-      transition: flex-grow .45s var(--ease);
-    }
-    .panel.is-esal { transform: translateX(-8%); }
-    .panel.is-jubail { transform: translateX(8%); }
-    .pick.is-on .panel { transform: none; }
-    .panel:hover, .panel:focus-visible { flex-grow: 1.4; outline: none; }
-    .panel .scene { min-height: 100vh; }
-    .panel:hover .scene-art, .panel:focus-visible .scene-art { transform: scale(1.06); }
-    .panel .scene-art { transition: transform .45s var(--ease); animation: none; }
-    .panel .enter {
-      position: absolute; left: 36px; bottom: 36px; z-index: 3;
-      height: 44px; padding: 0 18px; border: 0; border-radius: 12px;
-      background: var(--toyota); color: #fff; font-weight: 800; opacity: 0;
-      transform: translateY(8px); transition: opacity .25s var(--ease), transform .25s var(--ease);
-    }
-    .panel:hover .enter, .panel:focus-visible .enter, .panel.is-focus .enter { opacity: 1; transform: none; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-    .chips span {
-      font-size: 12px; padding: 4px 9px; border-radius: 999px;
-      background: rgba(15, 23, 42, .45); border: 1px solid rgba(255,255,255,.16);
-    }
-    .chips .live { background: rgba(16, 185, 129, .22); border-color: rgba(52, 211, 153, .5); color: #bbf7d0; }
-    .pick-foot {
-      position: absolute; z-index: 4; left: 0; right: 0; bottom: 14px;
-      text-align: center; color: #94a3b8; font-size: 13px;
-    }
-    .pick-foot button { background: none; border: 0; color: #fecaca; cursor: pointer; font: inherit; font-weight: 700; }
-    .enter-stage { pointer-events: none; }
-    .curtain {
-      position: absolute; inset: 0; background: #05070d; opacity: 0;
-      transition: opacity .7s var(--ease); z-index: 20;
-      pointer-events: none;
-      visibility: hidden;
-    }
-    .curtain.is-on { opacity: 1; pointer-events: auto; visibility: visible; }
-    .curtain[hidden] { display: none !important; }
-    .progress-wrap {
-      position: absolute; left: 50%; bottom: 48px; transform: translateX(-50%);
-      width: min(420px, 80vw); z-index: 21; text-align: center;
-      pointer-events: none;
-    }
-    .progress-wrap p { margin: 0 0 10px; font-weight: 700; }
-    .bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
-    .bar i { display: block; height: 100%; width: 0; background: var(--toyota); transition: width 1.5s linear; }
-    body.is-pick #stage-login { filter: blur(10px); opacity: 0; pointer-events: none; transition: opacity .45s var(--ease), filter .45s var(--ease); }
-    body.is-enter .panel:not(.is-chosen) { flex-grow: 0.0001; min-width: 0; }
-    body.is-enter .panel.is-chosen { flex-grow: 8; }
-    body.is-enter .pick-head, body.is-enter .pick-foot, body.is-enter .panel .enter { opacity: 0; }
-    @media (max-width: 900px) {
-      .split { grid-template-columns: 1fr; }
-      .scene { min-height: 34vh; }
-      .scene .copy { left: 20px; right: 20px; bottom: 16px; }
-      .pick { flex-direction: column; }
-      .panel, .pick.is-on .panel { transform: none; flex: 1 1 46%; }
-      .panel .enter { opacity: 1; transform: none; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation: none !important; transition: none !important; }
-    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
-<body>
-  <section class="stage" id="stage-login">
-    <div class="split">
-      <div class="scene" id="live-scene"></div>
-      <div class="form-col">
-        <form class="card" id="login-form" autocomplete="on">
-          <div class="brand">
-            <img src="../images/logo/toyota.png" alt="" width="40" height="40" onerror="this.style.display='none'" />
-            <div>
-              <strong>TOYOTA</strong>
-              <span>ALJ · Report Sheet</span>
-            </div>
-          </div>
-          <span class="pill" id="live-pill">● Live region</span>
-          <h1>Sign in</h1>
-          <div class="field">
-            <label for="user">Name</label>
-            <input id="user" name="username" type="text" autocomplete="username" required placeholder="Your name" autofocus />
-          </div>
-          <div class="field">
-            <label for="password">Password</label>
-            <input id="password" name="password" type="password" autocomplete="current-password" required />
-          </div>
-          <label class="remember"><input id="remember" type="checkbox" /> Remember me on this browser</label>
-          <p class="error" id="error"></p>
-          <button class="go" type="submit">Sign in</button>
-        </form>
+<body data-view="">
+  <canvas id="space" aria-hidden="true"></canvas>
+  <div class="shade"></div>
+
+  <section class="view" id="view-login">
+    <div class="live-copy">
+      <p class="city" id="live-city"></p>
+      <p class="ar" id="live-ar" lang="ar"></p>
+    </div>
+    <form class="form" id="login-form" autocomplete="on">
+      <div class="brand"><img src="../images/logo/toyota.png" alt="" width="40" height="40" onerror="this.style.display='none'" /><span>ALJ Report Sheet</span></div>
+      <h1>Sign in</h1>
+      <div class="field">
+        <label for="user">Name</label>
+        <input id="user" name="username" type="text" autocomplete="username" required />
       </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <label class="remember"><input id="remember" type="checkbox" /> Remember me on this browser</label>
+      <p class="error" id="error" role="alert"></p>
+      <button class="btn primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <section class="view" id="view-regions" aria-label="Regions">
+    <div class="head" aria-live="polite">
+      <h2 id="pick-title">Choose a region</h2>
+      <p id="pick-sub"></p>
+    </div>
+    <div id="planets"></div>
+    <div class="foot">
+      <button type="button" class="btn" id="merge-btn" hidden>Merge two regions</button>
+      <button type="button" class="btn" id="add-btn" hidden>Add region</button>
+      <button type="button" class="link" id="sign-out">Sign out</button>
     </div>
   </section>
 
-  <section class="stage pick" id="stage-pick" hidden>
-    <div class="pick-head">
-      <h2 id="pick-title">Choose your region</h2>
-      <p>Each region has its own files and settings</p>
-    </div>
-    <div id="pick-panels" style="display:flex; flex:1; min-width:0;">
-      <button type="button" class="panel is-esal" data-region="esal" id="panel-esal"></button>
-      <button type="button" class="panel is-jubail" data-region="jubail" id="panel-jubail"></button>
-    </div>
-    <p class="pick-foot">Each region has its own files and settings · Not you? <button type="button" id="sign-out">Sign out</button></p>
-    <div class="rg-modal" id="rg-modal" hidden></div>
+  <section class="view" id="view-brief" aria-live="polite">
+    <button type="button" class="link back" id="back-btn">All regions</button>
+    <div class="brief" id="brief"></div>
   </section>
-  <div class="curtain" id="curtain" hidden></div>
-  <div class="progress-wrap" id="progress-wrap" hidden>
-    <p id="progress-label">Opening…</p>
-    <div class="bar"><i id="progress-bar"></i></div>
-  </div>
+
+  <div class="rg-modal" id="rg-modal" hidden></div>
+  <div class="leave" role="status"><p id="leave-text"></p></div>
 
   <script>
     (function () {
+      "use strict";
       const Auth = window.ReportSheetAuth;
       const Store = window.ReportSheetStore;
+      const Mix = window.RegionMix;
       const params = new URLSearchParams(location.search);
-      const nextPage = params.get("next") || "index.html";
+      const nextPage = safeNext(params.get("next"));
       const pickOnly = params.get("pick") === "1";
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const still = window.SpaceScene ? SpaceScene.reduced() : true;
+      const SLOTS = {
+        backorder: "Back Order", rtl: "RTL Stock", central: "Stock E-Sales", reserved: "Reserved", sales: "Sales Raw", cancelled: "Cancelled BOs",
+        accessories: "Accessories", gec: "GEC", gecVisitors: "GEC Visitors", lexusB2c: "Lexus B2C", toyotaB2c: "Toyota B2C",
+      };
+      const FILES = Object.keys(SLOTS).length;
 
-      function skyline(id, kind) {
-        if (kind === "jubail") {
-          return `<svg class="scene-art" viewBox="0 0 900 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            <defs>
-              <linearGradient id="${id}-sky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#0b1f3a"/><stop offset=".55" stop-color="#123a4a"/><stop offset="1" stop-color="#0e5a5c"/>
-              </linearGradient>
-            </defs>
-            <rect width="900" height="700" fill="url(#${id}-sky)"/>
-            <circle cx="720" cy="90" r="28" fill="#e2e8f0" opacity=".85"/>
-            <g fill="#0b2230">
-              <rect x="80" y="310" width="70" height="220"/><rect x="170" y="260" width="55" height="270"/>
-              <rect x="250" y="290" width="90" height="240"/><rect x="430" y="240" width="64" height="290"/>
-              <rect x="520" y="200" width="48" height="330"/><rect x="590" y="270" width="80" height="260"/>
-              <path d="M340 360h70v170h-70z"/><ellipse cx="160" cy="500" rx="70" ry="28"/>
-              <ellipse cx="640" cy="500" rx="90" ry="32"/>
-            </g>
-            <g>
-              <rect x="528" y="120" width="12" height="90" fill="#1e293b"/>
-              <rect x="548" y="150" width="10" height="60" fill="#1e293b"/>
-              <circle cx="534" cy="118" r="5" fill="#ef4444"/><circle cx="553" cy="148" r="4" fill="#ef4444"/>
-              <path d="M520 118 c18 -40 40 -40 58 0" fill="none" stroke="#94a3b8" stroke-width="3" opacity=".35"/>
-            </g>
-            <g fill="#14532d">
-              <path d="M70 520 q18 -50 36 0"/><path d="M790 530 q22 -60 44 0"/><path d="M40 530 q14 -40 28 0"/>
-            </g>
-            <rect y="530" width="900" height="170" fill="#0a3a48"/>
-            <path d="M0 540 q80 18 180 8 t220 14 t240 -10 t260 16 v132 H0z" fill="#0e4d58" opacity=".7"/>
-          </svg>`;
+      /** Only pages of this folder can be opened after picking. */
+      function safeNext(value) {
+        return /^[a-z0-9_-]+\.html([?#].*)?$/i.test(value || "") && !/^login\.html/i.test(value) ? value : "index.html";
+      }
+
+      /* ---------- scene ---------- */
+
+      const home = new Map();          // region id -> place in the regions view
+      const pair = { ids: [], t: 0, a: 0.5 };
+      let ids = [];
+      const scene = window.SpaceScene && SpaceScene.create($("space"), { onFrame: placeLabels, onStep: orbit });
+      if (!scene) document.body.classList.add("no-gl");
+      const portrait = () => innerWidth / innerHeight < 1 || innerWidth <= 820;
+
+      function rowOf(id) {
+        return ((regionPayload && regionPayload.regions) || []).find((r) => r.region === id) || Auth.regionInfo(id);
+      }
+      const fileCount = (id) => (rowOf(id).slots || []).length;
+
+      function layout() {
+        const n = ids.length;
+        home.clear();
+        ids.forEach((id, i) => {
+          // A region with more files pushed is a slightly bigger planet.
+          const r = 1 + 0.3 * Math.min(1, fileCount(id) / FILES);
+          const at = i - (n - 1) / 2;
+          const flip = i % 2 ? 1 : -1;
+          home.set(id, portrait()
+            ? { x: n === 1 ? 0 : flip * 0.4, y: -at * 3.9, z: 0, r }
+            : { x: at * (n === 2 ? 4.5 : 3.6), y: n === 1 ? 0 : flip * (n > 3 ? 0.95 : 0.42), z: n === 1 ? 0 : -0.4 * flip - (n > 3 ? 1 : 0), r });
+        });
+        if (scene) {
+          scene.setBodies(ids.map((id) => Object.assign({ id, city: Auth.regionInfo(id).city }, home.get(id))));
+          orbit(0);
         }
-        return `<svg class="scene-art" viewBox="0 0 900 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <linearGradient id="${id}-sky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#3b1d6e"/><stop offset=".45" stop-color="#b45309"/><stop offset="1" stop-color="#fb923c"/>
-            </linearGradient>
-          </defs>
-          <rect width="900" height="700" fill="url(#${id}-sky)"/>
-          <circle cx="160" cy="120" r="54" fill="#fdba74" opacity=".9"/>
-          <g fill="#1e1230">
-            <rect x="90" y="340" width="40" height="180"/><rect x="150" y="300" width="55" height="220"/>
-            <rect x="220" y="250" width="36" height="270"/><rect x="280" y="330" width="70" height="190"/>
-            <rect x="520" y="280" width="50" height="240"/><rect x="590" y="210" width="42" height="310"/>
-            <rect x="650" y="320" width="80" height="200"/><rect x="760" y="360" width="48" height="160"/>
-            <polygon points="600,210 611,70 622,210"/>
-          </g>
-          <path d="M430 500 q40 -120 12 -210" fill="none" stroke="#e0f2fe" stroke-width="5" opacity=".55"/>
-          <ellipse cx="436" cy="505" rx="28" ry="8" fill="#e0f2fe" opacity=".35"/>
-          <rect y="520" width="900" height="180" fill="#7c2d12"/>
-          <path d="M0 530 q120 30 260 10 t280 20 t360 -8 v148 H0z" fill="#9a3412" opacity=".65"/>
-        </svg>`;
       }
 
-      function sceneHtml(regionId, prefix, extra) {
-        const info = Auth.regionInfo(regionId);
-        return `${skyline(prefix, regionId)}
-          <img class="photo" alt="" src="${info.image}" onerror="this.remove()" onload="this.classList.add('is-on')"/>
-          <div class="veil"></div>
-          <div class="copy">
-            <p class="tag">${info.tag}</p>
-            <h2>${info.city}</h2>
-            <p class="ar">${info.ar}</p>
-            ${extra || ""}
-          </div>`;
+      function wideShot() {
+        const n = ids.length;
+        if (scene) scene.sun.y = 6.9 * Math.max(1, (n - 1) * 0.42);   // keeps the star above the title when the camera is far
+        if (portrait()) return { x: 0, y: 0, z: Math.max(4.4, ((n - 1) * 1.95 + 1.6) * 1.28), sx: 0, sy: 0.08 };
+        const need = ((n - 1) * (n === 2 ? 4.5 : 3.6) + 4.4) / 2;
+        return { x: 0, y: 0, z: Math.max(7.1, (need * 2.1) / (innerWidth / innerHeight) + 0.6), sx: 0, sy: 0.08 };
       }
-
-      function fmtAgo(at) {
-        const n = Number(at) || 0;
-        if (!n) return "no push yet";
-        const mins = Math.max(0, Math.round((Date.now() - n) / 60000));
-        if (mins < 1) return "just now";
-        if (mins < 60) return mins + " min ago";
-        const hrs = Math.round(mins / 60);
-        if (hrs < 48) return hrs + " h ago";
-        return new Date(n).toLocaleDateString("en-GB");
+      function closeShot(id, side) {
+        const p = home.get(id);
+        if (!p) return wideShot();
+        if (portrait()) return { x: p.x, y: p.y, z: p.z + p.r * 4.4, sx: 0, sy: 0.52 };
+        return side === "left"
+          ? { x: p.x, y: p.y, z: p.z + p.r * 2.25, sx: -0.44, sy: -0.12 }
+          : { x: p.x, y: p.y, z: p.z + p.r * 2.8, sx: 0.44, sy: 0 };
       }
+      const pairShot = () => (portrait() ? { x: 0, y: 0, z: 7.6, sx: 0, sy: 0.55 } : { x: 0, y: 0, z: 7.4, sx: 0.4, sy: 0 });
 
-      let regionPayload = null;
-
-      function paintLiveScene(liveId) {
-        const info = Auth.regionInfo(liveId);
-        document.getElementById("live-scene").innerHTML = sceneHtml(liveId, "live");
-        document.getElementById("live-pill").textContent = "● " + info.label + " · " + info.city;
-      }
-
-      function paintChooser(user) {
-        const allowed = Auth.allowedRegions(user);
-        const rows = (regionPayload && regionPayload.regions) || [];
-        const host = document.getElementById("pick-panels");
-        const ids = Auth.regionIds ? Auth.regionIds() : ["esal", "jubail"];
-        host.innerHTML = ids.map((id) => {
-          const kind = id === "jubail" ? "is-jubail" : (id === "esal" ? "is-esal" : "is-extra");
-          return `<button type="button" class="panel ${kind}" data-region="${id}" id="panel-${id}"></button>`;
-        }).join("") + (user && user.role === "admin"
-          ? `<button type="button" class="panel is-add" id="panel-add" data-add-region="1"><span><span class="plus">+</span><span class="add-label">Add region</span></span></button>`
-          : "");
+      /** Merged regions leave their places and circle each other. */
+      function orbit(dt) {
+        if (!scene) return;
+        // They swing around each other but never hide one another.
+        pair.clock = (pair.clock || 0) + dt;
+        pair.a = 0.3 + 0.42 * Math.sin(pair.clock * 0.28);
         ids.forEach((id) => {
-          const el = document.getElementById("panel-" + id);
-          const ok = !allowed.length || allowed.indexOf(id) >= 0;
-          el.hidden = !ok;
-          el.style.display = ok ? "" : "none";
-          const row = rows.find((r) => r.region === id) || Auth.regionInfo(id);
-          const n = Array.isArray(row.slots) ? row.slots.length : 0;
-          const extra = `<div class="chips">
-            <span>${row.source || Auth.regionInfo(id).source} files</span>
-            <span>${n} files loaded</span>
-            <span>Last push ${fmtAgo(row.at)}</span>
-            ${row.live ? '<span class="live">● Live for viewers</span>' : ""}
-          </div>
-          <span class="enter">Enter ${Auth.regionInfo(id).city} →</span>`;
-          el.innerHTML = `<div class="scene">${sceneHtml(id, "pick-" + id, extra)}</div>`;
+          const b = scene.body(id); const p = home.get(id);
+          if (!b || !p) return;
+          const d = b.pull || { x: 0, y: 0 };
+          const i = pair.ids.indexOf(id);
+          const t = i < 0 ? 0 : pair.t;
+          const s = i ? 1 : -1;
+          b.x = p.x + d.x + (s * Math.cos(pair.a) * 1.42 - p.x) * t;
+          b.y = p.y + d.y + (s * (0.42 * Math.cos(pair.a) + 0.2 * Math.sin(pair.a)) - p.y) * t;
+          b.z = p.z + (s * Math.sin(pair.a) * 1.25 - p.z) * t;
+          if (i < 0 && pair.ids.length) b.fade = 1 - pair.t;
+          else b.fade = 1;
+        });
+        scene.setLink(pair.ids.length === 2 ? { a: pair.ids[0], b: pair.ids[1], power: pair.t } : null);
+      }
+
+      function placeLabels() {
+        if (!scene) return;
+        document.querySelectorAll(".planet").forEach((el) => {
+          const p = scene.project(el.dataset.region);
+          if (!p) return;
+          const d = Math.round(p.r * 2);
+          el.style.width = el.style.height = d + "px";
+          el.style.transform = `translate(${(p.x - d / 2).toFixed(1)}px, ${(p.y - d / 2).toFixed(1)}px)`;
         });
       }
 
+      function show(view) { document.body.dataset.view = view; }
+
+      /* ---------- data ---------- */
+
+      let regionPayload = null;
+      let first = "";                  // first region chosen while merging
+      let picking = false;             // "Merge two regions" was pressed
+      let keys = false;                // last used the keyboard, so focus may be shown
+      let open = "";                   // region (or merged id) on the brief
+      let leaving = false;
+      const metas = new Map();
+
+      function ago(at) {
+        const n = Number(at) || 0;
+        if (!n) return "no push yet";
+        const mins = Math.max(0, Math.round((Date.now() - n) / 60000));
+        if (mins < 2) return "pushed just now";
+        if (mins < 60) return `pushed ${mins} min ago`;
+        const hrs = Math.round(mins / 60);
+        if (hrs < 48) return `pushed ${hrs} h ago`;
+        return `pushed ${Math.round(hrs / 24)} days ago`;
+      }
+      const stamp = (at) => (Number(at) ? new Date(Number(at)).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Not yet");
+
+      async function metaOf(id) {
+        if (metas.has(id)) return metas.get(id);
+        const meta = await Store.fetchServerMeta(id);
+        metas.set(id, meta);
+        return meta;
+      }
+      function numbers(meta) {
+        const people = (meta.targets || []).filter((t) => t && !t.vacation && Number(t.target) > 0);
+        const target = (meta.targets || []).reduce((s, t) => s + (t && !t.vacation ? Number(t.target) || 0 : 0), 0);
+        const plan = Object.values(meta.allocationValues || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+        return { target, plan, people: people.length, files: (meta.slots || []).length, at: meta.at };
+      }
+
+      /* ---------- regions view ---------- */
+
+      function paintRegions(user) {
+        ids = Auth.regionIds().filter((id) => Auth.allowedRegions(user).includes(id));
+        layout();
+        $("planets").innerHTML = ids.map((id) => {
+          const row = rowOf(id); const info = Auth.regionInfo(id);
+          const w = window.SpaceScene ? SpaceScene.worldFor(id, info.city) : null;
+          const paint = w ? `background:radial-gradient(circle at 32% 28%, ${w.colors[2]}, ${w.colors[1]} 45%, ${w.colors[0]} 78%)` : "";
+          return `<button type="button" class="planet" data-region="${esc(id)}"><span class="disc" style="${paint}"></span>
+            <span class="tag"><b>${esc(info.city)}</b><small>${esc(info.label)}, ${(row.slots || []).length} files, ${ago(row.at)}</small>${row.live ? '<span class="on">Live for viewers</span>' : ""}</span></button>`;
+        }).join("");
+        $("merge-btn").hidden = ids.length < 2;
+        $("add-btn").hidden = !(user && user.role === "admin");
+        placeLabels();
+      }
+
+      function headline(user) {
+        const name = user && user.name ? user.name.split(" ")[0] : "";
+        $("pick-title").textContent = first ? `Merge ${Auth.regionInfo(first).city} with` : picking ? "Merge two regions" : (name ? `${name}, choose a region` : "Choose a region");
+        $("pick-sub").textContent = first
+          ? "Choose the second planet. Both regions will open in one dashboard."
+          : picking ? "Choose the first planet." : ids.length > 1 ? "Click a planet to see its numbers. Drag one onto another to merge them." : "Click the planet to see its numbers.";
+        $("merge-btn").textContent = picking ? "Cancel merge" : "Merge two regions";
+        document.querySelectorAll(".planet").forEach((el) => el.classList.toggle("is-first", el.dataset.region === first));
+      }
+
+      async function showRegions(focusId) {
+        open = "";
+        headline(Auth.current());
+        show("regions");
+        if (scene) {
+          if (pair.ids.length) {
+            scene.tween(pair, { t: 0 }, 1300).then(() => { if (!open) pair.ids = []; });
+          }
+          scene.moveTo(wideShot(), 1500);
+        }
+        await wait(still ? 0 : 420);
+        const el = document.querySelector(`.planet[data-region="${focusId || ids[0]}"]`);
+        if (el && keys && document.body.dataset.view === "regions") el.focus({ preventScroll: true });
+      }
+
+      /* ---------- brief ---------- */
+
+      function statRow(label, cells) { return `<tr><th scope="row">${label}</th>${cells}</tr>`; }
+
+      function paintBrief(id, meta, parts) {
+        const info = Auth.regionInfo(id);
+        const merged = parts.length === 2;
+        const box = $("brief");
+        box.classList.toggle("is-merged", merged);
+        const all = meta ? numbers(meta) : null;
+        const cols = merged ? parts.map((p) => p.meta && numbers(p.meta)) : [];
+        const cell = (pick, cls) => cols.map((c) => `<td class="part ${cls || ""}">${c ? pick(c) : "–"}</td>`).join("") + `<td class="sum ${cls || ""}">${all ? pick(all) : "–"}</td>`;
+        const n = (v) => Number(v || 0).toLocaleString("en-US");
+        const slots = new Set((meta && meta.slots) || []);
+        const others = ids.filter((x) => x !== id);
+        const canMerge = !merged && others.length > 0;
+        const empty = meta && !slots.size;
+        box.innerHTML = `
+          <h2>${esc(info.city)}</h2>
+          <p class="ar" lang="ar" dir="rtl" style="text-align:left">${esc(merged ? info.ar : String(info.ar || "").split("·")[0].trim())}</p>
+          <p class="src">${merged
+            ? "One dashboard for both regions, with the same conditions and equations. A car or order found in both files is counted once. This view is read only."
+            : `${esc(info.label)}. Reads the ${esc(info.source)} files.${rowOf(id).live ? " Live for viewers." : ""}`}</p>
+          <table class="stats">
+            ${merged ? `<thead><tr><th></th>${parts.map((p) => `<th scope="col">${esc(Auth.regionInfo(p.id).city)}</th>`).join("")}<th scope="col">Together</th></tr></thead>` : ""}
+            <tbody>
+              ${statRow("Monthly target", cell((c) => n(c.target)))}
+              ${statRow("Allocation plan", cell((c) => n(c.plan)))}
+              ${statRow("Employees with a target", cell((c) => n(c.people)))}
+              ${statRow("Files loaded", cell((c) => `${c.files} of ${FILES}`))}
+              ${statRow("Last push", cell((c) => stamp(c.at), "when"))}
+            </tbody>
+          </table>
+          ${merged ? "" : `<ul class="files" aria-label="Files">${Object.keys(SLOTS).map((s) => `<li class="${slots.has(s) ? "" : "none"}">${SLOTS[s]}</li>`).join("")}</ul>`}
+          ${empty ? `<p class="src">No files yet. Push this region's Excel files from Admin Push, then open its dashboard.</p>` : ""}
+          <div class="acts">
+            <button type="button" class="btn primary" data-open="${esc(id)}">${merged ? "Open merged dashboard" : `Open ${esc(info.city)} dashboard`}</button>
+            ${merged ? `<button type="button" class="btn" data-split>Separate them</button>` : ""}
+            ${canMerge ? `<button type="button" class="btn" data-merge="${esc(id)}">${others.length === 1 ? `Merge with ${esc(Auth.regionInfo(others[0]).city)}` : "Merge with another region"}</button>` : ""}
+          </div>`;
+      }
+
+      async function showBrief(id) {
+        const parts = Mix.parts(id);
+        open = id;
+        first = "";
+        picking = false;
+        const cached = (x) => metas.get(x) || null;
+        paintBrief(id, cached(id), parts.map((p) => ({ id: p, meta: cached(p) })));
+        show("brief");
+        if (scene) {
+          if (parts.length) {
+            pair.ids = parts;
+            scene.tween(pair, { t: 1 }, 1900);
+            scene.moveTo(pairShot(), 1900);
+          } else {
+            if (pair.ids.length) scene.tween(pair, { t: 0 }, 1200).then(() => { if (open === id) pair.ids = []; });
+            scene.moveTo(closeShot(id), 1700);
+          }
+        }
+        const button = () => $("brief").querySelector("[data-open]");
+        try {
+          await Promise.all([id].concat(parts).map(metaOf));
+          if (open !== id) return;
+          paintBrief(id, cached(id), parts.map((p) => ({ id: p, meta: cached(p) })));
+        } catch {
+          if (open !== id) return;
+          const src = $("brief").querySelector(".src");
+          if (src) src.textContent = "The server did not answer. Check the connection, then choose the region again.";
+        }
+        if (button()) button().focus({ preventScroll: true });
+      }
+
+      function merge(a, b) {
+        const id = Auth.mixRegionId(a, b);
+        if (id && Auth.regionAllowed(id, Auth.current())) showBrief(id);
+        else showRegions(a);
+      }
+
+      function choose(id) {
+        if (!picking) { showBrief(id); return; }
+        if (!first || id === first) { first = first ? "" : id; headline(Auth.current()); return; }
+        const a = first;
+        first = "";
+        merge(a, id);
+      }
+
+      function startMerge(id) {
+        const others = ids.filter((x) => x !== id);
+        if (id && others.length === 1) { merge(id, others[0]); return; }
+        if (ids.length === 2) { merge(ids[0], ids[1]); return; }
+        picking = true;
+        first = id || "";
+        if (id) showRegions(others[0]);
+        else headline(Auth.current());
+      }
+      function cancelMerge() {
+        picking = false;
+        first = "";
+        headline(Auth.current());
+      }
+
+      async function enterRegion(id) {
+        const user = Auth.current();
+        if (leaving || !user) return;
+        if (user.role !== "admin" && !Auth.regionAllowed(id, user)) return;
+        leaving = true;
+        const info = Auth.regionInfo(id);
+        $("leave-text").textContent = `Opening ${info.city}`;
+        document.body.dataset.view = "leaving";
+        Auth.setWorkRegion(id);
+        const ready = Store && Store.adoptRegion ? Store.adoptRegion(id).catch(() => {}) : null;
+        if (scene && !still) {
+          const parts = Mix.parts(id);
+          const p = parts.length ? { x: 0, y: 0, z: 0, r: 1.6 } : home.get(id) || { x: 0, y: 0, z: 0, r: 1 };
+          scene.tween(scene.fx, { warp: 1 }, 1100, (t) => t * t);
+          scene.tween(scene.cam, { x: p.x, y: p.y, z: p.z + p.r * 1.12, sx: 0, sy: 0 }, 1350, (t) => t * t * t);
+          await wait(880);
+        }
+        document.body.classList.add("is-dark");
+        await Promise.all([ready, wait(still ? 0 : 520)]);
+        location.replace(nextPage);
+      }
+
+      /* ---------- add region (admin) ---------- */
+
       async function openAddRegion() {
-        const modal = document.getElementById("rg-modal");
+        const modal = $("rg-modal");
         const areas = await ReportSheetRegionForm.loadAreas();
         modal.hidden = false;
         modal.innerHTML = ReportSheetRegionForm.formHtml({ areas, editing: false, formId: "rg-login-form" });
-        const form = document.getElementById("rg-login-form");
+        const form = $("rg-login-form");
+        const close = () => { modal.hidden = true; modal.innerHTML = ""; $("add-btn").focus(); };
+        form.querySelector("input").focus();
         form.addEventListener("submit", async (event) => {
           event.preventDefault();
           const err = form.querySelector(".rg-form-error");
           try {
             await ReportSheetRegionForm.saveRegion(ReportSheetRegionForm.readForm(form));
-            modal.hidden = true;
-            modal.innerHTML = "";
+            close();
             await loadRegion();
-            paintChooser(Auth.current());
+            paintRegions(Auth.current());
+            showRegions();
           } catch (e) {
-            if (err) {
-              err.hidden = false;
-              err.textContent = e.message || "Could not add region";
-            }
+            if (err) { err.hidden = false; err.textContent = e.message || "Could not add region"; }
           }
         });
-        form.querySelector("[data-rg-cancel]").addEventListener("click", () => {
-          modal.hidden = true;
-          modal.innerHTML = "";
-        });
+        form.querySelector("[data-rg-cancel]").addEventListener("click", close);
       }
+
+      /* ---------- start ---------- */
 
       async function loadRegion() {
         regionPayload = await Auth.fetchRegion();
-        const liveId = (regionPayload && regionPayload.region) || Auth.readRegion();
-        paintLiveScene(liveId);
-        return liveId;
+        return (regionPayload && regionPayload.region) || Auth.readRegion();
       }
 
-      function showChooser(user) {
-        document.getElementById("pick-title").textContent = "Welcome, " + (user.name || "Khayri") + " — Choose your region";
-        document.getElementById("stage-pick").hidden = false;
-        paintChooser(user);
-        requestAnimationFrame(() => {
-          document.body.classList.add("is-pick");
-          document.getElementById("stage-pick").classList.add("is-on");
-          const first = document.querySelector(".panel:not([hidden])");
-          if (first) first.focus();
-        });
-      }
-
-      async function enterRegion(region) {
-        const user = Auth.current();
-        const allowed = Auth.allowedRegions(user);
-        if (user && user.role !== "admin" && allowed.length && allowed.indexOf(region) < 0) return;
-        const info = Auth.regionInfo(region);
-        document.body.classList.add("is-enter");
-        document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("is-chosen", p.dataset.region === region));
-        const wrap = document.getElementById("progress-wrap");
-        wrap.hidden = false;
-        document.getElementById("progress-label").textContent = "Opening " + info.label + " · " + info.source + "…";
-        requestAnimationFrame(() => { document.getElementById("progress-bar").style.width = "100%"; });
-        Auth.setWorkRegion(region);
-        try { if (Store && Store.adoptRegion) await Store.adoptRegion(region); } catch { /* ignore */ }
-        setTimeout(() => {
-          const curtain = document.getElementById("curtain");
-          curtain.hidden = false;
-          requestAnimationFrame(() => curtain.classList.add("is-on"));
-          setTimeout(() => { location.replace(nextPage); }, 700);
-        }, 1500);
+      function paintLogin(liveId) {
+        const info = Auth.regionInfo(liveId);
+        $("live-city").textContent = info.city;
+        $("live-ar").textContent = info.ar || "";
+        if (!ids.length) { ids = [liveId]; layout(); }
+        if (scene) Object.assign(scene.cam, closeShot(liveId, "left"));
       }
 
       function goHome(user) {
         const regions = Auth.allowedRegions(user);
-        if (user.role === "admin" || regions.length > 1) showChooser(user);
-        else if (regions.length === 1) enterRegion(regions[0]);
+        if (user.role === "admin" || regions.length > 1) { paintRegions(user); showRegions(); }
+        else if (regions.length === 1) { ids = regions.slice(); layout(); enterRegion(regions[0]); }
         else location.replace("index.html");
       }
 
       const existing = Auth.current();
-      Promise.all([loadRegion(), Auth.fetchAccess().catch(() => null)]).then(() => {
-        if (!existing) return;
-        const regions = Auth.allowedRegions(existing);
+      Promise.all([loadRegion(), Auth.fetchAccess().catch(() => null)]).then(([liveId]) => {
+        const regions = existing ? Auth.allowedRegions(existing) : [];
         const work = Auth.readWorkRegion();
-        if (existing.role === "admin" && (pickOnly || !work)) showChooser(existing);
-        else if (existing.role !== "admin" && (pickOnly || (regions.length > 1 && !work))) showChooser(existing);
-        else if (existing.role !== "admin" && regions.length === 1 && work !== regions[0]) enterRegion(regions[0]);
-        else location.replace(Auth.homeFor(existing));
+        const pick = existing && (existing.role === "admin" ? (pickOnly || !work) : (pickOnly || !work) && regions.length > 1);
+        if (existing && !pick) {
+          if (existing.role !== "admin" && regions.length === 1 && work !== regions[0]) { ids = regions.slice(); layout(); if (scene) scene.start(); enterRegion(regions[0]); }
+          else location.replace(Auth.homeFor(existing));
+          return;
+        }
+        // The camera starts on the live planet and pulls back when the regions open.
+        ids = existing ? regions.slice() : [liveId];
+        layout();
+        paintLogin(liveId);
+        if (scene) scene.start();
+        if (existing) { paintRegions(existing); showRegions(); } else { show("login"); $("user").focus({ preventScroll: true }); }
       });
 
-      document.getElementById("login-form").addEventListener("submit", async (event) => {
+      $("login-form").addEventListener("submit", async (event) => {
         event.preventDefault();
-        const error = document.getElementById("error");
-        const card = document.getElementById("login-form");
-        error.textContent = "";
+        const card = $("login-form");
+        $("error").textContent = "";
         try {
-          const user = await Auth.login(
-            document.getElementById("user").value,
-            document.getElementById("password").value,
-            document.getElementById("remember").checked
-          );
-          card.style.opacity = "0";
-          card.style.filter = "blur(8px)";
-          setTimeout(() => goHome(user), 380);
+          const user = await Auth.login($("user").value, $("password").value, $("remember").checked);
+          await Auth.fetchAccess().catch(() => null);
+          goHome(user);
         } catch (err) {
-          error.textContent = err.message || "Sign in failed.";
+          $("error").textContent = err.message || "Sign in failed.";
           card.classList.remove("shake");
           void card.offsetWidth;
           card.classList.add("shake");
         }
       });
 
-      document.getElementById("stage-pick").addEventListener("click", (event) => {
-        const add = event.target.closest("[data-add-region]");
-        if (add) {
-          openAddRegion();
+      const planets = $("planets");
+      const setFocus = (id, on) => { const b = scene && scene.body(id); if (b) { b.focus = on; if (still) scene.paint(); } };
+      ["pointerover", "focusin"].forEach((type) => planets.addEventListener(type, (e) => { const el = e.target.closest(".planet"); if (el) setFocus(el.dataset.region, true); }));
+      ["pointerout", "focusout"].forEach((type) => planets.addEventListener(type, (e) => { const el = e.target.closest(".planet"); if (el) setFocus(el.dataset.region, false); }));
+
+      // Click a planet to read it. Drag it onto another one to merge the two.
+      let drag = null;
+      planets.addEventListener("pointerdown", (e) => {
+        const el = e.target.closest(".planet");
+        if (!el || !scene || e.button > 0) return;
+        drag = { el, id: el.dataset.region, x: e.clientX, y: e.clientY, moved: false, target: "" };
+        el.setPointerCapture(e.pointerId);
+      });
+      planets.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 9) return;
+        drag.moved = true;
+        drag.el.classList.add("is-drag");
+        const b = scene.body(drag.id);
+        const k = scene.project(b).k;
+        b.pull = { x: dx / k, y: -dy / k };
+        if (still) { orbit(0); scene.paint(); }
+        const me = scene.project(b);
+        const near = ids.filter((id) => id !== drag.id).find((id) => {
+          const o = scene.project(id);
+          return Math.hypot(o.x - e.clientX, o.y - e.clientY) < o.r + me.r * 0.6;
+        }) || "";
+        drag.target = near;
+        document.querySelectorAll(".planet").forEach((el) => el.classList.toggle("is-target", el.dataset.region === near));
+      });
+      const drop = () => {
+        if (!drag) return;
+        const d = drag;
+        drag = null;
+        d.el.classList.remove("is-drag");
+        document.querySelectorAll(".planet").forEach((el) => el.classList.remove("is-target"));
+        const b = scene.body(d.id);
+        if (b && b.pull) scene.tween(b.pull, { x: 0, y: 0 }, 900);
+        if (d.moved) {
+          swallow = true;
+          setTimeout(() => { swallow = false; }, 0);
+          if (d.target) merge(d.id, d.target);
+        }
+      };
+      let swallow = false;
+      planets.addEventListener("pointerup", drop);
+      planets.addEventListener("pointercancel", () => { if (drag) drag.target = ""; drop(); });
+      planets.addEventListener("click", (e) => {
+        const el = e.target.closest(".planet");
+        if (el && !swallow) choose(el.dataset.region);
+      });
+
+      $("merge-btn").addEventListener("click", () => {
+        if (picking) cancelMerge();
+        else startMerge("");
+      });
+      $("add-btn").addEventListener("click", openAddRegion);
+      $("sign-out").addEventListener("click", () => Auth.logout());
+      $("back-btn").addEventListener("click", () => showRegions(Mix.parts(open)[0] || open));
+      $("brief").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        if (b.dataset.open) enterRegion(b.dataset.open);
+        else if (b.dataset.merge) startMerge(b.dataset.merge);
+        else if (b.dataset.split != null) showRegions(Mix.parts(open)[0]);
+      });
+      document.addEventListener("pointerdown", () => { keys = false; }, true);
+      document.addEventListener("keydown", (e) => {
+        if (document.body.dataset.view !== "login") keys = true;
+        if (!$("rg-modal").hidden) return;
+        const view = document.body.dataset.view;
+        if (e.key === "Escape") {
+          if (view === "brief") showRegions(Mix.parts(open)[0] || open);
+          else if (picking) cancelMerge();
           return;
         }
-        const btn = event.target.closest(".panel[data-region]");
-        if (btn && !btn.hidden) enterRegion(btn.dataset.region);
-      });
-      document.getElementById("stage-pick").addEventListener("focusin", (event) => {
-        const btn = event.target.closest(".panel");
-        if (!btn) return;
-        document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("is-focus", p === btn));
-      });
-      document.addEventListener("keydown", (event) => {
-        if (!document.body.classList.contains("is-pick") || document.body.classList.contains("is-enter")) return;
-        if (!document.getElementById("rg-modal").hidden) return;
-        const panels = Array.from(document.querySelectorAll("#pick-panels .panel[data-region]:not([hidden])"));
-        const n = Number(event.key);
-        if (n >= 1 && n <= panels.length) enterRegion(panels[n - 1].dataset.region);
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          const i = panels.indexOf(document.activeElement);
-          const next = event.key === "ArrowRight" ? panels[Math.min(panels.length - 1, i + 1)] : panels[Math.max(0, i - 1)];
-          if (next) next.focus();
+        if (view !== "regions") return;
+        const n = Number(e.key);
+        if (n >= 1 && n <= ids.length) { choose(ids[n - 1]); return; }
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          const list = Array.from(document.querySelectorAll(".planet"));
+          const i = list.indexOf(document.activeElement);
+          const next = list[Math.max(0, Math.min(list.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)))];
+          if (next) next.focus({ preventScroll: true });
         }
       });
-      document.getElementById("sign-out").addEventListener("click", () => Auth.logout());
+      let turned = portrait();
+      addEventListener("resize", () => {
+        if (!scene || leaving || !document.body.dataset.view) return;
+        if (portrait() !== turned) { turned = portrait(); layout(); }
+        const view = document.body.dataset.view;
+        const shot = view === "login" ? closeShot(ids[0], "left") : view === "brief" ? (Mix.parts(open).length ? pairShot() : closeShot(open)) : wideShot();
+        scene.moveTo(shot, 300);
+      });
     })();
   </script>
 </body>

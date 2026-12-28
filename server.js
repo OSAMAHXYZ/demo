@@ -7,6 +7,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const XLSX = require('xlsx');
+const RegionMix = require('./region-mix');
 
 const ROOT = __dirname;
 /** Persistent volume root (Railway: mount volume + set PERSISTENT_DATA_DIR=/data). Falls back to app root. */
@@ -2314,6 +2315,57 @@ function ensureRtlDayRollover() {
 // ——— HTTP app ———
 const app = express();
 
+/**
+ * Merged view (?region=mix_<region>_<region>): two regions read together.
+ * Only these GET routes answer it, by reading both regions and joining the answers. Every write is refused here,
+ * before the region fallback below could send it to the live region.
+ */
+function readMergedRegions(id, read) {
+  return RegionMix.parts(id).map((region) =>
+    rtlRegionAls.run(region, () => ytdRegionAls.run(region, () => read(region))));
+}
+const MERGED_READS = {
+  '/api/report-sheet/meta': (id) => RegionMix.mergeMeta(
+    id,
+    readMergedRegions(id, (region) => decorateReportSheetMeta(loadReportSheetMeta(region), region)),
+    RegionMix.info(id, (region) => publicRegionRow(REPORT_REGIONS[region]))
+  ),
+  '/api/report-sheet/ytd-targets': (id) => RegionMix.mergeYtdTargets(readMergedRegions(id, () => loadYtdTargets())),
+  '/api/report-sheet/ytd-months': (id) => RegionMix.mergeYtdMonths(readMergedRegions(id, () => loadYtdMonths())),
+  '/api/rtl-daily/active-month': (id, req) => {
+    const month = String(req.query.month || '').trim();
+    const packs = readMergedRegions(id, () => {
+      ensureRtlDayRollover();
+      pruneRtlDailyOutsideCurrentMonth();
+      rehydrateRtlFromByDayMirrors();
+      return loadRtlActiveMonth(month);
+    });
+    if (!packs[0] || !packs[1]) return null;
+    return RegionMix.mergeActiveMonth(packs, RegionMix.parts(id).map((region) => REPORT_REGIONS[region].rtlAreas));
+  }
+};
+function mergedRegionGate(req, res, next) {
+  const id = [req.query && req.query.region, req.body && req.body.region]
+    .map((value) => String(value == null ? '' : value).trim().toLowerCase())
+    .find((value) => value.startsWith(RegionMix.PREFIX));
+  if (!id) return next();
+  if (!RegionMix.isMix(id) || !RegionMix.parts(id).every((region) => normReportRegion(region))) {
+    return res.status(400).json({ error: 'Unknown region' });
+  }
+  const read = MERGED_READS[req.path];
+  if (req.method !== 'GET' || !read) return res.status(409).json({ error: RegionMix.READ_ONLY });
+  try {
+    const data = read(id, req);
+    if (!data) return res.status(400).json({ error: 'month query required as YYYY-MM' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(data);
+  } catch (err) {
+    console.error('[merged-region]', req.path, err);
+    return res.status(500).json({ error: err.message || 'Could not merge the regions' });
+  }
+}
+app.use(mergedRegionGate);
+
 app.use('/api/rtl-daily', (req, _res, next) => {
   rtlRegionAls.run(regionFromReq(req), next);
 });
@@ -2379,6 +2431,7 @@ app.post('/api/rtl-daily/save-file', express.raw({ limit: '80mb', type: '*/*' })
 });
 
 app.use(express.json({ limit: '80mb' }));
+app.use(mergedRegionGate);
 
 // Delivery Transformation — separate store, users, and API (no link to Delivery Team / hub data)
 const { createDeliveryTransformationRouter } = require('./delivery-transformation/lib/routes');

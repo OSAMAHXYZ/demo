@@ -11,6 +11,7 @@
   const REGION_KEY = "report_sheet_region_v1";
   const WORK_REGION_KEY = "report_sheet_work_region_v1";
   const API_REGION = "/api/report-sheet/region";
+  const REGION_CATALOG_KEY = "report_sheet_region_catalog_v1";
 
   const REGIONS = {
     esal: {
@@ -67,8 +68,15 @@
     });
     if (!REGIONS.esal) REGIONS.esal = keep.esal;
     if (!REGIONS.jubail) REGIONS.jubail = keep.jubail;
+    try { localStorage.setItem(REGION_CATALOG_KEY, JSON.stringify(Object.keys(REGIONS).map((id) => REGIONS[id]))); } catch { /* ignore */ }
     return REGIONS;
   }
+
+  // Added regions are known from the last visit, so names and access are right before the server answers.
+  try {
+    const saved = JSON.parse(localStorage.getItem(REGION_CATALOG_KEY) || "null");
+    if (Array.isArray(saved) && saved.length) applyRegionCatalog(saved);
+  } catch { /* ignore */ }
 
   const DASHBOARDS = [
     { id: "summary", label: "Summary · Del vs Prof" },
@@ -259,7 +267,25 @@
   function knownRegionId(id) {
     const key = String(id || "").trim().toLowerCase();
     if (REGIONS[key]) return key;
-    return /^[a-z][a-z0-9_-]{0,31}$/.test(key) ? key : "";
+    return /^[a-z][a-z0-9_-]{0,69}$/.test(key) ? key : "";
+  }
+
+  /** Merged view of two regions: "mix_<region>_<region>" (see region-mix.js). [] for a normal region. */
+  function mixParts(id) {
+    return global.RegionMix ? global.RegionMix.parts(id) : [];
+  }
+
+  /** The merged id for two regions, or "" when they cannot be merged. */
+  function mixRegionId(a, b) {
+    if (!global.RegionMix || !REGIONS[a] || !REGIONS[b]) return "";
+    return global.RegionMix.idFor(a, b, regionIds());
+  }
+
+  /** Merged views need access to both regions. */
+  function regionAllowed(id, user) {
+    const allowed = allowedRegions(user);
+    const parts = mixParts(id);
+    return parts.length ? parts.every((part) => allowed.indexOf(part) >= 0) : allowed.indexOf(id) >= 0;
   }
 
   function readRegion() {
@@ -283,6 +309,7 @@
   function regionInfo(id) {
     const key = knownRegionId(id);
     if (REGIONS[key]) return REGIONS[key];
+    if (mixParts(key).length) return global.RegionMix.info(key, regionInfo);
     if (key) {
       return {
         id: key,
@@ -362,7 +389,7 @@
   function paintRegion() {
     const id = effectiveRegion();
     const info = regionInfo(id);
-    try { document.body.setAttribute("data-region", id); } catch { /* ignore */ }
+    try { document.body.setAttribute("data-region", id); document.body.toggleAttribute("data-merged", mixParts(id).length > 0); } catch { /* ignore */ }
     if (typeof document !== "undefined" && !document.getElementById("rg-chip-style")) {
       const style = document.createElement("style");
       style.id = "rg-chip-style";
@@ -378,8 +405,9 @@
       chip.className = "rg-chip";
       host.insertBefore(chip, host.firstChild);
     }
-    chip.textContent = "◉ " + info.label + " · " + info.city;
-    chip.title = info.source;
+    chip.textContent = info.merged ? info.city : info.label + ", " + info.city;
+    chip.classList.toggle("is-merged", !!info.merged);
+    chip.title = info.merged ? "Merged view of " + info.source + ". Read only." : info.source;
     const user = current();
     const canPick = user && (user.role === "admin" || allowedRegions(user).length > 1);
     if (canPick) {
@@ -402,6 +430,10 @@
   function requireLogin(opts) {
     const options = opts || {};
     const user = current();
+    // Admin pages write files and settings, so they always work in one region.
+    if ((options.adminOnly || options.pushAllowed) && mixParts(readWorkRegion()).length) {
+      setWorkRegion(mixParts(readWorkRegion())[0]);
+    }
     if (!user) {
       location.replace("login.html");
       return null;
@@ -423,7 +455,7 @@
         return null;
       }
       if (user.role !== "admin") {
-        if (regions.length > 1 && (!work || regions.indexOf(work) < 0)) {
+        if (regions.length > 1 && (!work || !regionAllowed(work, user))) {
           const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
           location.replace("login.html?pick=1&next=" + next);
           return null;
@@ -597,6 +629,12 @@
     }
     const row = readAccess()[who.id] || emptyUserAccess();
     const region = effectiveRegion();
+    const mix = mixParts(region);
+    if (mix.length) {
+      // A dashboard is open in the merged view only when it is open in both regions. Nothing is pushed from here.
+      const views = mix.map((id) => (row[id] && Array.isArray(row[id].view) ? row[id].view : (row.view || [])));
+      return { regions: row.regions || [], view: views[0].filter((id) => views[1].includes(id)), push: [] };
+    }
     const block = row[region];
     if (block && typeof block === "object" && !Array.isArray(block)) {
       return {
@@ -717,6 +755,9 @@
     readRegion,
     writeRegion,
     regionInfo,
+    mixParts,
+    mixRegionId,
+    regionAllowed,
     fetchRegion,
     switchRegion,
     readWorkRegion,

@@ -40,7 +40,7 @@
     if (!key) return "";
     const auth = typeof window !== "undefined" ? window.ReportSheetAuth : null;
     if (auth && auth.REGIONS && auth.REGIONS[key]) return key;
-    return /^[a-z][a-z0-9_-]{0,31}$/.test(key) ? key : "";
+    return /^[a-z][a-z0-9_-]{0,69}$/.test(key) ? key : "";
   }
 
   function workRegion() {
@@ -401,7 +401,10 @@
       hasSales: !!files.sales,
       hasCancelled: !!files.cancelled,
     };
-    await idbSet(WORKBOOK_KEY, { at: stamp.at, files });
+    const payload = { at: stamp.at, files };
+    // Merged view: keep each region's own workbooks, so each one goes through the normal parser.
+    if (opts && Array.isArray(opts.parts)) payload.parts = opts.parts;
+    await idbSet(WORKBOOK_KEY, payload);
     localStorage.setItem(DATA_PUSH_KEY, JSON.stringify(stamp));
     return stamp;
   }
@@ -481,6 +484,16 @@
     return files;
   }
 
+  /** Merged view: one download per region. `files` is only the list of slots that are present. */
+  async function downloadMergedFiles(meta) {
+    const parts = await Promise.all(meta.parts.map(async (part) => ({
+      region: part.region,
+      at: Number(part.at) || 0,
+      files: await downloadServerFiles(part, part.region),
+    })));
+    return { parts, files: Object.assign({}, parts[1] && parts[1].files, parts[0] && parts[0].files) };
+  }
+
   /**
    * Pull shared snapshot from server into IndexedDB + localStorage.
    * @param {{ force?: boolean }} [opts] — force:true always re-downloads slot files
@@ -541,6 +554,11 @@
       return { at: serverAt, fromServer: true, meta, cleared: true };
     }
 
+    if (Array.isArray(meta.parts) && meta.parts.length === 2) {
+      const pack = await downloadMergedFiles(meta);
+      await saveWorkbookFiles(pack.files, { at: serverAt, parts: pack.parts });
+      return { at: serverAt, fromServer: true, meta, forced: force };
+    }
     const files = await downloadServerFiles(meta, meta.region);
     await saveWorkbookFiles(files, { at: serverAt });
     return { at: serverAt, fromServer: true, meta, forced: force };

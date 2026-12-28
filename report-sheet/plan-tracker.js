@@ -13,8 +13,15 @@
     esal: { label: "Retail Electronic Sales", code: "rtlesal", short: "RES" },
     jubail: { label: "BIT Eastern", code: "rtlbeas", short: "BEAS" },
   };
+  function mixPartsOf(id) {
+    return global.RegionMix ? global.RegionMix.parts(id) : [];
+  }
   function regionTargetFor(id) {
     if (REGION_TARGETS[id]) return REGION_TARGETS[id];
+    if (mixPartsOf(id).length) {
+      const names = mixPartsOf(id).map((part) => regionTargetFor(part).label);
+      return { label: names.join(" + "), code: "", short: "Both" };
+    }
     const info = global.ReportSheetAuth && global.ReportSheetAuth.regionInfo ? global.ReportSheetAuth.regionInfo(id) : null;
     const areas = (info && Array.isArray(info.rtlAreas) && info.rtlAreas.length) ? info.rtlAreas : [];
     const label = areas[0] || (info && info.city) || id;
@@ -111,19 +118,25 @@
     }
   }
   function looksLikeMyShare(text) {
-    const t = normHeader(TARGET_SEARCH_AREA);
+    // Merged view: a car is "my share" when it is one of the two regions' own share, by that region's own rule.
+    const mix = mixPartsOf(TARGET_REGION);
+    if (mix.length) return mix.some((id) => looksLikeShareOf(text, id));
+    return looksLikeShareOf(text, TARGET_REGION);
+  }
+  function looksLikeShareOf(text, regionId) {
+    const target = regionTargetFor(regionId);
+    const t = normHeader(target.label);
     const s = normHeader(text || "");
     if (!t || !s) return false;
     if (s === t || s.includes(t)) return true;
     // Full label, truncated label, or RTL code used on Vehicle Search Area.
-    const target = regionTargetFor(TARGET_REGION);
     const code = target.code;
     if (s === code || s.includes(code)) return true;
     if (Array.isArray(target.areas) && target.areas.some((area) => {
       const n = normHeader(area);
       return n && (s === n || s.includes(n));
     })) return true;
-    if (TARGET_REGION === "jubail" || !REGION_TARGETS[TARGET_REGION]) return false;
+    if (regionId === "jubail" || !REGION_TARGETS[regionId]) return false;
     if (s.includes("retail") && s.includes("electronic") && (s.includes("sales") || s.includes("sale") || /\bsa\b/.test(s))) return true;
     return false;
   }

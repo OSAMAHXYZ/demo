@@ -24,19 +24,20 @@
     }
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
-  <script src="auth.js?v=20261226reg1"></script>
-  <script src="data-store.js?v=20261228reg2"></script>
+  <script src="../region-mix.js?v=20261228sp1"></script>
+  <script src="auth.js?v=20261228sp1"></script>
+  <script src="data-store.js?v=20261228sp1"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
   <script src="gec-dashboard.js?v=20261023op1"></script>
   <script src="../jubail-centers.js?v=20261207ct1"></script>
-  <script src="sales-control.js?v=20261226sum2"></script>
+  <script src="sales-control.js?v=20261228sp1"></script>
   <script src="allocation-plan-data.js?v=20261107mod1"></script>
   <script src="inventory-command-center.js?v=20260907icc"></script>
   <script src="vin-color-match.js"></script>
   <script src="lib/bo-order-lookup.js?v=20261111q1"></script>
-  <script src="plan-tracker.js?v=20261228reg2"></script>
+  <script src="plan-tracker.js?v=20261228sp1"></script>
   <script src="zone-tracker.js?v=20261228reg2"></script>
   <script src="rv-dashboard-ops.js?v=20261118fit1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
@@ -2070,6 +2071,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="reserved-theme.css?v=20261226rv3" />
   <link rel="stylesheet" href="plan-theme.css?v=20261226pt4" />
   <link rel="stylesheet" href="ytd-theme.css?v=20261226ytd6" />
+  <link rel="stylesheet" href="space-theme.css?v=20261228sp1" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -4439,8 +4441,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     if (!q) return url;
     return url + (url.indexOf("?") >= 0 ? "&" : "?") + q;
   }
-  function reservedApiBase() {
-    const id = dashRegionId();
+  /** The two regions of a merged view, or [] for a normal region. */
+  function mixRegions() {
+    return window.RegionMix ? window.RegionMix.parts(dashRegionId()) : [];
+  }
+  function reservedApiBase(regionId) {
+    const id = regionId || dashRegionId();
     if (id === "jubail") return "/api/reserved-orders-jubail";
     if (id && id !== "esal") return "/api/reserved-orders-" + id;
     return "/api/reserved-orders";
@@ -6827,7 +6833,39 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     return applyWorkbookPayload(payload);
   }
 
+  /**
+   * Merged view: read each region with the normal parser below, one after the other, then join the parsed rows.
+   * Conditions and equations do not change; they simply count both regions' rows.
+   */
   async function applyWorkbookPayload(payload) {
+    const parts = payload && Array.isArray(payload.parts) ? payload.parts : null;
+    if (!parts || !window.RegionMix) return applyRegionPayload(payload);
+    const packs = [];
+    const invoices = [];
+    let any = false;
+    let invoiceMeta = null;
+    for (const part of parts) {
+      window._ytdInvoiceRows = [];
+      const ok = await applyRegionPayload({ at: part.at, files: part.files });
+      any = any || ok;
+      const info = window.ReportSheetAuth ? ReportSheetAuth.regionInfo(part.region) : {};
+      packs.push({ region: part.region, at: part.at, rtlAreas: info.rtlAreas || [], stockAreas: info.stockAreas || [], slots: Object.assign({}, slots) });
+      invoices.push(window._ytdInvoiceRows || []);
+      if ((window._ytdInvoiceRows || []).length && !invoiceMeta) invoiceMeta = window._ytdInvoiceMeta;
+    }
+    Object.assign(slots, window.RegionMix.mergeSlots(packs));
+    window._ytdInvoiceRows = window.RegionMix.mergeInvoices(invoices);
+    if (invoiceMeta) window._ytdInvoiceMeta = invoiceMeta;
+    invalidateStockAvailabilityCache();
+    invalidateIccCache();
+    any = hasAnyPushedFiles();
+    $("#run-btn").disabled = !any;
+    $("#clear-btn").disabled = !any;
+    updateWaitFoot();
+    return any;
+  }
+
+  async function applyRegionPayload(payload) {
     SLOT_DEFS.forEach((d) => {
       slots[d.id] = { file: null, rows: [], name: "" };
       if (d.id === "central") {
@@ -22846,17 +22884,26 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
   function syncSummaryRegion() {
     dvpRegion = window.JubailCenters ? summaryRegion() : "esal";
+    // Merged view: Jubail rows report by center, the other region's rows by sales channel.
+    const mix = window.RegionMix ? window.RegionMix.parts(dvpRegion) : [];
+    if (mix.length) dvpRegion = mix.includes("jubail") ? "merged" : "esal";
     return dvpRegion;
   }
+  function dvpHasCenters() {
+    return dvpRegion === "jubail" || dvpRegion === "merged";
+  }
   function dvpChannelIds() {
-    return dvpRegion === "jubail" ? window.JubailCenters.CENTERS.map((c) => c.id) : ["lexus", "telesales", "b2c", "guest"];
+    const channels = ["lexus", "telesales", "b2c", "guest"];
+    if (!dvpHasCenters()) return channels;
+    const centers = window.JubailCenters.CENTERS.map((c) => c.id);
+    return dvpRegion === "merged" ? channels.concat(centers) : centers;
   }
   /** Employee → center assignments come from the Jubail Reserved Orders admin (public staff list). */
   function refreshJubailCenters(force) {
-    if (!window.JubailCenters || dvpRegion !== "jubail") return;
+    if (!window.JubailCenters || !dvpHasCenters()) return;
     if (!force && Date.now() - jubailCentersAt < 30000) return;
     jubailCentersAt = Date.now();
-    fetch(reservedApiBase() + "/staff-names", { cache: "no-store" })
+    fetch(reservedApiBase("jubail") + "/staff-names", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data || !Array.isArray(data.people)) return;
@@ -22881,7 +22928,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
 
   function dvpBucketForSaleRow(r, guestKeys) {
-    if (dvpRegion === "jubail") return jubailCenterForSaleRow(r);
+    if (dvpRegion === "jubail" || (dvpRegion === "merged" && r._rsRegion === "jubail")) return jubailCenterForSaleRow(r);
     // 1) Lexus = Hamid Saeed (Col A) + Lexus controller users
     // 2) B2C = Toyota B2C controller users (Col A) + Not Assigned / EB2C
     // 3) Guest Exp = Admin Push selected employees
@@ -23101,7 +23148,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     const cur = packed.counts;
     const prev = prevPacked.counts;
 
-    const cards = dvpRegion === "jubail" ? window.JubailCenters.CENTERS.map((c) => ({
+    const centerCards = !dvpHasCenters() ? [] : window.JubailCenters.CENTERS.map((c) => ({
       id: c.id,
       title: c.name,
       subtitle: `${c.name} advisors`,
@@ -23112,7 +23159,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       proforma: cur[c.id].proforma,
       prevDelivered: prev[c.id].delivered,
       prevProforma: prev[c.id].proforma,
-    })) : [
+    }));
+    const channelCards = dvpRegion === "jubail" ? [] : [
       {
         id: "lexus",
         title: "Lexus Sales",
@@ -23163,6 +23211,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         guestCount: guestKeys.size,
       },
     ];
+    const cards = channelCards.concat(centerCards);
 
     const totalDel = cards.reduce((s, c) => s + c.delivered, 0);
     const totalPro = cards.reduce((s, c) => s + c.proforma, 0);
@@ -23213,8 +23262,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     }
     const guestKeys = guestExpEmployeeKeys();
     const region = syncSummaryRegion();
-    if (region === "jubail") refreshJubailCenters(false);
-    const guestSig = `${region}:${region === "jubail" ? jubailCenterSig : ""}:${salesControlTargetsVer}:${[...guestKeys].sort().join("|")}:${dvpControllerSig()}`;
+    if (dvpHasCenters()) refreshJubailCenters(false);
+    const guestSig = `${region}:${dvpHasCenters() ? jubailCenterSig : ""}:${salesControlTargetsVer}:${[...guestKeys].sort().join("|")}:${dvpControllerSig()}`;
     if (salesControlSrc && salesControlSrc.rows === rows && salesControlSrc.guestSig === guestSig) return salesControlSrc;
     salesControlSrc = {
       rows,
@@ -23266,7 +23315,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       salesTypeRecord: (r) => {
         const rec = dvpVinRecord(r);
         const bucket = dvpBucketForSaleRow(r, guestExpEmployeeKeys());
-        rec.channel = dvpRegion === "jubail"
+        rec.channel = dvpRegion === "jubail" || (dvpRegion === "merged" && r._rsRegion === "jubail")
           ? ((window.JubailCenters.CENTERS.find((c) => c.id === bucket) || {}).name || "—")
           : ({ lexus: "Lexus", telesales: "Telesales", b2c: "B2C", guest: "Automall" }[bucket] || "—");
         return rec;
@@ -24009,7 +24058,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       btn.textContent = "…";
     }
     try {
-      const res = await fetch(reservedApiBase() + "/marketing/done", {
+      const item = mixRegions().length ? rvFindMarketing(id, orderNumber) : null;
+      const res = await fetch(reservedApiBase(item && item._region) + "/marketing/done", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id || "", orderNumber: orderNumber || "", doneBy: "Leader" }),
@@ -24123,9 +24173,16 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       return;
     }
     try {
-      const res = await fetch(reservedApiBase() + "/board");
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || "board");
+      const readBoard = async (regionId) => {
+        const res = await fetch(reservedApiBase(regionId) + "/board");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "board");
+        return data;
+      };
+      const mix = mixRegions();
+      const payload = mix.length
+        ? window.RegionMix.mergeBoards(await Promise.all(mix.map(readBoard)), mix)
+        : await readBoard();
       rvBoardOrders = payload;
       rvBoardOrders._loaded = true;
     } catch (err) {
@@ -25451,6 +25508,11 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     try {
       const saved = localStorage.getItem(KEY);
       if (saved === "dark" || saved === "light") initial = saved;
+      // The space design opens in dark once. After that the Dark / Day button decides, as before.
+      if (!localStorage.getItem("report_sheet_space_v1")) {
+        initial = "dark";
+        localStorage.setItem("report_sheet_space_v1", "1");
+      }
     } catch { /* ignore */ }
     apply(initial);
     const paintWorkRegion = () => {
@@ -26789,7 +26851,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 })();
 
 </script>
+<script src="space-scene.js?v=20261228sp1"></script>
+<script src="space-backdrop.js?v=20261228sp1"></script>
 <script src="scroll-transition.js?v=20261119ptcolor1"></script>
-<script src="welcome-screen.js?v=20261103fs1"></script>
+<script src="welcome-screen.js?v=20261228sp1"></script>
 </body>
 </html>
