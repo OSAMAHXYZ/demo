@@ -24,6 +24,17 @@
         ? { bodies: [body], camera: { x: 0, y: 0, z: 2.35, sx: tall ? 0.3 : 0.62, sy: -0.92 } }
         : { bodies: [body], camera: { x: 0, y: 0, z: 3.9, sx: tall ? 0.2 : 0.5, sy: tall ? 0.5 : 0 } };
     }
+    if (list.length > 2) {
+      // Three or more: a loose ring, the first one in front.
+      const n = Math.min(list.length, 7);
+      const bodies = list.slice(0, n).map((row, i) => {
+        const t = (i / n) * Math.PI * 2 + 0.5;
+        return Object.assign({ x: Math.cos(t) * 1.75, y: Math.sin(t) * 0.95, z: i ? -0.9 : 0.4, r: i ? 0.62 : 0.85 }, row);
+      });
+      return kind === "backdrop"
+        ? { bodies, camera: { x: 0, y: 0, z: 4.4, sx: tall ? 0.2 : 0.5, sy: -0.5 } }
+        : { bodies, camera: { x: 0, y: 0, z: 6.6, sx: tall ? 0 : 0.5, sy: tall ? 0.5 : 0.1 } };
+    }
     const a = Object.assign({ x: -1.25, y: 0.42, z: -1.1, r: 1.05 }, list[1]);
     const b = Object.assign({ x: 0.75, y: -0.3, z: 0.4, r: 1.25 }, list[0]);
     return kind === "backdrop"

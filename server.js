@@ -2316,8 +2316,8 @@ function ensureRtlDayRollover() {
 const app = express();
 
 /**
- * Merged view (?region=mix_<region>_<region>): two regions read together.
- * Only these GET routes answer it, by reading both regions and joining the answers. Every write is refused here,
+ * Merged view (?region=mix_<region>_<region>...): several regions read together.
+ * Only these GET routes answer it, by reading each region and joining the answers. Every write is refused here,
  * before the region fallback below could send it to the live region.
  */
 function readMergedRegions(id, read) {
@@ -2340,7 +2340,7 @@ const MERGED_READS = {
       rehydrateRtlFromByDayMirrors();
       return loadRtlActiveMonth(month);
     });
-    if (!packs[0] || !packs[1]) return null;
+    if (packs.some((pack) => !pack)) return null;
     return RegionMix.mergeActiveMonth(packs, RegionMix.parts(id).map((region) => REPORT_REGIONS[region].rtlAreas));
   }
 };
@@ -4475,6 +4475,27 @@ app.delete('/api/rtl-daily/:id', (req, res) => {
     console.error('[rtl-daily/delete]', err);
     return res.status(500).json({ error: err.message || 'Delete failed' });
   }
+});
+
+// Khayri's control room: merged file, AI assistant (region-control.js)
+require('./region-control').mount(app, {
+  root: PERSISTENT_ROOT,
+  appRoot: ROOT,
+  dir: REPORT_SHEET_DIR,
+  slots: REPORT_SLOT_IDS,
+  channels: CHANNEL_TARGET_IDS,
+  admin: REPORT_BUILTIN_ADMIN,
+  regions: () => { loadRegionCatalog(); return Object.keys(REPORT_REGIONS).map((id) => publicRegionRow(REPORT_REGIONS[id])); },
+  liveRegion: activeReportRegion,
+  loadMeta: loadReportSheetMeta,
+  saveMeta: saveReportSheetMeta,
+  filePath: reportSheetFilePath,
+  setLive(region) {
+    writeLiveReportRegion(region);
+    broadcastReportSheetRegionChanged(region);
+    broadcastReportSheetUpdate(Number(loadReportSheetMeta(region).at) || Date.now());
+  },
+  updated: broadcastReportSheetUpdate
 });
 
 // Static files (hub UI + assets)

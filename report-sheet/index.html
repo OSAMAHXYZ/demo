@@ -24,9 +24,9 @@
     }
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
-  <script src="../region-mix.js?v=20261228sp1"></script>
-  <script src="auth.js?v=20261228sp1"></script>
-  <script src="data-store.js?v=20261228sp1"></script>
+  <script src="../region-mix.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261228ct2"></script>
+  <script src="data-store.js?v=20261228ct2"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
   <script src="gec-data.js?v=20261023op1"></script>
@@ -37,7 +37,7 @@
   <script src="inventory-command-center.js?v=20260907icc"></script>
   <script src="vin-color-match.js"></script>
   <script src="lib/bo-order-lookup.js?v=20261111q1"></script>
-  <script src="plan-tracker.js?v=20261228sp1"></script>
+  <script src="plan-tracker.js?v=20261228ct2"></script>
   <script src="zone-tracker.js?v=20261228reg2"></script>
   <script src="rv-dashboard-ops.js?v=20261118fit1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
@@ -2071,7 +2071,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="reserved-theme.css?v=20261226rv3" />
   <link rel="stylesheet" href="plan-theme.css?v=20261226pt4" />
   <link rel="stylesheet" href="ytd-theme.css?v=20261226ytd6" />
-  <link rel="stylesheet" href="space-theme.css?v=20261228sp1" />
+  <link rel="stylesheet" href="space-theme.css?v=20261228ct2" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -2092,9 +2092,17 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       <nav class="sidebar-nav">
         <p class="sidebar-section-label">Dashboards</p>
         <div class="tabs sidebar-tabs" id="panel-tabs"></div>
+        <div id="added-boards" hidden>
+          <p class="sidebar-section-label">Added dashboards</p>
+          <div id="added-boards-list"></div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
+        <a class="side-nav-item side-nav-link" href="control.html" id="nav-control-room" hidden style="display:none">
+          <span class="side-nav-icon" aria-hidden="true">◍</span>
+          <span class="side-nav-label">Control room</span>
+        </a>
         <a class="side-nav-item side-nav-link" href="admin.html" id="nav-admin-push" hidden style="display:none">
           <span class="side-nav-icon" aria-hidden="true">⚙</span>
           <span class="side-nav-label">Admin Push</span>
@@ -4431,6 +4439,25 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   function usesJeddahRoster() {
     return dashRegionId() === "esal";
   }
+  /** Dashboards that Khayri added in the control room. Viewers get the ones he shared. */
+  function paintAddedBoards() {
+    fetch("/api/report-boards", { cache: "no-store", headers: { "x-control-token": window.ReportSheetAuth && ReportSheetAuth.controlToken ? ReportSheetAuth.controlToken() : "" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const box = document.getElementById("added-boards");
+        const list = (data && data.boards) || [];
+        window.addedBoards = list;
+        if (!box) return;
+        box.hidden = !list.length;
+        document.getElementById("added-boards-list").innerHTML = list.map((b) =>
+          `<a class="side-nav-item side-nav-link" href="boards.html?id=${encodeURIComponent(b.id)}" title="${escapeHtml(b.title)}">
+            <span class="side-nav-icon" aria-hidden="true">◇</span>
+            <span class="side-nav-label">${escapeHtml(b.title)}</span>
+          </a>`
+        ).join("");
+      })
+      .catch(() => {});
+  }
   function defaultEmployeesForRegion() {
     return usesJeddahRoster()
       ? DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }))
@@ -4441,7 +4468,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     if (!q) return url;
     return url + (url.indexOf("?") >= 0 ? "&" : "?") + q;
   }
-  /** The two regions of a merged view, or [] for a normal region. */
+  /** The regions of a merged view, or [] for a normal region. */
   function mixRegions() {
     return window.RegionMix ? window.RegionMix.parts(dashRegionId()) : [];
   }
@@ -6837,25 +6864,33 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
    * Merged view: read each region with the normal parser below, one after the other, then join the parsed rows.
    * Conditions and equations do not change; they simply count both regions' rows.
    */
+  let mergedPacks = null;
   async function applyWorkbookPayload(payload) {
     const parts = payload && Array.isArray(payload.parts) ? payload.parts : null;
     if (!parts || !window.RegionMix) return applyRegionPayload(payload);
-    const packs = [];
-    const invoices = [];
-    let any = false;
-    let invoiceMeta = null;
-    for (const part of parts) {
-      window._ytdInvoiceRows = [];
-      const ok = await applyRegionPayload({ at: part.at, files: part.files });
-      any = any || ok;
-      const info = window.ReportSheetAuth ? ReportSheetAuth.regionInfo(part.region) : {};
-      packs.push({ region: part.region, at: part.at, rtlAreas: info.rtlAreas || [], stockAreas: info.stockAreas || [], slots: Object.assign({}, slots) });
-      invoices.push(window._ytdInvoiceRows || []);
-      if ((window._ytdInvoiceRows || []).length && !invoiceMeta) invoiceMeta = window._ytdInvoiceMeta;
+    // Each region's files are read once and kept, so the Region filter only has to count again.
+    const sig = parts.map((part) => part.region + ":" + part.at).join("|") + "#" + payload.at;
+    if (!mergedPacks || mergedPacks.sig !== sig) {
+      const list = [];
+      for (const part of parts) {
+        window._ytdInvoiceRows = [];
+        window._ytdInvoiceMeta = null;
+        await applyRegionPayload({ at: part.at, files: part.files });
+        const info = window.ReportSheetAuth ? ReportSheetAuth.regionInfo(part.region) : {};
+        list.push({
+          region: part.region, at: part.at, rtlAreas: info.rtlAreas || [], stockAreas: info.stockAreas || [],
+          slots: Object.assign({}, slots), invoices: window._ytdInvoiceRows || [], invoiceMeta: window._ytdInvoiceMeta || null,
+        });
+      }
+      mergedPacks = { sig, list };
     }
-    Object.assign(slots, window.RegionMix.mergeSlots(packs));
-    window._ytdInvoiceRows = window.RegionMix.mergeInvoices(invoices);
-    if (invoiceMeta) window._ytdInvoiceMeta = invoiceMeta;
+    const focus = window.ReportSheetAuth && ReportSheetAuth.getFocusRegion ? ReportSheetAuth.getFocusRegion() : "";
+    const packs = mergedPacks.list.filter((pack) => !focus || pack.region === focus);
+    Object.assign(slots, packs.length === 1 ? packs[0].slots : window.RegionMix.mergeSlots(packs));
+    window._ytdInvoiceRows = window.RegionMix.mergeInvoices(packs.map((pack) => pack.invoices));
+    const withMeta = packs.find((pack) => pack.invoiceMeta);
+    window._ytdInvoiceMeta = withMeta ? withMeta.invoiceMeta : null;
+    let any = false;
     invalidateStockAvailabilityCache();
     invalidateIccCache();
     any = hasAnyPushedFiles();
@@ -9441,7 +9476,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   const JUBAIL_HIDDEN_PANELS = new Set(["delivery", "zonetracker", "b2c", "lexus", "evaluation", "contact"]);
 
   function visiblePanels() {
-    const jubailData = !LEXUS_VIEW && summaryRegion() === "jubail";
+    const filtered = window.ReportSheetAuth && ReportSheetAuth.getFocusRegion && ReportSheetAuth.getFocusRegion();
+    const jubailData = !LEXUS_VIEW && !filtered && summaryRegion() === "jubail";
     return PANEL_DEFS.filter((p) => {
       if (p.id === "stockdashboard" || p.id === "dashboard") return false; // hidden from nav; panel code kept
       if (GEC_VIEW) return p.id === "gec";
@@ -9468,7 +9504,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   function paintAuthChrome() {
     Auth.paintUserCard(document.getElementById("sidebar-user-card"), currentUser);
     const showAdminTools = Auth.isAdmin(currentUser);
+    setNavLinkVisible(document.getElementById("nav-control-room"), showAdminTools);
     setNavLinkVisible(document.getElementById("nav-admin-push"), showAdminTools);
+    paintAddedBoards();
     setNavLinkVisible(document.getElementById("nav-data-uploader"), showAdminTools);
     const logout = document.getElementById("logout-btn");
     if (logout) logout.onclick = () => Auth.logout();
@@ -16273,6 +16311,20 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   /** Cached active RTL file per calendar day for the schedule month. */
   let rtlActiveMonthCache = { month: "", region: "", pack: null, loading: null, error: "" };
 
+  /** Region filter: the daily RTL of a region that was already opened is kept until the next push. */
+  const rtlPackStash = new Map();
+  function keepRtlActiveMonth() {
+    const old = rtlActiveMonthCache;
+    if (old.pack) rtlPackStash.set(old.region + "|" + old.month, old.pack);
+    return old.month || (basMonthContext() || {}).monthKey || "";
+  }
+  function restoreRtlActiveMonth(monthKey) {
+    const region = dashRegionId();
+    const pack = rtlPackStash.get(region + "|" + monthKey) || null;
+    rtlActiveMonthCache = { month: pack ? monthKey : "", region: pack ? region : "", pack, loading: null, error: "" };
+    return ensureRtlActiveMonth(monthKey);
+  }
+
   function invalidateRtlActiveMonthCache() {
     rtlActiveMonthCache = { month: "", region: "", pack: null, loading: null, error: "" };
   }
@@ -22876,6 +22928,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   let jubailCentersAt = 0;
   function summaryRegion() {
     try {
+      const focus = window.ReportSheetAuth && ReportSheetAuth.getFocusRegion ? ReportSheetAuth.getFocusRegion() : "";
+      if (focus) return focus;
       const id = String(localStorage.getItem(Store.DATA_REGION_KEY) || "").trim().toLowerCase();
       return id === "jubail" ? "jubail" : (id || "esal");
     } catch {
@@ -23287,6 +23341,10 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       const regionId = (window.ReportSheetAuth && ReportSheetAuth.readWorkRegion && ReportSheetAuth.readWorkRegion()) || dashRegionId();
       const info = window.ReportSheetAuth && ReportSheetAuth.regionInfo ? ReportSheetAuth.regionInfo(regionId || "esal") : null;
       const name = (info && (info.city || info.label)) || regionId || "this region";
+      if (refreshInFlight) {
+        host.innerHTML = `<section class="card empty-push-card"><h2>Loading ${escapeHtml(name)}</h2><p>Reading the pushed files.</p></section>`;
+        return;
+      }
       host.innerHTML = `<section class="card empty-push-card">
         <h2>Please push data from Admin Push</h2>
         <p>This region has no pushed files yet. Open Admin Push for <b>${escapeHtml(name)}</b>, upload Excel, then click <b>Push to live</b>.</p>
@@ -25094,6 +25152,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       try { await refreshInFlight; } catch { /* ignore */ }
     }
     showError("");
+    rtlPackStash.clear();
     setStatus(reason || (forceSync ? "Refreshing from server…" : "Opening…"), "busy");
     refreshInFlight = (async () => {
     try {
@@ -25175,9 +25234,39 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       await refreshInFlight;
     } finally {
       refreshInFlight = null;
+      if (activePanel === "summary" && !hasAnyPushedFiles()) renderSummaryDashboard();
       try { window.dispatchEvent(new CustomEvent("admin-push-updated")); } catch (err) { /* ignore */ }
     }
   }
+
+  /** Region filter of a merged view: "" = all regions. Same files, same equations, only that region's rows and targets. */
+  window.applyRegionFocus = async function (id) {
+    if (refreshInFlight) {
+      try { await refreshInFlight; } catch { /* ignore */ }
+    }
+    if (window.ReportSheetAuth.setFocusRegion(id) !== id) return;
+    const panel = activePanel;
+    refreshInFlight = (async () => {
+      const month = keepRtlActiveMonth();
+      await Store.applyFocusSettings();
+      await applyWorkbookPayload(await Store.loadWorkbookFiles());
+      const city = ReportSheetAuth.regionInfo(dashRegionId()).city;
+      document.querySelectorAll("[data-rs-region], #sr-region-label").forEach((el) => { el.textContent = city; });
+      buildDashboard({ progressive: true });
+      const daily = month ? restoreRtlActiveMonth(month) : null;
+      switchPanel(panel || activePanel);
+      await daily;
+    })();
+    try {
+      await refreshInFlight;
+    } catch (err) {
+      showError(err.message || String(err));
+    } finally {
+      refreshInFlight = null;
+      if (activePanel === "summary" && !hasAnyPushedFiles()) renderSummaryDashboard();
+      try { window.dispatchEvent(new CustomEvent("admin-push-updated")); } catch { /* ignore */ }
+    }
+  };
 
   $("#clear-btn").addEventListener("click", clearAll);
   $("#run-btn").addEventListener("click", () => refreshFromAdmin("Refreshed", { force: true }));
@@ -26851,9 +26940,10 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 })();
 
 </script>
-<script src="space-scene.js?v=20261228sp1"></script>
-<script src="space-backdrop.js?v=20261228sp1"></script>
-<script src="scroll-transition.js?v=20261119ptcolor1"></script>
-<script src="welcome-screen.js?v=20261228sp1"></script>
+<script src="region-filter.js?v=20261228ct2"></script>
+<script src="space-scene.js?v=20261228ct2"></script>
+<script src="space-backdrop.js?v=20261228ct2"></script>
+<script src="scroll-transition.js?v=20261228ct2"></script>
+<script src="welcome-screen.js?v=20261228ct2"></script>
 </body>
 </html>

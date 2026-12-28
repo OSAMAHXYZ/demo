@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control room · ALJ Report Sheet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="../region-mix.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261228ct2"></script>
+  <script src="region-form.js?v=20261226reg1"></script>
+  <script src="space-scene.js?v=20261228ct2"></script>
+  <style>
+    :root {
+      --void: #04060c; --hull: rgba(9, 13, 23, .8); --hull-solid: #0b101c; --line: rgba(226, 220, 212, .15);
+      --star: #f4efe8; --dust: #b3aeb0; --toyota: #eb0a1e; --live: #6fdcb0; --bad: #ff8d98;
+      --ease: cubic-bezier(.2, .8, .2, 1); --side: 420px;
+      --display: "Space Grotesk", Manrope, sans-serif; --body: Manrope, Tajawal, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; }
+    body { font: 500 15px/1.5 var(--body); color: var(--star); background: var(--void); overflow: hidden; -webkit-font-smoothing: antialiased; }
+    button, input, textarea { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--star); outline-offset: 2px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(244, 239, 232, .07); color: var(--star); font-weight: 700; text-decoration: none; cursor: pointer; transition: background .2s, border-color .2s; }
+    .btn:hover { background: rgba(244, 239, 232, .15); border-color: rgba(226, 220, 212, .34); }
+    .btn.primary { background: var(--toyota); border-color: transparent; color: #fff; }
+    .btn.primary:hover { background: #ff2438; }
+    .btn[disabled] { opacity: .5; cursor: default; }
+    .link { padding: 10px 0; border: 0; background: none; color: var(--dust); font-weight: 600; cursor: pointer; text-decoration: none; }
+    .link:hover { color: var(--star); }
+
+    /* the sky */
+    .stage { position: fixed; inset: 0 var(--side) 0 0; }
+    #space { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #planets { position: fixed; inset: 0; pointer-events: none; }
+    .planet { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto; touch-action: none; }
+    .planet::before { content: ""; position: absolute; inset: -9px; border: 2px solid transparent; border-radius: 50%; transition: border-color .2s; }
+    .planet[aria-pressed="true"]::before { border-color: var(--star); }
+    .planet.is-target::before { border-color: var(--live); }
+    .planet:focus-visible { outline-offset: 14px; }
+    .planet.is-drag { cursor: grabbing; }
+    .planet .disc { display: none; }
+    .planet .tag { position: absolute; left: 50%; top: calc(100% + 14px); width: max-content; max-width: 220px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 14px #000, 0 0 4px rgba(0, 0, 0, .8); pointer-events: none; }
+    .planet b { display: block; font: 600 clamp(18px, 1.7vw, 26px)/1.1 var(--display); letter-spacing: -.02em; }
+    .planet small { display: block; margin-top: 3px; color: var(--dust); font-size: 13px; font-weight: 600; }
+    .planet .on { color: var(--live); }
+
+    .top { position: absolute; top: clamp(20px, 4vh, 40px); left: clamp(20px, 3vw, 48px); right: 24px; display: flex; align-items: flex-start; gap: 24px; pointer-events: none; }
+    .top > * { pointer-events: auto; }
+    .top h1 { margin: 0; font: 600 clamp(26px, 2.8vw, 40px)/1.05 var(--display); letter-spacing: -.035em; }
+    .top p { margin: 8px 0 0; color: var(--dust); max-width: 48ch; text-wrap: balance; }
+    .top nav { margin-left: auto; display: flex; gap: 20px; white-space: nowrap; }
+
+    /* what is chosen */
+    .pick { position: absolute; left: clamp(20px, 3vw, 48px); right: 24px; bottom: clamp(18px, 3.5vh, 36px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 36px; }
+    .pick h2 { margin: 0; font: 600 24px/1.15 var(--display); letter-spacing: -.02em; }
+    .pick .why { margin: 5px 0 0; color: var(--dust); max-width: 52ch; }
+    .facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 12px 0 0; }
+    .facts div { display: flex; flex-direction: column-reverse; }
+    .facts dt { color: var(--dust); font-size: 13px; font-weight: 600; }
+    .facts dd { margin: 0; font: 600 21px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+    .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .stage::after { content: ""; position: absolute; inset: auto 0 0; height: 260px; background: linear-gradient(transparent, rgba(3, 5, 10, .85)); pointer-events: none; z-index: 0; }
+    .top, .pick { z-index: 1; }
+
+    /* right side */
+    .side { position: fixed; inset: 0 0 0 auto; width: var(--side); display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--hull); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+    .tabs { display: flex; gap: 4px; padding: 14px 16px 0; border-bottom: 1px solid var(--line); }
+    .tabs button { padding: 10px 12px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--dust); font-weight: 700; cursor: pointer; }
+    .tabs button[aria-selected="true"] { color: var(--star); border-color: var(--toyota); }
+    .tabs .new { margin-left: auto; font-weight: 600; }
+    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px; scrollbar-width: thin; overscroll-behavior: contain; }
+
+    .msg { margin: 0 0 18px; overflow-wrap: anywhere; }
+    .msg.me { width: fit-content; max-width: 88%; margin-left: auto; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: rgba(244, 239, 232, .12); white-space: pre-wrap; }
+    .msg.bad { color: var(--bad); }
+    .msg p { margin: 0 0 10px; } .msg p:last-child { margin: 0; }
+    .msg ul, .msg ol { margin: 0 0 10px; padding-inline-start: 20px; }
+    .msg h3 { margin: 14px 0 6px; font: 600 16px/1.3 var(--display); }
+    .msg code { padding: 1px 5px; border-radius: 5px; background: rgba(244, 239, 232, .1); font-size: 13px; }
+    .msg .tbl { overflow-x: auto; margin: 0 0 10px; }
+    .msg table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .msg th, .msg td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: start; }
+    .msg th { color: var(--dust); font-size: 13px; }
+    .now { display: flex; align-items: center; gap: 10px; color: var(--dust); }
+    .now::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--star); animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(1turn); } }
+    .after { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+    .after .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
+    .ask-ok { margin: 0 0 18px; padding: 14px 16px; border: 1px solid rgba(244, 239, 232, .3); border-radius: 14px; }
+    .ask-ok b { display: block; } .ask-ok p { margin: 4px 0 12px; color: var(--dust); white-space: pre-line; }
+    .ask-ok .btn { min-height: 40px; }
+    .hello h2, .key h2 { margin: 0 0 6px; font: 600 22px/1.2 var(--display); letter-spacing: -.02em; }
+    .hello p, .key p { margin: 0 0 14px; color: var(--dust); }
+    .hello button { display: block; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: start; font-weight: 600; cursor: pointer; }
+    .hello button:hover { color: #fff; background: rgba(244, 239, 232, .05); }
+    .key a { color: var(--star); }
+    .key input, .gate input { width: 100%; height: 46px; margin: 6px 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); }
+    .err { min-height: 22px; margin: 8px 0 0 !important; color: var(--bad) !important; font-weight: 600; }
+    .write { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+    .write textarea { flex: 1; min-height: 46px; max-height: 160px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); resize: none; line-height: 1.5; }
+    .foot { padding: 0 16px 12px; color: var(--dust); font-size: 13px; }
+    .foot button { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
+
+    .board { padding: 14px 0; border-top: 1px solid var(--line); }
+    .board:first-child { border: 0; padding-top: 0; }
+    .board a.name { color: var(--star); font: 600 18px/1.25 var(--display); text-decoration: none; }
+    .board a.name:hover { text-decoration: underline; }
+    .board p { margin: 3px 0 0; color: var(--dust); }
+    .board .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 6px; }
+    .board label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+    .board input { width: 18px; height: 18px; accent-color: var(--toyota); }
+
+    .gate, .rg-modal { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; background: rgba(2, 3, 7, .78); }
+    .gate form, .rg-form { width: min(400px, 100%); padding: 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--hull-solid); }
+    .gate h2 { margin: 0 0 6px; font: 600 24px/1.2 var(--display); }
+    .gate p { margin: 0 0 14px; color: var(--dust); }
+    .rg-form { width: min(560px, 100%); max-height: 86vh; overflow: auto; display: grid; gap: 12px; }
+    .rg-form h3 { margin: 0; font: 600 24px/1.2 var(--display); }
+    .rg-form label, .rg-form legend { font-weight: 600; color: var(--dust); }
+    .rg-form input:not([type="checkbox"]) { width: 100%; height: 46px; margin-top: 5px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); }
+    .rg-form fieldset { margin: 0; border: 1px solid var(--line); border-radius: 12px; }
+    .rg-form-areas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .rg-form-areas label { display: flex; gap: 8px; align-items: center; color: var(--star); }
+    .rg-form-error { margin: 0; color: var(--bad); }
+    .rg-form-actions { display: flex; gap: 10px; }
+    .rg-form-actions button { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 12px; background: none; font-weight: 700; cursor: pointer; }
+    .rg-form-actions button[type="submit"] { background: var(--toyota); border-color: transparent; color: #fff; }
+
+    body.no-gl { background: radial-gradient(80% 70% at 20% 10%, #1b1722, transparent), var(--void); }
+    .no-gl #planets { right: var(--side); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 80px; padding: 120px 24px 260px; }
+    .no-gl .planet { position: relative; width: 150px; height: 150px; }
+    .no-gl .planet .disc { display: block; width: 100%; height: 100%; border-radius: 50%; }
+
+    @media (max-width: 1180px) { :root { --side: 370px; } }
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      .stage { position: relative; inset: auto; min-height: 100svh; display: flex; flex-direction: column; }
+      #space, #planets { position: absolute; inset: 0 0 auto; height: 62svh; }
+      .stage::after { display: none; }
+      .top { position: relative; top: auto; left: auto; right: auto; padding: 18px 18px 0; }
+      .top nav { flex-direction: column; gap: 0; text-align: right; }
+      .top nav .link { padding: 4px 0; }
+      .pick { position: relative; left: auto; right: auto; bottom: auto; margin-top: calc(62svh - 96px); padding: 16px 18px 24px; background: var(--void); }
+      .pick .acts { margin-left: 0; }
+      .side { position: relative; inset: auto; width: auto; min-height: 78svh; border-left: 0; border-top: 1px solid var(--line); }
+      .side .scroll { max-height: 66svh; min-height: 300px; }
+      .no-gl #planets { position: static; height: auto; padding: 30px 24px 60px; }
+      .no-gl .pick { margin-top: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .now::before { animation-duration: 3s; } }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <canvas id="space" aria-hidden="true"></canvas>
+    <div id="planets"></div>
+    <header class="top">
+      <div><h1>Control room</h1><p id="lead">Loading the regions</p></div>
+      <nav aria-label="Pages"><button type="button" class="link" id="add-btn">Add region</button><button type="button" class="link" id="out-btn">Sign out</button></nav>
+    </header>
+    <section class="pick" id="pick" aria-live="polite"></section>
+  </main>
+
+  <aside class="side">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-ai" aria-controls="pane-ai" aria-selected="true">Assistant</button>
+      <button type="button" role="tab" id="tab-boards" aria-controls="pane-boards" aria-selected="false">Dashboards</button>
+      <button type="button" class="new" id="new-btn" hidden>New chat</button>
+    </div>
+    <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai">
+      <div class="scroll" id="chat"></div>
+      <form class="write" id="write" hidden>
+        <label class="sr" for="text">Message to the assistant</label>
+        <textarea id="text" rows="1" dir="auto" placeholder="Ask, or say what to change"></textarea>
+        <button class="btn primary" id="send" type="submit">Send</button>
+      </form>
+      <div class="foot" id="ai-foot" hidden></div>
+    </section>
+    <section class="pane" id="pane-boards" role="tabpanel" aria-labelledby="tab-boards" hidden><div class="scroll" id="boards"></div></section>
+  </aside>
+
+  <div class="gate" id="gate" hidden>
+    <form id="gate-form">
+      <h2>Khayri's password</h2>
+      <p>The control room can change every region, so it asks for the password once on this browser.</p>
+      <label for="gate-pw">Password</label>
+      <input id="gate-pw" type="password" autocomplete="current-password" required />
+      <button class="btn primary" type="submit">Open the control room</button>
+      <p class="err" id="gate-err" role="alert"></p>
+    </form>
+  </div>
+  <div class="rg-modal" id="rg-modal" hidden></div>
+
+  <script>
+    (function () {
+      "use strict";
+      const Auth = window.ReportSheetAuth;
+      const user = Auth.requireLogin({ adminOnly: true, skipRegion: true });
+      if (!user) return;
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const num = (v) => Number(v || 0).toLocaleString("en-US");
+      const small = () => innerWidth <= 900;
+      const still = window.SpaceScene ? SpaceScene.reduced() : true;
+
+      let state = null;
+      let chosen = [];                 // region ids chosen on the sky
+      let working = "";                // what is running now, for the buttons
+      let notice = "";
+
+      /* ---------- server ---------- */
+
+      async function api(method, url, body) {
+        const res = await fetch(url, { method, cache: "no-store", headers: { "Content-Type": "application/json", "x-control-token": Auth.controlToken() }, body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 && data.signIn) askPassword();
+        if (!res.ok) throw new Error(data.error || "The server did not answer.");
+        return data;
+      }
+      function askPassword() {
+        if (!$("gate").hidden) return;
+        $("gate").hidden = false;
+        $("gate-pw").focus();
+      }
+      $("gate-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("gate-err").textContent = "";
+        try {
+          await Auth.controlSession($("gate-pw").value, true);
+          $("gate").hidden = true;
+          $("gate-pw").value = "";
+          refresh(true);
+        } catch (err) { $("gate-err").textContent = err.message; }
+      });
+
+      /* ---------- the sky ---------- */
+
+      const spots = new Map();         // region id -> { x, y, z, r }
+      const scene = window.SpaceScene && SpaceScene.create($("space"), { onFrame: labels, onStep: move });
+      if (!scene) document.body.classList.add("no-gl");
+      let clock = 0;
+      let first = true;
+
+      const groups = () => {
+        const merged = state.merges.map((m) => m.regions);
+        return merged.concat(state.regions.filter((r) => !merged.some((g) => g.includes(r.id))).map((r) => [r.id]));
+      };
+      const groupOf = (id) => groups().find((g) => g.includes(id)) || [id];
+      const mergeOf = (id) => state.merges.find((m) => m.regions.includes(id)) || null;
+
+      /** Merged planets stand in one ring, the others alone. The rows are as wide as the free sky allows. */
+      function layout() {
+        const list = groups().map((ids) => {
+          const n = ids.length;
+          const ring = n === 1 ? 0 : n === 2 ? 1.45 : Math.max(1.75, n * 0.62);
+          return { ids, ring, half: ring + (n === 1 ? 1.75 : 1.55) };
+        });
+        const free = small() ? innerWidth / (innerHeight * 0.62) : (innerWidth - sideWidth()) / innerHeight;
+        const total = list.reduce((s, g) => s + g.half * 2, 0);
+        const tall = Math.max(...list.map((g) => g.half * 2));
+        const rows = Math.max(1, Math.min(list.length, Math.round(Math.sqrt(total / tall / Math.max(0.5, free * 0.92)))));
+        const lines = Array.from({ length: rows }, () => ({ items: [], w: 0 }));
+        list.forEach((g) => { const line = lines.reduce((a, b) => (b.w + 0.01 < a.w ? b : a)); line.items.push(g); line.w += g.half * 2; });
+        const width = Math.max(...lines.map((l) => l.w));
+        const heights = lines.map((l) => Math.max(...l.items.map((g) => g.half * 2 * (g.ids.length > 2 ? 1.02 : g.ids.length === 2 ? 0.7 : 1)))+ 0.5);
+        const height = heights.reduce((a, b) => a + b, 0);
+        let y = height / 2;
+        lines.forEach((line, li) => {
+          let x = -line.w / 2;
+          y -= heights[li] / 2;
+          line.items.forEach((g) => {
+            const cx = x + g.half; x += g.half * 2;
+            g.ids.forEach((id, i) => {
+              const t = g.ids.length === 2 ? Math.PI - 0.22 + i * Math.PI : Math.PI / 2 + (i / g.ids.length) * Math.PI * 2;
+              const row = state.regions.find((r) => r.id === id);
+              const r = (g.ids.length > 1 ? 0.74 : 0.92) + 0.2 * Math.min(1, row.files / state.fileCount);
+              spots.set(id, { cx, cy: y, t, ring: g.ring, n: g.ids.length, r });
+            });
+          });
+          y -= heights[li] / 2;
+        });
+        return { width, height };
+      }
+      const sideWidth = () => (small() ? 0 : document.querySelector(".side").getBoundingClientRect().width);
+
+      function camera(size) {
+        const w = scene ? $("space").getBoundingClientRect() : { width: innerWidth, height: innerHeight };
+        const aspect = w.width / w.height;
+        const unit = Math.min(1, aspect / 1.15);
+        const freeW = (innerWidth - sideWidth()) / innerWidth;
+        const freeH = small() ? 0.74 : 0.62;
+        const k = Math.min((2 * aspect * freeW * 0.94) / size.width, (2 * freeH) / size.height);   // clip units per world unit
+        const probe = scene.project({ x: 0, y: 0, z: 0, r: 1 });
+        const focal = (probe.k * 2 / w.height) * scene.cam.z / unit;
+        return { x: 0, y: 0, z: Math.max(4.2, (focal * unit) / k), sx: -(1 - freeW), sy: small() ? -0.06 : 0.08 };
+      }
+
+      function place(id, at) {
+        const p = spots.get(id);
+        if (p.n === 1) return { x: p.cx, y: p.cy, z: 0 };
+        const a = p.t + 0.12 * Math.sin(at * 0.3);
+        return { x: p.cx + Math.cos(a) * p.ring, y: p.cy + Math.sin(a) * p.ring * (p.n === 2 ? 0.55 : 0.8), z: Math.sin(a * 2 + at * 0.25) * 0.35 };
+      }
+      function move(dt) {
+        if (!scene || !state) return;
+        clock += dt;
+        const soft = still || !dt ? 1 : 1 - Math.exp(-dt * 2.6);
+        scene.bodies.forEach((b) => {
+          if (!spots.has(b.id)) return;
+          const to = place(b.id, clock);
+          b.base = b.base || Object.assign({}, to);
+          ["x", "y", "z"].forEach((k) => { b.base[k] += (to[k] - b.base[k]) * soft; b[k] = b.base[k] + ((b.pull && b.pull[k]) || 0); });
+          const r = spots.get(b.id).r;
+          b.r += (r - b.r) * soft;
+          b.focus = chosen.includes(b.id) || b.over;
+          b.power = Math.min(1, (b.power || 0) + dt * 0.8);
+        });
+        scene.setLink(state.merges.flatMap((m) => m.regions.map((id, i) => {
+          const next = m.regions[(i + 1) % m.regions.length];
+          if (m.regions.length === 2 && i) return null;
+          return { a: id, b: next, power: still ? 1 : Math.min(scene.body(id).power, scene.body(next).power) };
+        }).filter(Boolean)));
+      }
+      function labels() {
+        if (!scene) return;
+        document.querySelectorAll(".planet").forEach((el) => {
+          const p = scene.project(el.dataset.region);
+          if (!p) return;
+          const d = Math.round(p.r * 2);
+          el.style.width = el.style.height = `${d}px`;
+          el.style.transform = `translate(${(p.x - d / 2).toFixed(1)}px, ${(p.y - d / 2).toFixed(1)}px)`;
+        });
+      }
+
+      function ago(at) {
+        if (!at) return "no push yet";
+        const mins = Math.max(0, Math.round((Date.now() - at) / 60000));
+        if (mins < 2) return "pushed just now";
+        if (mins < 60) return `pushed ${mins} min ago`;
+        const hrs = Math.round(mins / 60);
+        return hrs < 48 ? `pushed ${hrs} h ago` : `pushed ${Math.round(hrs / 24)} days ago`;
+      }
+
+      function paintSky(relink) {
+        const size = layout();
+        const focus = document.activeElement && document.activeElement.matches(".planet") ? document.activeElement.dataset.region : "";
+        $("planets").innerHTML = state.regions.map((r) => {
+          const w = window.SpaceScene ? SpaceScene.worldFor(r.id, r.city) : null;
+          const paint = w ? `background:radial-gradient(circle at 32% 28%, ${w.colors[2]}, ${w.colors[1]} 45%, ${w.colors[0]} 78%)` : "";
+          return `<button type="button" class="planet" data-region="${esc(r.id)}" aria-pressed="${chosen.includes(r.id)}"><span class="disc" style="${paint}"></span>
+            <span class="tag"><b>${esc(r.city)}</b><small>${r.files ? `${r.files} files, ${ago(r.at)}` : "No files yet"}</small>${r.live ? '<small class="on">Live for viewers</small>' : ""}</span></button>`;
+        }).join("");
+        if (focus) { const el = document.querySelector(`.planet[data-region="${CSS.escape(focus)}"]`); if (el) el.focus({ preventScroll: true }); }
+        if (!scene) return;
+        scene.setBodies(state.regions.map((r) => { const old = scene.body(r.id); return Object.assign({ id: r.id, city: r.city, r: spots.get(r.id).r }, old ? { r: old.r } : place(r.id, clock)); }));
+        if (relink) scene.bodies.forEach((b) => { if (relink.includes(b.id)) b.power = 0; });
+        move(0.0001);
+        const shot = camera(size);
+        scene.sun.y = 6.9 * Math.max(1, shot.z / 9) * (small() ? 1.4 : 1);
+        if (first) { first = false; Object.assign(scene.cam, shot, { z: shot.z * 1.35 }); scene.start(); scene.moveTo(shot, 1800); }
+        else scene.moveTo(shot, 1300);
+        if (still) { move(1); scene.paint(); }
+        labels();
+      }
+
+      /* ---------- what is chosen ---------- */
+
+      const cityOf = (id) => (state.regions.find((r) => r.id === id) || {}).city || id;
+      const joinNames = (list) => list.map(cityOf).join(" + ");
+
+      function paintPick() {
+        const all = state.regions;
+        const rows = all.filter((r) => chosen.includes(r.id));
+        const everyMerged = state.merges.some((m) => m.regions.length === all.length);
+        $("lead").textContent = all.length < 2 ? "Add a second region to merge." : chosen.length ? "Choose more planets to merge them, or press one again to let it go."
+          : "Choose planets to see their numbers and merge them. You can also drag one onto another.";
+        const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
+        const facts = (more) => `<dl class="facts"><div><dt>Monthly target</dt><dd>${num(sum("target"))}</dd></div><div><dt>Allocation plan</dt><dd>${num(sum("plan"))}</dd></div><div><dt>Employees with a target</dt><dd>${num(sum("people"))}</dd></div>${more || ""}</dl>`;
+        const busy = working ? " disabled" : "";
+        const mergeAll = all.length > 1 && !everyMerged ? `<button type="button" class="btn${chosen.length ? "" : " primary"}" data-do="all"${busy}>${working === "all" ? "Merging" : "Merge all planets"}</button>` : "";
+        const m = chosen.length > 1 ? state.merges.find((x) => x.regions.length === chosen.length && x.regions.every((id) => chosen.includes(id))) : null;
+        let html = "";
+        if (m) {
+          html = `<div><h2>${esc(m.name)}</h2><p class="why">${working === "file" || m.building ? "Building the combined file from the newest push." : `One Excel file with ${m.sheets.length} sheets and ${num(m.rows)} rows. A car or order in two files is kept once.`}</p>${facts()}</div>
+            <div class="acts"><button type="button" class="btn primary" data-open="${esc(m.id)}">Open merged dashboard</button>
+            <button type="button" class="btn" data-file="${esc(m.id)}"${busy}>${working === "file" ? "Preparing the file" : "Download one file"}</button>
+            <button type="button" class="btn" data-split="${esc(m.id)}"${busy}>Separate them</button>${mergeAll}</div>`;
+        } else if (rows.length > 1) {
+          html = `<div><h2>${esc(joinNames(rows.map((r) => r.id)))}</h2><p class="why">Merging puts all their files in one Excel file and opens them as one dashboard.</p>${facts()}</div>
+            <div class="acts"><button type="button" class="btn primary" data-do="merge"${busy}>${working === "merge" ? "Merging" : `Merge ${rows.length} planets`}</button>${mergeAll}</div>`;
+        } else if (rows.length === 1) {
+          const r = rows[0];
+          html = `<div><h2>${esc(r.city)}</h2><p class="why">${esc(r.label)}${r.live ? ". Live for viewers" : ""}. ${r.files ? `Files ${ago(r.at)}.` : "No files yet. Push them from Admin Push."}</p>${facts(`<div><dt>Files loaded</dt><dd>${r.files} of ${state.fileCount}</dd></div>`)}</div>
+            <div class="acts"><button type="button" class="btn primary" data-open="${esc(r.id)}">Open ${esc(r.city)} dashboard</button><button type="button" class="btn" data-push="${esc(r.id)}">Admin Push</button>${mergeAll}</div>`;
+        } else {
+          html = `<div><h2>${state.merges.length ? `Merged: ${esc(state.merges.map((x) => x.name).join(", "))}` : `${all.length} ${all.length === 1 ? "region" : "regions"}, each on its own`}</h2><p class="why">${state.merges.length ? "Choose a linked planet to open the merged dashboard, download the file or separate them." : "Every region keeps its own files. Merging never changes them."}</p></div>
+            <div class="acts">${mergeAll}${state.merges.length ? `<button type="button" class="btn" data-split=""${busy}>Separate all</button>` : ""}</div>`;
+        }
+        if (notice) html += `<p class="err" role="alert" style="flex-basis:100%">${esc(notice)}</p>`;
+        $("pick").innerHTML = html;
+        document.querySelectorAll(".planet").forEach((el) => el.setAttribute("aria-pressed", String(chosen.includes(el.dataset.region))));
+        if (scene && still) { move(1); scene.paint(); }
+      }
+
+      function toggle(id) {
+        notice = "";
+        const g = groupOf(id);         // merged planets are chosen together
+        chosen = chosen.includes(id) ? chosen.filter((x) => !g.includes(x)) : chosen.concat(g.filter((x) => !chosen.includes(x)));
+        paintPick();
+      }
+
+      async function run(name, job) {
+        if (working) return;
+        working = name; notice = "";
+        paintPick();
+        try { await job(); } catch (e) { notice = e.message; } finally { working = ""; paintPick(); }
+      }
+      const mergeRegions = (ids, name) => run(name, async () => {
+        const m = await api("POST", "/api/report-control/merge", { regions: ids });
+        await refresh(false, m.regions);
+        chosen = m.regions.slice();
+      });
+      const splitRegions = (id) => run("split", async () => { await api("POST", "/api/report-control/separate", { id }); await refresh(); chosen = []; });
+      async function download(id) {
+        const res = await fetch(`/api/report-control/file/${encodeURIComponent(id)}`, { cache: "no-store", headers: { "x-control-token": Auth.controlToken() } });
+        if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "The file could not be made."); }
+        const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await res.blob());
+        a.download = name ? name[1] : "Merged.xlsx";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      }
+      function openRegion(id) { Auth.setWorkRegion(id); location.href = "index.html"; }
+      const boardUrl = (id) => `boards.html?id=${encodeURIComponent(id)}`;
+
+      $("pick").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const d = b.dataset;
+        if (d.open) openRegion(d.open);
+        else if (d.push) { Auth.setWorkRegion(d.push); location.href = "admin.html"; }
+        else if (d.file) run("file", async () => { await download(d.file); });
+        else if (d.split != null) splitRegions(d.split);
+        else if (d.do === "all") mergeRegions(state.regions.map((r) => r.id), "all");
+        else if (d.do === "merge") mergeRegions(chosen, "merge");
+      });
+
+      /* click a planet to choose it, drag it onto another to merge */
+      const planets = $("planets");
+      let drag = null; let swallow = false;
+      const over = (e, on) => { const el = e.target.closest(".planet"); const b = el && scene && scene.body(el.dataset.region); if (b) b.over = on; };
+      planets.addEventListener("pointerover", (e) => over(e, true));
+      planets.addEventListener("pointerout", (e) => over(e, false));
+      planets.addEventListener("pointerdown", (e) => {
+        const el = e.target.closest(".planet");
+        if (!el || !scene || e.button > 0) return;
+        drag = { el, id: el.dataset.region, x: e.clientX, y: e.clientY, moved: false, target: "" };
+        el.setPointerCapture(e.pointerId);
+      });
+      planets.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 9) return;
+        drag.moved = true;
+        drag.el.classList.add("is-drag");
+        const b = scene.body(drag.id); const k = scene.project(b).k;
+        b.pull = { x: dx / k, y: -dy / k };
+        if (still) { move(0.0001); scene.paint(); }
+        const box = $("space").getBoundingClientRect();
+        const mine = groupOf(drag.id);
+        drag.target = state.regions.map((r) => r.id).filter((id) => !mine.includes(id)).find((id) => { const o = scene.project(id); return Math.hypot(o.x + box.left - e.clientX, o.y + box.top - e.clientY) < o.r * 1.6; }) || "";
+        document.querySelectorAll(".planet").forEach((el) => el.classList.toggle("is-target", el.dataset.region === drag.target));
+      });
+      const drop = () => {
+        if (!drag) return;
+        const d = drag; drag = null;
+        d.el.classList.remove("is-drag");
+        document.querySelectorAll(".planet.is-target").forEach((el) => el.classList.remove("is-target"));
+        const b = scene.body(d.id);
+        if (b && b.pull) scene.tween(b.pull, { x: 0, y: 0 }, 800);
+        if (!d.moved) return;
+        swallow = true; setTimeout(() => { swallow = false; }, 0);
+        if (d.target) mergeRegions(groupOf(d.id).concat(groupOf(d.target)), "merge");
+      };
+      planets.addEventListener("pointerup", drop);
+      planets.addEventListener("pointercancel", () => { if (drag) drag.target = ""; drop(); });
+      planets.addEventListener("click", (e) => { const el = e.target.closest(".planet"); if (el && !swallow) toggle(el.dataset.region); });
+
+      /* ---------- dashboards list ---------- */
+
+      function paintBoards() {
+        $("tab-boards").textContent = state.boards.length ? `Dashboards (${state.boards.length})` : "Dashboards";
+        $("boards").innerHTML = state.boards.length ? state.boards.map((b) => `<article class="board" data-board="${esc(b.id)}">
+          <a class="name" href="${boardUrl(b.id)}">${esc(b.title)}</a>
+          <p>${b.about ? `${esc(b.about)}. ` : ""}${b.parts} ${b.parts === 1 ? "part" : "parts"}</p>
+          <div class="row"><label><input type="checkbox" data-act="share"${b.shared ? " checked" : ""} /> Viewers can see it</label>
+          <button type="button" class="link" data-act="edit">Edit with the assistant</button>${b.canUndo ? '<button type="button" class="link" data-act="undo">Undo last edit</button>' : ""}<button type="button" class="link" data-act="delete">Delete</button></div></article>`).join("")
+          : `<div class="hello"><h2>No added dashboards yet</h2><p>Tell the assistant what you want to see, for example "add a dashboard with deliveries and open pro-forma this month". It builds the dashboard, and you can change it the same way.</p></div>`;
+      }
+      $("boards").addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-act]"); if (!b) return;
+        const id = b.closest("[data-board]").dataset.board;
+        const row = state.boards.find((x) => x.id === id);
+        if (b.dataset.act === "edit") { tab("ai"); $("text").value = `Edit the dashboard "${row.title}": `; $("text").focus(); return; }
+        if (b.dataset.act === "delete" && b.dataset.sure !== "1") {
+          b.dataset.sure = "1"; b.textContent = "Delete for good"; b.style.color = "var(--bad)";
+          setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Delete"; b.style.color = ""; } }, 5000);
+          return;
+        }
+        try {
+          if (b.dataset.act === "share") await api("POST", `/api/report-boards/${id}/share`, { shared: b.checked });
+          if (b.dataset.act === "undo") await api("POST", `/api/report-boards/${id}/undo`);
+          if (b.dataset.act === "delete") await api("DELETE", `/api/report-boards/${id}`);
+        } catch (err) { notice = err.message; paintPick(); }
+        refresh();
+      });
+
+      /* ---------- assistant ---------- */
+
+      let talk = ""; let stopper = null;
+      const chat = $("chat");
+      const toEnd = () => { chat.scrollTop = chat.scrollHeight; };
+      function add(html, cls) { const el = document.createElement("div"); el.className = cls; el.innerHTML = html; chat.appendChild(el); toEnd(); return el; }
+
+      /** Small Markdown: paragraphs, lists, tables, bold, italic, code. The text is escaped first. */
+      function markdown(text) {
+        const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+        const out = []; const lines = String(text).split("\n"); let i = 0;
+        const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+        while (i < lines.length) {
+          const l = lines[i];
+          if (!l.trim()) { i += 1; continue; }
+          if (/^\s*\|/.test(l) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] || "") && /-/.test(lines[i + 1] || "")) {
+            const head = cells(l); i += 2; const rows = [];
+            while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(cells(lines[i])); i += 1; }
+            out.push(`<div class="tbl"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+            continue;
+          }
+          const mark = /^\s*(?:[-*•]|(\d+)[.)])\s+/;
+          if (mark.test(l)) {
+            const tag = mark.exec(l)[1] ? "ol" : "ul"; const items = [];
+            while (i < lines.length && mark.test(lines[i])) { items.push(`<li dir="auto">${inline(lines[i].replace(mark, ""))}</li>`); i += 1; }
+            out.push(`<${tag} dir="auto">${items.join("")}</${tag}>`);
+            continue;
+          }
+          if (/^#{1,4}\s/.test(l)) { out.push(`<h3 dir="auto">${inline(l.replace(/^#+\s/, ""))}</h3>`); i += 1; continue; }
+          const para = [];
+          while (i < lines.length && lines[i].trim() && !mark.test(lines[i]) && !/^\s*\||^#{1,4}\s/.test(lines[i])) { para.push(inline(lines[i])); i += 1; }
+          if (!para.length) { para.push(inline(l)); i += 1; }
+          out.push(`<p dir="auto">${para.join("<br>")}</p>`);
+        }
+        return out.join("");
+      }
+
+      function paintAi(again) {
+        const on = state.ai.connected;
+        $("write").hidden = !on;
+        $("ai-foot").hidden = !on;
+        $("ai-foot").innerHTML = `${state.ai.usedToday} of ${state.ai.limit} AI calls used today.${state.ai.from === "page" ? ' <button type="button" id="key-off">Disconnect</button>' : ""}`;
+        const off = $("key-off");
+        if (off) off.onclick = async () => { await api("POST", "/api/report-control/ai/key", { key: "" }).catch(() => {}); newChat(); refresh(false, null, true); };
+        if (chat.childElementCount && !again) return;
+        chat.innerHTML = "";
+        if (on) {
+          add(`<h2>Ask about any region</h2><p>I read the pushed files, merge planets, and add or edit dashboards. English or Arabic.</p>
+            ${["How many cars were delivered this month in each region?", "Merge all planets and give me one file", "Add a dashboard with deliveries, open pro-forma and back orders this month", "كم عدد طلبات الباك أوردر غير المؤكدة حسب الموديل؟"].map((s) => `<button type="button" dir="auto" data-say>${esc(s)}</button>`).join("")}`, "hello");
+        } else {
+          const el = add(`<h2>Connect the AI</h2><p>The assistant is Claude, by Anthropic. It needs an API key, which is billed to your Anthropic account by use.</p>
+            <p>Create the key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>, then paste it here. It is saved on this server only and is never shown again.</p>
+            <p>To answer, the assistant sends parts of the Excel data to Anthropic. Customer names, phone numbers and IDs are removed first.</p>
+            <form id="key-form"><label for="key">API key</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-" required /><button class="btn primary" type="submit">Connect</button><p class="err" id="key-err" role="alert"></p></form>`, "key");
+          el.querySelector("form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const b = e.target.querySelector("button"); b.disabled = true; $("key-err").textContent = "";
+            try { await api("POST", "/api/report-control/ai/key", { key: $("key").value }); await refresh(false, null, true); $("text").focus(); } catch (err) { $("key-err").textContent = err.message; b.disabled = false; }
+          });
+        }
+        chat.scrollTop = 0;
+      }
+      function newChat() { if (stopper) stopper.abort(); talk = ""; chat.innerHTML = ""; $("new-btn").hidden = true; paintAi(true); }
+      $("new-btn").addEventListener("click", newChat);
+
+      function buttons(list) {
+        const seen = new Set();
+        const html = list.map((u) => {
+          let h = "";
+          if (u.open && u.open.board) h += `<a class="btn" href="${boardUrl(u.open.board)}">Open ${esc(u.open.title)}</a>`;
+          if (u.open && u.open.region) h += `<button type="button" class="btn" data-open="${esc(u.open.region)}">Open ${esc(u.open.title)}</button>`;
+          if (u.file) h += `<button type="button" class="btn" data-file="${esc(u.file.id)}">Download one file</button>`;
+          return h;
+        }).filter((h) => h && !seen.has(h) && seen.add(h)).join("");
+        if (html) add(html, "after");
+        list.filter((u) => u.confirm).forEach((u) => add(`<b>${esc(u.confirm.title)}</b><p>${esc(u.confirm.detail)}</p><button type="button" class="btn primary" data-yes="${esc(u.confirm.id)}">Confirm</button> <button type="button" class="btn" data-no="${esc(u.confirm.id)}">Cancel</button>`, "ask-ok"));
+      }
+
+      async function ask(text) {
+        if (stopper || !text.trim()) return;
+        const hello = chat.querySelector(".hello"); if (hello) hello.remove();
+        add(esc(text), "msg me").dir = "auto";
+        const now = add("Thinking", "now"); now.setAttribute("role", "status");
+        stopper = new AbortController();
+        $("send").textContent = "Stop"; $("send").classList.remove("primary"); $("new-btn").hidden = false;
+        const ui = []; let done = false; let touched = null;
+        const line = (o) => {
+          if (o.talk) { if (o.forgot) add("The server was restarted, so the assistant does not remember the earlier messages.", "msg"); talk = o.talk; chat.appendChild(now); }
+          if (o.step) { now.textContent = o.step; }
+          if (o.ui) { ui.push(o.ui); if (o.ui.merged || o.ui.separated || o.ui.boards) { touched = true; refresh(false, o.ui.merged ? RegionMix.parts(o.ui.merged) : null).then(() => { chosen = o.ui.merged ? RegionMix.parts(o.ui.merged) : o.ui.separated ? [] : chosen; paintPick(); }); } }
+          if (o.answer) { done = true; now.remove(); add(markdown(o.answer), "msg"); if (o.long) add("This chat is long. A new chat answers faster and costs less.", "foot"); }
+          if (o.error) { done = true; now.remove(); add(esc(o.error), "msg bad"); if (o.key) { refresh(false); } }
+        };
+        try {
+          const res = await fetch("/api/report-control/ai", { method: "POST", signal: stopper.signal, headers: { "Content-Type": "application/json", "x-control-token": Auth.controlToken() }, body: JSON.stringify({ message: text, talk, chosen: chosen.map(cityOf) }) });
+          if (!res.ok) { const d = await res.json().catch(() => ({})); if (d.signIn) askPassword(); throw new Error(d.error || "The server did not answer."); }
+          const reader = res.body.getReader(); const dec = new TextDecoder(); let rest = "";
+          for (;;) {
+            const { value, done: end } = await reader.read();
+            rest += end ? dec.decode() : dec.decode(value, { stream: true });
+            const parts = rest.split("\n"); rest = parts.pop();
+            parts.filter(Boolean).forEach((p) => line(JSON.parse(p)));
+            if (end) break;
+          }
+          if (!done) throw new Error("The connection was lost before the answer came. Ask again.");
+        } catch (e) {
+          now.remove();
+          add(e.name === "AbortError" ? "Stopped." : esc(e.message === "Failed to fetch" ? "The server did not answer. Check that it is running." : e.message), "msg bad");
+        }
+        now.remove();
+        buttons(ui);
+        stopper = null;
+        $("send").textContent = "Send"; $("send").classList.add("primary");
+        if (!touched) refresh();
+        toEnd();
+      }
+
+      chat.addEventListener("click", async (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        const d = b.dataset;
+        if (d.say != null) ask(b.textContent);
+        else if (d.open) openRegion(d.open);
+        else if (d.file) { b.disabled = true; const t = b.textContent; b.textContent = "Preparing the file"; try { await download(d.file); } catch (err) { add(esc(err.message), "msg bad"); } b.textContent = t; b.disabled = false; }
+        else if (d.yes || d.no) {
+          const card = b.closest(".ask-ok");
+          card.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+          try {
+            const r = await api("POST", "/api/report-control/ai/confirm", { id: d.yes || d.no, yes: !!d.yes });
+            card.innerHTML = `<b>${r.done ? "Done" : "Cancelled"}</b><p style="margin-bottom:0">${esc(r.message)}</p>`;
+          } catch (err) { card.innerHTML = `<b>Not changed</b><p style="margin-bottom:0">${esc(err.message)}</p>`; }
+          refresh();
+        }
+      });
+      const box = $("text");
+      const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(160, box.scrollHeight + 2)}px`; };
+      box.addEventListener("input", grow);
+      box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!stopper) $("write").requestSubmit(); } });
+      $("write").addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (stopper) { stopper.abort(); return; }
+        const t = box.value; if (!t.trim()) return;
+        box.value = ""; grow(); ask(t);
+      });
+
+      function tab(which) {
+        ["ai", "boards"].forEach((k) => { $(`tab-${k}`).setAttribute("aria-selected", String(k === which)); $(`pane-${k}`).hidden = k !== which; });
+        $("new-btn").hidden = which !== "ai" || !chat.querySelector(".msg");
+      }
+      $("tab-ai").addEventListener("click", () => tab("ai"));
+      $("tab-boards").addEventListener("click", () => tab("boards"));
+
+      /* ---------- the rest ---------- */
+
+      $("out-btn").addEventListener("click", () => Auth.logout());
+      $("add-btn").addEventListener("click", async () => {
+        const modal = $("rg-modal");
+        const areas = await ReportSheetRegionForm.loadAreas();
+        modal.hidden = false;
+        modal.innerHTML = ReportSheetRegionForm.formHtml({ areas, editing: false, formId: "rg-control-form" });
+        const form = $("rg-control-form");
+        const close = () => { modal.hidden = true; modal.innerHTML = ""; $("add-btn").focus(); };
+        form.querySelector("input").focus();
+        form.querySelector("[data-rg-cancel]").addEventListener("click", close);
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          try { await ReportSheetRegionForm.saveRegion(ReportSheetRegionForm.readForm(form)); close(); await Auth.fetchRegion(); refresh(); } catch (err) { const p = form.querySelector(".rg-form-error"); if (p) { p.hidden = false; p.textContent = err.message; } }
+        });
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (!$("rg-modal").hidden) $("rg-modal").querySelector("[data-rg-cancel]").click();
+        else if (chosen.length && document.activeElement !== box) { chosen = []; paintPick(); }
+      });
+      let sized = 0;
+      addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (state) { paintSky(); paintPick(); } }, 120); });
+
+      let shape = "";
+      async function refresh(boot, relink, ai) {
+        try { state = await api("GET", "/api/report-control/state"); } catch (e) { if ($("gate").hidden) $("lead").textContent = `${e.message} Reload the page to try again.`; return; }
+        const known = state.regions.map((r) => r.id);
+        chosen = chosen.filter((id) => known.includes(id));
+        const now = JSON.stringify([state.regions, state.merges.map((m) => m.regions)]);
+        if (now !== shape || relink) { shape = now; paintSky(relink); }
+        paintPick(); paintBoards(); paintAi(ai);
+        if (state.merges.some((m) => m.building)) setTimeout(() => refresh(), 4000);
+      }
+      Auth.fetchRegion().finally(() => { if (Auth.controlToken()) refresh(true); else askPassword(); });
+      window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+    })();
+  </script>
+</body>
+</html>

@@ -9,6 +9,8 @@ Report Sheet, Reserved Orders, BO Hub, and Detailed Calculator.
 | [`index.html`](index.html) | Hub for Report Sheet, Reserved Orders, and BO Hub |
 | [`report-sheet/`](report-sheet/) | Live sales report |
 | [`report-sheet/admin.html`](report-sheet/admin.html) | Admin Push |
+| [`report-sheet/control.html`](report-sheet/control.html) | Khayri's control room: all planets, merge, AI assistant |
+| [`report-sheet/boards.html`](report-sheet/boards.html) | Dashboards added in the control room |
 | [`reserved-orders.html`](reserved-orders.html) | Reserved Orders (Jeddah) |
 | [`reserved-orders-admin.html`](reserved-orders-admin.html) | Reserved Orders admin |
 | [`bo-hub/bo-order-lookup.html`](bo-hub/bo-order-lookup.html) | BO order lookup |
@@ -16,15 +18,28 @@ Report Sheet, Reserved Orders, BO Hub, and Detailed Calculator.
 | [`detailed-calculations.html`](detailed-calculations.html) | Detailed lease calculator |
 
 Report Sheet opens on a space scene where each region is a planet. Click a planet to see its numbers and open its
-dashboard, or merge two regions into one read-only dashboard.
+dashboard, or merge regions into one read-only dashboard with a Region filter.
 
 | File | What it does |
 |------|--------------|
-| `region-mix.js` | Joins two regions (rows, targets, plans, daily RTL). Test: `node tests/region-mix.test.js` |
+| `region-mix.js` | Joins 2 to 12 regions (rows, targets, plans, daily RTL). Test: `node tests/region-mix.test.js` |
+| `region-data.js` | Reads the pushed files on the server: combined Excel file, numbers for the AI and the added dashboards |
+| `region-control.js` | Control room API: merge, separate, added dashboards, AI |
+| `report-sheet/region-filter.js` | Region filter inside the merged dashboards |
 | `report-sheet/space-scene.js` | Draws the planets |
 | `report-sheet/space-backdrop.js`, `space-theme.css` | Space look behind the dashboards (dark mode) |
 
 Jubail and added regions have their own reserved-order pages. Jubail also has its own BO lookup pages.
+
+## Control room settings
+
+Set these as environment variables, or in a `.env` file beside `server.js` (never commit it).
+
+| Name | What it does |
+|------|--------------|
+| `ANTHROPIC_API_KEY` | Connects the AI. Or paste the key once in the control room. |
+| `CONTROL_PASSWORD` | Password of the control room. Default: Khayri's sign-in password. Set it before the site is public. |
+| `AI_MODEL`, `AI_DAILY_LIMIT` | Optional. Default: `claude-sonnet-5-6`, 300 calls a day. |
 
 ## Run locally
 

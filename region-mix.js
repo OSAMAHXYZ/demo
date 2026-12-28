@@ -1,5 +1,5 @@
-/* Merged view of two report regions. Shared by server.js and the report-sheet pages (no DOM, unit tested in Node).
-   A merged view has its own id, "mix_<region>_<region>", and never stores anything: it only reads the two regions.
+/* Merged view of two or more report regions. Shared by server.js and the report-sheet pages (no DOM, unit tested in Node).
+   A merged view has its own id, "mix_<region>_<region>...", and never changes a region: it only reads them.
    Parsing, conditions and equations are not here. Each region's files go through the same parser as before,
    the parsed rows are joined, and the same dashboard code counts them. */
 (function (root, factory) {
@@ -12,26 +12,30 @@
     var SLUG = /^[a-z][a-z0-9-]{0,31}$/;
     var READ_ONLY = 'The merged view is read only. Open one region to make this change.';
 
+    var MAX_PARTS = 12;
+
     function parts(id) {
         var key = String(id == null ? '' : id).trim().toLowerCase();
         if (key.indexOf(PREFIX) !== 0) return [];
         var list = key.slice(PREFIX.length).split('_');
-        if (list.length !== 2 || list[0] === list[1]) return [];
-        return list.every(function (part) { return SLUG.test(part); }) ? list : [];
+        if (list.length < 2 || list.length > MAX_PARTS) return [];
+        if (!list.every(function (part, i) { return SLUG.test(part) && list.indexOf(part) === i; })) return [];
+        return list;
     }
-    function isMix(id) { return parts(id).length === 2; }
+    function isMix(id) { return parts(id).length > 1; }
 
-    /** Same two regions always give the same id, whichever was picked first. */
-    function idFor(a, b, order) {
-        var pair = [String(a || '').toLowerCase(), String(b || '').toLowerCase()];
+    /** The same regions always give the same id, whichever was picked first. */
+    function idForList(ids, order) {
         var rank = function (id) {
             var i = Array.isArray(order) ? order.indexOf(id) : -1;
             return i < 0 ? 999 : i;
         };
-        pair.sort(function (x, y) { return rank(x) - rank(y) || (x < y ? -1 : x > y ? 1 : 0); });
-        var id = PREFIX + pair[0] + '_' + pair[1];
+        var list = union((ids || []).map(function (x) { return String(x || '').toLowerCase(); }), []);
+        list.sort(function (x, y) { return rank(x) - rank(y) || (x < y ? -1 : x > y ? 1 : 0); });
+        var id = PREFIX + list.join('_');
         return isMix(id) ? id : '';
     }
+    function idFor(a, b, order) { return idForList([a, b], order); }
 
     function union(a, b) {
         var seen = Object.create(null);
@@ -43,7 +47,9 @@
         });
     }
 
-    /** Region card for the merged view, built from the two real region rows. */
+    function unionAll(lists) { return lists.reduce(function (all, list) { return union(all, list); }, []); }
+
+    /** Region card for the merged view, built from the real region rows. */
     function info(id, rowOf) {
         var rows = parts(id).map(rowOf);
         return {
@@ -102,6 +108,7 @@
     function mergeCatalog(list) {
         var cats = list.filter(function (c) { return Array.isArray(c) && c.length; });
         if (cats.length < 2) return cats[0] || null;
+        if (cats.length > 2) return cats.reduce(function (a, b) { return mergeCatalog([a, b]); });
         var out = JSON.parse(JSON.stringify(cats[0]));
         var same = function (a, b) { return nameId(a) === nameId(b); };
         cats[1].forEach(function (seg) {
@@ -118,7 +125,7 @@
         return out;
     }
 
-    /** metas: the two decorated meta objects, in the order of parts(id). */
+    /** metas: the regions' decorated meta objects, in the order of parts(id). */
     function mergeMeta(id, metas, regionInfo) {
         var rules = [];
         var seen = Object.create(null);
@@ -131,26 +138,27 @@
             });
         });
         var max = function (key) { return Math.max.apply(null, metas.map(function (m) { return num(m[key]); })); };
+        var firstWins = function (key) { return Object.assign.apply(null, [{}].concat(metas.map(function (m) { return m[key]; }).reverse())); };
         var withGec = metas.find(function (m) { return (m.slots || []).indexOf('gec') >= 0; }) || metas[0];
         return {
             at: max('at'),
             targetsAt: max('targetsAt'),
-            slots: union(metas[0].slots, metas[1].slots),
+            slots: unionAll(metas.map(function (m) { return m.slots; })),
             hasSales: metas.some(function (m) { return !!m.hasSales; }),
             hasCancelled: metas.some(function (m) { return !!m.hasCancelled; }),
             targets: mergeTargets(metas.map(function (m) { return m.targets; })),
-            accessoriesSettled: num(metas[0].accessoriesSettled) + num(metas[1].accessoriesSettled),
+            accessoriesSettled: metas.reduce(function (n, m) { return n + num(m.accessoriesSettled); }, 0),
             workingDays: Math.max(1, max('workingDays') || 22),
             channelTargets: sumMaps(metas.map(function (m) { return m.channelTargets; })),
             allocationValues: sumMaps(metas.map(function (m) { return m.allocationValues; })),
-            allocationSuffixes: Object.assign({}, metas[1].allocationSuffixes, metas[0].allocationSuffixes),
+            allocationSuffixes: firstWins('allocationSuffixes'),
             allocationCatalog: mergeCatalog(metas.map(function (m) { return m.allocationCatalog; })),
             gecSlaMinutes: withGec.gecSlaMinutes || 5,
             gecControl: withGec.gecControl || null,
             gecControlAt: num(withGec.gecControlAt),
             boErrorRules: rules,
             boErrorRulesAt: max('boErrorRulesAt'),
-            fileNames: Object.assign({}, metas[1].fileNames, metas[0].fileNames),
+            fileNames: firstWins('fileNames'),
             viewerAccess: metas[0].viewerAccess,
             viewerAccessAt: num(metas[0].viewerAccessAt),
             region: id,
@@ -278,46 +286,50 @@
     }
 
     /**
-     * Join the rows of two regions. Repeats inside one file are left alone (they are real rows, or a BO error to report).
-     * A row that is in BOTH files is counted once:
-     *   - anything else keeps the copy of the newer push.
+     * Join the rows of several regions. Repeats inside one file are left alone (they are real rows, or a BO error to report).
+     * A row that is in more than one file is counted once, and keeps the copy of the newer push.
      * Stock files list the whole country, so for cars (areas given) each region's file is the only source
      * for that region's own search areas. The merged count of a region's own cars is the count it has alone.
      * sides: [{ region, rows, at, areas }]
      */
     function mergeRows(sides, keyName) {
-        var a = sides[0]; var b = sides[1];
-        var rowsA = a.rows || []; var rowsB = b.rows || [];
-        rowsA.forEach(function (r) { tag(r, a.region); });
-        rowsB.forEach(function (r) { tag(r, b.region); });
-        if (!rowsA.length || !rowsB.length) return rowsA.concat(rowsB);
-        var keyA = KEYS[keyName](); var keyB = KEYS[keyName]();
-        var inA = new Map();
-        rowsA.forEach(function (r) { var k = keyA(r); if (k && !inA.has(k)) inA.set(k, r); });
-        var ownsA = a.areas ? areaTester(a.areas) : null;
-        var ownsB = b.areas ? areaTester(b.areas) : null;
-        var newerB = num(b.at) > num(a.at);
-        var dropA = new Set(); var dropB = new Set();
-        if (ownsA && ownsB) {
-            var hasA = rowsA.some(ownsA); var hasB = rowsB.some(ownsB);
-            var notMine = function (owns, other, has) { return function (r) { return !(has && other(r) && !owns(r)); }; };
-            // Vehicles from the two files can use different column names, so each row is read with its own reader.
-            var ownsAinB = areaTester(a.areas); var ownsBinA = areaTester(b.areas);
-            rowsA = rowsA.filter(notMine(ownsA, ownsBinA, hasB));
-            rowsB = rowsB.filter(notMine(ownsB, ownsAinB, hasA));
-            inA = new Map();
-            rowsA.forEach(function (r) { var k = keyA(r); if (k && !inA.has(k)) inA.set(k, r); });
-        }
-        rowsB.forEach(function (r) {
-            var k = keyB(r);
-            if (!k || !inA.has(k)) return;
-            var other = inA.get(k);
-            var mineA = ownsA && ownsA(other); var mineB = ownsB && ownsB(r);
-            var keepB = mineA !== mineB ? !!mineB : newerB;
-            (keepB ? dropA : dropB).add(k);
+        var all = sides.map(function (side) {
+            var rows = side.rows || [];
+            rows.forEach(function (r) { tag(r, side.region); });
+            return { rows: rows, at: num(side.at), areas: side.areas, key: KEYS[keyName]() };
         });
-        return rowsA.filter(function (r) { return !dropA.has(keyA(r)); })
-            .concat(rowsB.filter(function (r) { return !dropB.has(keyB(r)); }));
+        var filled = all.filter(function (s) { return s.rows.length; });
+        if (filled.length < 2) return filled.length ? filled[0].rows.slice() : [];
+        var owned = filled.every(function (s) { return s.areas; });
+        if (owned) {
+            // Files can use different column names, so every file is read with its own readers.
+            filled.forEach(function (s) { s.owns = filled.map(function (o) { return areaTester(o.areas); }); });
+            filled.forEach(function (s, i) { s.has = s.rows.some(s.owns[i]); });
+            filled.forEach(function (s, i) {
+                s.kept = s.rows.filter(function (r) {
+                    if (s.owns[i](r)) return true;
+                    return !filled.some(function (o, k) { return k !== i && o.has && s.owns[k](r); });
+                });
+            });
+            filled.forEach(function (s) { s.rows = s.kept; });
+        }
+        // key -> the file whose copy is kept
+        var best = new Map();
+        filled.forEach(function (s, i) {
+            var seen = new Set();
+            s.rows.forEach(function (r) {
+                var k = s.key(r);
+                if (!k || seen.has(k)) return;
+                seen.add(k);
+                var mine = owned && s.owns[i](r);
+                var hit = best.get(k);
+                if (!hit || (mine !== hit.mine ? mine : s.at > filled[hit.i].at)) best.set(k, { i: i, mine: mine });
+            });
+        });
+        return filled.reduce(function (out, s, i) {
+            s.rows.forEach(function (r) { var k = s.key(r); if (!k || best.get(k).i === i) out.push(r); });
+            return out;
+        }, []);
     }
 
     var SLOT_KEY = {
@@ -328,6 +340,7 @@
     function mergeGec(list) {
         var full = list.filter(function (d) { return d && Array.isArray(d.records) && d.records.length; });
         if (full.length < 2) return full[0] || list.find(Boolean) || null;
+        if (full.length > 2) return full.reduce(function (x, y) { return mergeGec([x, y]); });
         var a = full[0]; var b = full[1];
         var idOf = function (r) { return text(r.id); };
         var seen = new Set(a.records.map(idOf).filter(Boolean));
@@ -348,7 +361,7 @@
     /** packs: [{ region, at, rtlAreas, stockAreas, slots }] where slots is what the dashboard parsed for one region. */
     function mergeSlots(packs) {
         var out = {};
-        union(Object.keys(packs[0].slots), Object.keys(packs[1].slots)).forEach(function (id) {
+        unionAll(packs.map(function (p) { return Object.keys(p.slots); })).forEach(function (id) {
             var pair = packs.map(function (p) { return p.slots[id] || { file: null, rows: [], name: '' }; });
             var sides = function (field, owned) {
                 return pair.map(function (slot, i) {
@@ -371,7 +384,7 @@
             if (id === 'central') {
                 slot.reservedRows = mergeRows(sides('reservedRows'), 'orderVin');
                 slot.displayRows = mergeRows(sides('displayRows'), 'vin');
-                slot.sheetNames = union(pair[0].sheetNames, pair[1].sheetNames);
+                slot.sheetNames = unionAll(pair.map(function (p) { return p.sheetNames; }));
             }
             if (id === 'accessories') slot.vsndRows = mergeRows(sides('vsndRows'), 'whole');
             out[id] = slot;
@@ -384,35 +397,34 @@
         var key = function (r) {
             return r.vin ? [code(r.vin), nameId(r.name), r.invoice ? new Date(r.invoice).getTime() : ''].join('|') : '';
         };
-        var a = packs[0] || []; var b = packs[1] || [];
-        var seen = new Set(a.map(key).filter(Boolean));
-        return a.concat(b.filter(function (r) { var k = key(r); return !k || !seen.has(k); }));
+        return packs.reduce(function (a, b) {
+            var seen = new Set(a.map(key).filter(Boolean));
+            return a.concat((b || []).filter(function (r) { var k = key(r); return !k || !seen.has(k); }));
+        }, []);
     }
 
     /* ---------- daily RTL ---------- */
 
-    function mergeVehicles(aSide, bSide) {
-        return mergeRows([aSide, bSide], 'vin');
-    }
-
     /**
-     * One RTL file per day for both regions. When only one region has a file on a day, the other region's last file
-     * is carried forward, so its cars do not look "moved out" just because nobody uploaded that day.
+     * One RTL file per day for all regions. When a region has no file on a day, its last file is carried forward,
+     * so its cars do not look "moved out" just because nobody uploaded that day.
      */
     function mergeActiveMonth(packs, areasOf) {
-        var pair = packs.map(function (p) { return p || { days: {}, activeByDay: {}, timeline: [] }; });
-        var side = function (i, entry) {
-            return { region: String(i), at: entry ? entry.at : 0, rows: entry ? (entry.vehicles || []).map(function (v) { return Object.assign({}, v); }) : [], areas: areasOf[i] };
-        };
-        var join = function (ea, eb, freshA, freshB) {
-            var lead = freshA ? ea : eb;
-            var sa = side(0, ea); var sb = side(1, eb);
-            if (!freshA) sa.at = -1;
-            if (!freshB) sb.at = -1;
-            var vehicles = mergeVehicles(sa, sb);
-            return Object.assign({}, lead, {
-                id: [ea && ea.id, eb && eb.id].filter(Boolean).join('+'),
-                at: Math.max(num(ea && ea.at), num(eb && eb.at)),
+        var all = packs.map(function (p) { return p || { days: {}, activeByDay: {}, timeline: [] }; });
+        var join = function (now, last) {
+            var used = now.map(function (e, i) { return e || last[i]; });
+            var there = used.filter(Boolean);
+            var vehicles = mergeRows(used.map(function (e, i) {
+                return {
+                    region: String(i),
+                    at: now[i] ? num(now[i].at) : -1,
+                    rows: e ? (e.vehicles || []).map(function (v) { return Object.assign({}, v); }) : [],
+                    areas: areasOf[i]
+                };
+            }), 'vin');
+            return Object.assign({}, now.find(Boolean), {
+                id: there.map(function (e) { return e.id; }).join('+'),
+                at: Math.max.apply(null, there.map(function (e) { return num(e.at); })),
                 count: vehicles.length,
                 age0: vehicles.filter(function (v) {
                     var s = text(v.age);
@@ -420,35 +432,38 @@
                     var n = Number(s.replace(/[, ]/g, ''));
                     return Number.isFinite(n) ? n === 0 : s === '0';
                 }).length,
-                fileName: union([ea && freshA && ea.fileName, eb && freshB && eb.fileName].filter(Boolean), []).join(' + '),
+                fileName: union(now.filter(Boolean).map(function (e) { return e.fileName; }), []).join(' + '),
                 vehicles: vehicles
             });
         };
-        var days = {}; var activeByDay = {}; var last = [null, null];
-        union(Object.keys(pair[0].days || {}), Object.keys(pair[1].days || {})).sort().forEach(function (day) {
-            var now = pair.map(function (p) { return (p.days || {})[day] || null; });
-            days[day] = join(now[0] || last[0], now[1] || last[1], !!now[0], !!now[1]);
+        var none = function () { return all.map(function () { return null; }); };
+        var carry = function (now, last) { return now.map(function (e, i) { return e || last[i]; }); };
+        var days = {}; var activeByDay = {}; var last = none();
+        unionAll(all.map(function (p) { return Object.keys(p.days || {}); })).sort().forEach(function (day) {
+            var now = all.map(function (p) { return (p.days || {})[day] || null; });
+            days[day] = join(now, last);
             activeByDay[day] = days[day].id;
-            last = [now[0] || last[0], now[1] || last[1]];
+            last = carry(now, last);
         });
-        var byDay = pair.map(function (p) {
+        var byDay = all.map(function (p) {
             var map = {};
             (p.timeline || []).forEach(function (t) { (map[t.dateKey] = map[t.dateKey] || []).push(t); });
             return map;
         });
-        var timeline = []; last = [null, null];
-        union(Object.keys(byDay[0]), Object.keys(byDay[1])).sort().forEach(function (day) {
-            var lists = [byDay[0][day] || [], byDay[1][day] || []];
-            for (var i = 0; i < Math.max(lists[0].length, lists[1].length); i += 1) {
-                var now = [lists[0][i] || null, lists[1][i] || null];
-                timeline.push(join(now[0] || last[0], now[1] || last[1], !!now[0], !!now[1]));
-                last = [now[0] || last[0], now[1] || last[1]];
+        var timeline = []; last = none();
+        unionAll(byDay.map(function (m) { return Object.keys(m); })).sort().forEach(function (day) {
+            var lists = byDay.map(function (m) { return m[day] || []; });
+            var most = Math.max.apply(null, lists.map(function (l) { return l.length; }));
+            for (var i = 0; i < most; i += 1) {
+                var now = lists.map(function (l) { return l[i] || null; });
+                timeline.push(join(now, last));
+                last = carry(now, last);
             }
         });
-        return { month: pair[0].month || pair[1].month, days: days, activeByDay: activeByDay, timeline: timeline, merged: true };
+        return { month: (all.find(function (p) { return p.month; }) || {}).month, days: days, activeByDay: activeByDay, timeline: timeline, merged: true };
     }
 
-    /** Live Reserved Orders boards of two regions. */
+    /** Live Reserved Orders boards of several regions. */
     function mergeBoards(boards, regions) {
         var pair = boards.map(function (b) { return b || {}; });
         var list = function (key) {
@@ -457,10 +472,10 @@
             }, []);
         };
         var latest = pair.slice().sort(function (x, y) { return String(y.updatedAt || '').localeCompare(String(x.updatedAt || '')); })[0];
-        var report = Object.assign({}, pair[1].report, pair[0].report);
+        var report = Object.assign.apply(null, [{}].concat(pair.map(function (b) { return b.report; }).reverse()));
         Object.keys(report).forEach(function (key) {
             var vals = pair.map(function (b) { return (b.report || {})[key]; });
-            if (vals.every(function (v) { return typeof v === 'number'; })) report[key] = vals[0] + vals[1];
+            if (vals.every(function (v) { return typeof v === 'number'; })) report[key] = vals.reduce(function (n, v) { return n + v; }, 0);
         });
         var moves = pair.map(function (b) { return b.movement || {}; });
         return Object.assign({}, pair[0], {
@@ -480,7 +495,7 @@
     }
 
     return {
-        PREFIX: PREFIX, READ_ONLY: READ_ONLY, parts: parts, isMix: isMix, idFor: idFor, info: info,
+        PREFIX: PREFIX, READ_ONLY: READ_ONLY, parts: parts, isMix: isMix, idFor: idFor, idForList: idForList, info: info, SLOT_KEY: SLOT_KEY,
         mergeMeta: mergeMeta, mergeTargets: mergeTargets, mergeYtdTargets: mergeYtdTargets, mergeYtdMonths: mergeYtdMonths,
         mergeRows: mergeRows, mergeSlots: mergeSlots, mergeInvoices: mergeInvoices,
         mergeActiveMonth: mergeActiveMonth, mergeBoards: mergeBoards

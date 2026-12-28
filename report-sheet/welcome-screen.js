@@ -250,7 +250,7 @@
           '<div class="ws-brand"><img src="../images/logo/toyota.png" alt="" onerror="this.style.display=\'none\'"><span>ALJ Report Sheet</span></div>' +
           '<div class="ws-top-right">' +
             '<span class="ws-live"><i></i>' + esc(regionText()) + "</span>" +
-            (canChangeRegion() ? '<a class="ws-btn ws-signout" href="login.html?pick=1&amp;next=index.html" data-ws-act="link">All regions</a>' : "") +
+            (canChangeRegion() ? '<a class="ws-btn ws-signout" href="' + (window.ReportSheetAuth.isAdmin() ? "control.html" : "login.html?pick=1&amp;next=index.html") + '" data-ws-act="link">' + (window.ReportSheetAuth.isAdmin() ? "Control room" : "All regions") + '</a>' : "") +
             '<button type="button" class="ws-btn ws-signout" data-ws-act="signout"><span aria-hidden="true">\u21aa</span>Sign out</button>' +
           "</div>" +
         "</div>" +

@@ -243,6 +243,7 @@
           writeExtraUsers(extras);
         }
         if (data.viewerAccess) writeAccess(data.viewerAccess);
+        if (data.user.role === "admin") await controlSession(given, !!remember).catch(() => {});
         writeSession({ id: data.user.id }, !!remember);
         return publicUser(Object.assign({ role: data.user.role || "viewer" }, data.user));
       }
@@ -258,7 +259,26 @@
     return publicUser(user);
   }
 
+  /* The control room (merged file, AI, changes) needs a token that the server gives for Khayri's password. */
+  const CONTROL_KEY = "report_sheet_control_v1";
+  function controlToken() {
+    try { return sessionStorage.getItem(CONTROL_KEY) || localStorage.getItem(CONTROL_KEY) || ""; } catch { return ""; }
+  }
+  async function controlSession(password, remember) {
+    const res = await fetch("/api/report-control/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "khayri", password: String(password || "") }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) throw new Error(data.error || "Password is incorrect.");
+    sessionStorage.setItem(CONTROL_KEY, data.token);
+    if (remember) localStorage.setItem(CONTROL_KEY, data.token);
+    return data.token;
+  }
+
   function logout() {
+    try { sessionStorage.removeItem(CONTROL_KEY); localStorage.removeItem(CONTROL_KEY); } catch { /* ignore */ }
     clearSession();
     clearWorkRegion();
     location.replace("login.html");
@@ -267,10 +287,10 @@
   function knownRegionId(id) {
     const key = String(id || "").trim().toLowerCase();
     if (REGIONS[key]) return key;
-    return /^[a-z][a-z0-9_-]{0,69}$/.test(key) ? key : "";
+    return /^[a-z][a-z0-9_-]{0,399}$/.test(key) ? key : "";
   }
 
-  /** Merged view of two regions: "mix_<region>_<region>" (see region-mix.js). [] for a normal region. */
+  /** Merged view of several regions: "mix_<region>_<region>..." (see region-mix.js). [] for a normal region. */
   function mixParts(id) {
     return global.RegionMix ? global.RegionMix.parts(id) : [];
   }
@@ -280,8 +300,26 @@
     if (!global.RegionMix || !REGIONS[a] || !REGIONS[b]) return "";
     return global.RegionMix.idFor(a, b, regionIds());
   }
+  function mixRegionIdFor(ids) {
+    const known = (ids || []).filter((id) => REGIONS[id]);
+    return global.RegionMix && known.length > 1 ? global.RegionMix.idForList(known, regionIds()) : "";
+  }
 
-  /** Merged views need access to both regions. */
+  /**
+   * Region filter inside a merged view. The open view stays merged; the dashboards read one of its regions.
+   * Kept in memory only, so a new page always starts with every region.
+   */
+  let focusRegion = "";
+  function setFocusRegion(id) {
+    const home = storedWorkRegion();
+    focusRegion = mixParts(home).indexOf(id) >= 0 ? id : "";
+    return focusRegion;
+  }
+  function getFocusRegion() {
+    return focusRegion && mixParts(storedWorkRegion()).indexOf(focusRegion) >= 0 ? focusRegion : "";
+  }
+
+  /** Merged views need access to every region in them. */
   function regionAllowed(id, user) {
     const allowed = allowedRegions(user);
     const parts = mixParts(id);
@@ -353,6 +391,10 @@
   }
 
   function readWorkRegion() {
+    return getFocusRegion() || storedWorkRegion();
+  }
+
+  function storedWorkRegion() {
     try {
       const raw = sessionStorage.getItem(WORK_REGION_KEY) || localStorage.getItem(WORK_REGION_KEY);
       return knownRegionId(raw);
@@ -387,7 +429,7 @@
   }
 
   function paintRegion() {
-    const id = effectiveRegion();
+    const id = storedWorkRegion() || readRegion();
     const info = regionInfo(id);
     try { document.body.setAttribute("data-region", id); document.body.toggleAttribute("data-merged", mixParts(id).length > 0); } catch { /* ignore */ }
     if (typeof document !== "undefined" && !document.getElementById("rg-chip-style")) {
@@ -414,7 +456,7 @@
       chip.style.cursor = "pointer";
       chip.onclick = () => {
         const next = encodeURIComponent((location.pathname.split("/").pop() || "index.html") + location.search);
-        location.href = "login.html?pick=1&next=" + next;
+        location.href = user.role === "admin" ? "control.html" : "login.html?pick=1&next=" + next;
       };
     } else {
       chip.style.cursor = "default";
@@ -628,12 +670,12 @@
       };
     }
     const row = readAccess()[who.id] || emptyUserAccess();
-    const region = effectiveRegion();
+    const region = storedWorkRegion() || readRegion();
     const mix = mixParts(region);
     if (mix.length) {
-      // A dashboard is open in the merged view only when it is open in both regions. Nothing is pushed from here.
+      // A dashboard is open in the merged view only when it is open in every region. Nothing is pushed from here.
       const views = mix.map((id) => (row[id] && Array.isArray(row[id].view) ? row[id].view : (row.view || [])));
-      return { regions: row.regions || [], view: views[0].filter((id) => views[1].includes(id)), push: [] };
+      return { regions: row.regions || [], view: views[0].filter((id) => views.every((v) => v.includes(id))), push: [] };
     }
     const block = row[region];
     if (block && typeof block === "object" && !Array.isArray(block)) {
@@ -757,6 +799,12 @@
     regionInfo,
     mixParts,
     mixRegionId,
+    mixRegionIdFor,
+    storedWorkRegion,
+    setFocusRegion,
+    getFocusRegion,
+    controlToken,
+    controlSession,
     regionAllowed,
     fetchRegion,
     switchRegion,

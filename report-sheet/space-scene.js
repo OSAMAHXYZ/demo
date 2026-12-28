@@ -284,7 +284,7 @@
     }
 
     let bodies = [];
-    let link = null;             // { a, b, power }
+    let links = [];              // [{ a, b, power }]
     const cam = { x: 0, y: 0, z: 9, sx: 0, sy: 0 };
     const sun = { x: -3.4, y: 6.9, z: -8 };
     const light = { x: -9, y: 6.5, z: 5 };   // a little further left than the star, for a longer night side
@@ -394,7 +394,8 @@
       useQuad();
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-      if (link && link.power > 0.01) {
+      links.forEach((link) => {
+        if (!(link.power > 0.01)) return;
         const a = bodies.find((b) => b.id === link.a); const b = bodies.find((x) => x.id === link.b);
         if (a && b) {
           const ca = toClip(a); const cb = toClip(b);
@@ -410,7 +411,7 @@
           gl.uniform3fv(P.link.u.cb, rgb(b.world.air));
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
-      }
+      });
       bodies.slice().sort((p, q) => p.z - q.z).forEach(drawPlanet);
     }
 
@@ -458,7 +459,8 @@
         });
         if (!running) api.paint();
       },
-      setLink(value) { link = value; return link; },
+      /** One link, several, or null. */
+      setLink(value) { links = Array.isArray(value) ? value : value ? [value] : []; return value; },
       /** Animate any numbers of an object. Resolves when it arrives. */
       tween(target, to, ms, easing) {
         tweens.forEach((t) => {

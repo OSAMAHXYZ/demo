@@ -770,6 +770,11 @@
         '<span class="dx-menu-ico" aria-hidden="true">' + escHtml(t.icon || "\u2022") + "</span><span>" + escHtml(t.label) + "</span>" +
         '<span class="dx-menu-gear">' + pad2(i + 1) + "</span></button>";
     });
+    var added = window.addedBoards || [];      // dashboards from the control room (boards.html)
+    added.forEach(function (b, i) {
+      html += '<a class="dx-menu-item" style="--i:' + (tabs.length + i) + '" href="boards.html?id=' + encodeURIComponent(b.id) + '">' +
+        '<span class="dx-menu-ico" aria-hidden="true">\u25c7</span><span>' + escHtml(b.title) + '</span><span class="dx-menu-gear">' + pad2(tabs.length + i + 1) + "</span></a>";
+    });
     if (!tabs.length) html = '<div class="dx-menu-status" style="white-space:normal">No dashboards available yet.</div>';
     menuList.innerHTML = html;
 
@@ -782,7 +787,8 @@
         (theme ? '<button type="button" class="dx-menu-item" style="--i:' + (n++) + '" data-act="theme"><span class="dx-menu-ico" aria-hidden="true">\u25d0</span><span>' + escHtml((theme.textContent || "Theme").trim()) + "</span></button>" : "") +
         "</div>";
     }
-    if (isAdminUser()) {      // viewers never get these two links
+    if (isAdminUser()) {      // viewers never get these links
+      foot += '<a class="dx-menu-item" style="--i:' + (n++) + '" href="control.html"><span class="dx-menu-ico" aria-hidden="true">\u25cd</span><span>Control room</span></a>';
       foot += '<div class="dx-menu-row">' +
         '<a class="dx-menu-item" style="--i:' + (n++) + '" href="admin.html"><span class="dx-menu-ico" aria-hidden="true">\u2699</span><span>Admin Push</span></a>' +
         '<a class="dx-menu-item" style="--i:' + (n++) + '" href="data-uploader.html"><span class="dx-menu-ico" aria-hidden="true">\u21EA</span><span>Data Uploader</span></a>' +

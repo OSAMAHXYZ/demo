@@ -7,11 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
-  <script src="../region-mix.js?v=20261228sp1"></script>
-  <script src="auth.js?v=20261228sp1"></script>
-  <script src="data-store.js?v=20261228sp1"></script>
+  <script src="../region-mix.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261228ct2"></script>
+  <script src="data-store.js?v=20261228ct2"></script>
   <script src="region-form.js?v=20261226reg1"></script>
-  <script src="space-scene.js?v=20261228sp1"></script>
+  <script src="space-scene.js?v=20261228ct2"></script>
   <style>
     :root {
       --void: #04060c;
@@ -567,6 +567,8 @@
 
       function goHome(user) {
         const regions = Auth.allowedRegions(user);
+        // Khayri starts in the control room, unless he was on his way to another page.
+        if (user.role === "admin" && !params.get("next") && !pickOnly && Auth.controlToken()) { location.replace("control.html"); return; }
         if (user.role === "admin" || regions.length > 1) { paintRegions(user); showRegions(); }
         else if (regions.length === 1) { ids = regions.slice(); layout(); enterRegion(regions[0]); }
         else location.replace("index.html");

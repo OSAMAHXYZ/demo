@@ -1384,6 +1384,15 @@
       const info = ReportSheetAuth.regionInfo(regionId || "esal");
       if (info && info.city) regionEl.textContent = info.city;
     }
+    // A region without Sales Raw must not leave the previous region's numbers behind the message.
+    if (state.norm && (!source || !source.rows || !source.rows.length)) {
+      if (state.chartBar) { state.chartBar.destroy(); state.chartBar = null; }
+      if (state.chartRing) { state.chartRing.destroy(); state.chartRing = null; }
+      state.norm = null;
+      build(host);
+      const again = $el("region");
+      if (again && regionEl) again.textContent = regionEl.textContent;
+    }
     const empty = $el("empty");
     if (!source || !source.rows || !source.rows.length) {
       empty.hidden = false;

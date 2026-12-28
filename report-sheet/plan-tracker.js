@@ -20,7 +20,7 @@
     if (REGION_TARGETS[id]) return REGION_TARGETS[id];
     if (mixPartsOf(id).length) {
       const names = mixPartsOf(id).map((part) => regionTargetFor(part).label);
-      return { label: names.join(" + "), code: "", short: "Both" };
+      return { label: names.join(" + "), code: "", short: names.length > 2 ? "All" : "Both" };
     }
     const info = global.ReportSheetAuth && global.ReportSheetAuth.regionInfo ? global.ReportSheetAuth.regionInfo(id) : null;
     const areas = (info && Array.isArray(info.rtlAreas) && info.rtlAreas.length) ? info.rtlAreas : [];
@@ -168,7 +168,9 @@
   /** Jubail only: show the Jubail share names in headings and captions. Logic keys are untouched. */
   function rewriteRegionText(root) {
     if (!root || TARGET_REGION === "esal" || typeof document === "undefined") return;
-    const fix = (txt) => txt
+    // The merged name contains the original one, so names already changed are put back first (no repeat on repeat).
+    const undo = (txt, from, to) => (from && from !== to && from.includes(to) ? txt.split(from).join(to) : txt);
+    const fix = (txt) => undo(undo(txt, TARGET_SEARCH_AREA, "Retail Electronic Sales"), TARGET_SHORT, "RES")
       .replace(/Retail Electronic Sales/g, TARGET_SEARCH_AREA)
       .replace(/\bRES\b/g, TARGET_SHORT)
       .replace(/\b(True|toward|from|of|as) 315\b/g, "$1 plan")
@@ -241,6 +243,10 @@
     const id = activeDataRegion();
     const target = regionTargetFor(id);
     if (id === TARGET_REGION && TARGET_SEARCH_AREA === target.label && TARGET_SHORT === target.short) return false;
+    if (id !== TARGET_REGION && typeof document !== "undefined") {
+      if (regionTextObserver) { regionTextObserver.disconnect(); regionTextObserver = null; }
+      restoreRegionText(document.getElementById("panel-plantracker"));
+    }
     TARGET_REGION = id;
     TARGET_SEARCH_AREA = target.label;
     TARGET_SHORT = target.short;
@@ -3844,6 +3850,7 @@
                 const dataset = chart.data.datasets[0];
                 return chart.data.labels.map((label, i) => ({
                   text: `${label} ${dataset.data[i]}`,
+                  fontColor: Chart.defaults.color,
                   fillStyle: dataset.backgroundColor[i],
                   strokeStyle: dataset.backgroundColor[i],
                   lineWidth: 0,

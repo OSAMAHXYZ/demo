@@ -57,3 +57,32 @@ body.sc-mode[data-merged] #sales-host .gec-root.sc-root {
 }
 body.sc-mode[data-merged] #sales-host .sc-root > .sc-channels { min-height: max-content; grid-auto-rows: max-content; }
 body.sc-mode[data-merged] #sales-host .sc-channels .sc-card { height: auto; overflow: visible; }
+
+/* Region filter of a merged view, inside each dashboard's own filter bar */
+.rgf { display: inline-flex; flex: none; align-items: center; gap: 8px; align-self: center; margin: 0; padding: 4px 6px 4px 12px; border: 1px solid rgba(111, 220, 176, .55); border-radius: 10px; font: 700 13px/1.2 Manrope, system-ui, sans-serif; color: inherit; background: rgba(111, 220, 176, .1); }
+.rgf span { font: inherit; letter-spacing: 0; text-transform: none; color: inherit; opacity: .85; }
+.rgf select { min-height: 32px; width: auto; min-width: 118px; padding: 0 8px; border: 0; border-radius: 7px; font: inherit; color: #14202b; background: #fff; cursor: pointer; }
+body.theme-dark .rgf select { color: #f4efe8; background: #0c111c; }
+.rgf select:focus-visible { outline: 2px solid #6fdcb0; outline-offset: 2px; }
+.rgf.is-floating { position: fixed; right: 18px; bottom: 18px; z-index: 900; color: #f4efe8; background: #0c111c; }
+/* The Region filter gets room: these bars go to a second line instead of squeezing their other filters. */
+html body #bo-dash .bo-toolbar:has(> .rgf) { display: flex !important; flex-wrap: wrap !important; height: auto !important; overflow: visible !important; }
+html body #bo-dash .bo-toolbar:has(> .rgf) > select { flex: 1 1 110px !important; min-width: 110px !important; }
+html body #bas-toolbar:has(> .rgf) { flex-wrap: wrap !important; height: auto !important; row-gap: 6px; }
+#pt-filterbar .rgf { padding: 2px; }
+#pt-filterbar .rgf span { display: none; }
+html body #rgf-box#rgf-box > select { height: 32px !important; min-height: 32px !important; padding: 0 8px !important; margin: 0 !important; line-height: normal !important; box-sizing: border-box !important; font-size: 13px !important; }
+.ytd-year .rgf { margin-right: 14px; }
+.rgf-empty { position: fixed; inset: 0; z-index: 880; display: grid; place-content: center; justify-items: center; gap: 14px; color: #f4efe8; background: rgba(5, 7, 13, .94); }
+.rgf-empty[hidden] { display: none; }
+.rgf-empty p { margin: 0; font: 600 24px/1.3 "Space Grotesk", Manrope, sans-serif; }
+.rgf-empty button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; font: 700 15px/1 Manrope, sans-serif; color: #fff; background: #eb0a1e; cursor: pointer; }
+.rgf-busy .rgf { opacity: .6; }
+
+/* Plan Tracker: on screens under about 1000 px high the heading had no row and the filters lay on top of it. Now the page scrolls. */
+@media (min-width: 1101px) {
+  html body.pt-wide-mode #pt-dash.pt-tower.is-wide:not([hidden]) {
+    grid-template-rows: max-content max-content max-content minmax(210px, .6fr) minmax(170px, .46fr) minmax(300px, .92fr) !important;
+    overflow-y: auto !important;
+  }
+}

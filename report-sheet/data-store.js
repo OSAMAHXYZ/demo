@@ -40,7 +40,7 @@
     if (!key) return "";
     const auth = typeof window !== "undefined" ? window.ReportSheetAuth : null;
     if (auth && auth.REGIONS && auth.REGIONS[key]) return key;
-    return /^[a-z][a-z0-9_-]{0,69}$/.test(key) ? key : "";
+    return /^[a-z][a-z0-9_-]{0,399}$/.test(key) ? key : "";
   }
 
   function workRegion() {
@@ -52,8 +52,26 @@
     }
   }
 
-  function activeRegion() {
+  /** The region (or merged view) whose files are kept in this browser. */
+  function homeRegion() {
     return workRegion() || readDataRegion() || "esal";
+  }
+
+  /** The region the dashboards count: the Region filter of a merged view, else the open region. */
+  function activeRegion() {
+    const auth = typeof window !== "undefined" ? window.ReportSheetAuth : null;
+    return (auth && auth.getFocusRegion && auth.getFocusRegion()) || homeRegion();
+  }
+
+  /** Targets, plan and rules for the Region filter. BO and GEC rules are cleared first: the other region's may look newer. */
+  async function applyFocusSettings() {
+    const meta = await fetchServerMeta(activeRegion());
+    try {
+      localStorage.removeItem(BO_ERROR_RULES_KEY);
+      localStorage.removeItem(GEC_CONTROL_KEY);
+    } catch { /* ignore */ }
+    applySettingsToLocalStorage(meta);
+    return meta;
   }
 
   function readDataRegion() {
@@ -491,7 +509,7 @@
       at: Number(part.at) || 0,
       files: await downloadServerFiles(part, part.region),
     })));
-    return { parts, files: Object.assign({}, parts[1] && parts[1].files, parts[0] && parts[0].files) };
+    return { parts, files: Object.assign({}, ...parts.map((p) => p.files).reverse()) };
   }
 
   /**
@@ -500,15 +518,21 @@
    * @returns {Promise<{ at: number, fromServer: boolean, meta?: object }|null>}
    */
   async function syncFromServer(opts) {
+    const out = await syncHomeRegion(opts);
+    if (out && !out.switched && activeRegion() !== homeRegion()) await applyFocusSettings().catch(() => {});
+    return out;
+  }
+
+  async function syncHomeRegion(opts) {
     const force = !!(opts && opts.force);
     let meta;
     try {
-      meta = await fetchServerMeta();
+      meta = await fetchServerMeta(homeRegion());
     } catch {
       return null;
     }
     if (!meta) return null;
-    const switched = await adoptRegion(meta.region || activeRegion());
+    const switched = await adoptRegion(meta.region || homeRegion());
     if (switched) {
       applySettingsToLocalStorage(meta);
       try { localStorage.setItem(DATA_PUSH_KEY, JSON.stringify({ at: Number(meta.at) || 0, slots: meta.slots || [] })); } catch { /* ignore */ }
@@ -554,7 +578,7 @@
       return { at: serverAt, fromServer: true, meta, cleared: true };
     }
 
-    if (Array.isArray(meta.parts) && meta.parts.length === 2) {
+    if (Array.isArray(meta.parts) && meta.parts.length > 1) {
       const pack = await downloadMergedFiles(meta);
       await saveWorkbookFiles(pack.files, { at: serverAt, parts: pack.parts });
       return { at: serverAt, fromServer: true, meta, forced: force };
@@ -647,7 +671,7 @@
 
     const checkMeta = async (reason) => {
       try {
-        const meta = await fetchServerMeta();
+        const meta = await fetchServerMeta(homeRegion());
         if (meta && await adoptRegion(meta.region || "esal")) {
           location.reload();
           return;
@@ -737,6 +761,8 @@
   }
 
   global.ReportSheetStore = {
+    homeRegion,
+    applyFocusSettings,
     SLOT_IDS,
     WORKBOOK_KEY,
     DATA_PUSH_KEY,
