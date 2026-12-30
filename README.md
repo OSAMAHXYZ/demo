@@ -9,7 +9,7 @@ Report Sheet, Reserved Orders, BO Hub, and Detailed Calculator.
 | [`index.html`](index.html) | Hub for Report Sheet, Reserved Orders, and BO Hub |
 | [`report-sheet/`](report-sheet/) | Live sales report |
 | [`report-sheet/admin.html`](report-sheet/admin.html) | Admin Push |
-| [`report-sheet/control.html`](report-sheet/control.html) | Khayri's control room: all planets, merge, AI assistant |
+| [`report-sheet/control.html`](report-sheet/control.html) | Khayri's control room: summary of all regions, car matching, users, planets and merging, AI assistant |
 | [`report-sheet/boards.html`](report-sheet/boards.html) | Dashboards added in the control room |
 | [`reserved-orders.html`](reserved-orders.html) | Reserved Orders (Jeddah) |
 | [`reserved-orders-admin.html`](reserved-orders-admin.html) | Reserved Orders admin |
@@ -24,7 +24,10 @@ dashboard, or merge regions into one read-only dashboard with a Region filter.
 |------|--------------|
 | `region-mix.js` | Joins 2 to 12 regions (rows, targets, plans, daily RTL). Test: `node tests/region-mix.test.js` |
 | `region-data.js` | Reads the pushed files on the server: combined Excel file, numbers for the AI and the added dashboards |
-| `region-control.js` | Control room API: merge, separate, added dashboards, AI |
+| `region-control.js` | Control room API: merge, separate, users, car matching, added dashboards, AI |
+| `car-match.js` | Matches the back orders of all regions, oldest first, with the cars of the RTL files. Test: `node tests/car-match.test.js` |
+| `report-sheet/control-views.js` | Summary, Car matching and Users in the control room |
+| `report-sheet/assistant.js` | The AI assistant beside every page (only for Khayri) |
 | `report-sheet/region-filter.js` | Region filter inside the merged dashboards |
 | `report-sheet/space-scene.js` | Draws the planets |
 | `report-sheet/space-backdrop.js`, `space-theme.css` | Space look behind the dashboards (dark mode) |
@@ -37,8 +40,8 @@ Set these as environment variables, or in a `.env` file beside `server.js` (neve
 
 | Name | What it does |
 |------|--------------|
-| `ANTHROPIC_API_KEY` | Connects the AI. Or paste the key once in the control room. |
-| `CONTROL_PASSWORD` | Password of the control room. Default: Khayri's sign-in password. Set it before the site is public. |
+| `ANTHROPIC_API_KEY` | Connects the AI for good. On Railway always set it here: a key pasted in the page is lost at the next deploy when there is no volume. |
+| `CONTROL_PASSWORD` | Khayri's password, on the sign-in page and in the control room. Default: the built-in one. Set it before the site is public. |
 | `AI_MODEL`, `AI_DAILY_LIMIT` | Optional. Default: `claude-sonnet-5-6`, 300 calls a day. |
 
 ## Run locally

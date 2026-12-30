@@ -22,6 +22,7 @@ function makeWorkbook(advisor) {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
+let adminToken = '';
 function request(port, method, urlPath, body) {
   return new Promise((resolve, reject) => {
     const data = body == null ? null : Buffer.from(JSON.stringify(body), 'utf8');
@@ -32,7 +33,7 @@ function request(port, method, urlPath, body) {
       method,
       headers: Object.assign({
         Accept: 'application/json',
-      }, data ? {
+      }, adminToken ? { 'x-control-token': adminToken } : {}, data ? {
         'Content-Type': 'application/json',
         'Content-Length': data.length,
       } : {}),
@@ -132,6 +133,11 @@ async function main() {
     const jeddahBuf = makeWorkbook('Jeddah Advisor A');
     const jubailBuf = makeWorkbook('Jubail Advisor X');
 
+    // Only Khayri changes users and access, and passwords are never sent.
+    const refused = await request(port, 'POST', '/api/report-sheet/viewer-access', { viewerAccess: {} });
+    assert.strictEqual(refused.status, 401, 'viewer-access without a sign-in');
+    const session = await request(port, 'POST', '/api/report-control/session', { username: 'khayri', password: process.env.CONTROL_PASSWORD || 'khayri' });
+    adminToken = session.body.token;
     const accessBefore = await request(port, 'POST', '/api/report-sheet/viewer-access', {
       viewerAccess: {
         mohammed: { view: ['summary', 'salesreport'], push: [] },
@@ -139,6 +145,7 @@ async function main() {
       },
     });
     assert.strictEqual(accessBefore.status, 200, 'viewer-access save');
+    assert.ok(!/pass/i.test(JSON.stringify(accessBefore.body)), 'no passwords in the answer');
 
     const pushJeddah = await request(port, 'POST', '/api/report-sheet/push', {
       region: 'esal',

@@ -221,3 +221,10 @@ html body:not(.theme-dark) #pt-dash#pt-dash .pt-actions * { opacity: 1; }
 html body:not(.theme-dark) #bo-dash#bo-dash .bo-donut-center *, html body:not(.theme-dark) #bo-dash#bo-dash .bo-strat, html body:not(.theme-dark) #bo-dash#bo-dash .bo-strat *,
 html body:not(.theme-dark) #bo-dash#bo-dash .bo-model-panel :is(strong, b, span, h3), html body:not(.theme-dark) #pt-dash#pt-dash .pt-donut-card :is(strong, b, span) { color: #14202b !important; }
 html body:not(.theme-dark) #bo-dash#bo-dash :is(td, th) a, html body:not(.theme-dark) #bo-dash#bo-dash td button { color: #1757ac !important; }
+
+/* The Ask AI button stands at the bottom right (only for Khayri). */
+@media (min-width: 1101px) and (min-height: 560px) {
+  html.has-ai body.sc-mode #sales-host#sales-host .sc-root > .sc-foot { padding-right: 130px !important; }
+  html.has-ai body #panel-plantracker#panel-plantracker, html.has-ai body #panel-reservedvehicles#panel-reservedvehicles { padding-bottom: 40px !important; }
+  html.has-ai body #panel-salesreport#panel-salesreport { padding-bottom: 42px !important; }
+}

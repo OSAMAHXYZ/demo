@@ -25,7 +25,7 @@
   </script>
   <script src="employee-roster.js?v=20261109cons1"></script>
   <script src="../region-mix.js?v=20261228ct2"></script>
-  <script src="auth.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261230kh1"></script>
   <script src="data-store.js?v=20261228ct2"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
@@ -2072,7 +2072,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   <link rel="stylesheet" href="plan-theme.css?v=20261226pt4" />
   <link rel="stylesheet" href="ytd-theme.css?v=20261226ytd6" />
   <link rel="stylesheet" href="space-theme.css?v=20261228os1" />
-<link rel="stylesheet" href="one-screen.css?v=20261228os3" />
+<link rel="stylesheet" href="one-screen.css?v=20261228ai1" />
 
 </head>
 <body class="live-app toyota-theme">
@@ -4441,6 +4441,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     return dashRegionId() === "esal";
   }
   /** Dashboards that Khayri added in the control room. Viewers get the ones he shared. */
+  window.paintAddedBoards = paintAddedBoards;
   function paintAddedBoards() {
     fetch("/api/report-boards", { cache: "no-store", headers: { "x-control-token": window.ReportSheetAuth && ReportSheetAuth.controlToken ? ReportSheetAuth.controlToken() : "" } })
       .then((res) => (res.ok ? res.json() : null))
@@ -4460,6 +4461,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       .catch(() => {});
   }
   let salesPaintedFor = null;
+  let firstDrawDone = false;
   function defaultEmployeesForRegion() {
     return usesJeddahRoster()
       ? DEFAULT_EMPLOYEES.map((e) => ({ ...e, vacation: false, guestExpCenter: false }))
@@ -25040,7 +25042,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     switchNav("dashboard");
     const hasGec = !!(slots.gec && slots.gec.gec && slots.gec.gec.records && slots.gec.gec.records.length);
     const onlyGec = hasGec && SLOT_DEFS.every((s) => s.id === "gec" || s.id === "gecVisitors" || !(slots[s.id] && slots[s.id].file));
-    if (activePanel === "gec" || onlyGec) activePanel = "gec";
+    const asked = (/^#panel=([a-z0-9]+)$/i.exec(location.hash) || [])[1];   // opened from the assistant
+    // New data must not throw him out of the dashboard he is reading.
+    const stay = asked || (firstDrawDone ? activePanel : "");
+    firstDrawDone = true;
+    if (stay && allowed.some((p) => p.id === stay)) activePanel = stay;
+    else if (activePanel === "gec" || onlyGec) activePanel = "gec";
     else if (activePanel === "delivery") activePanel = "delivery";
     else if (activePanel === "plantracker") activePanel = "plantracker";
     else if (activePanel === "zonetracker") activePanel = "zonetracker";
@@ -26955,5 +26962,6 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 <script src="space-backdrop.js?v=20261228ct2"></script>
 <script src="scroll-transition.js?v=20261228ct2"></script>
 <script src="welcome-screen.js?v=20261228ct2"></script>
+<script src="assistant.js?v=20261228ai1" data-page="Dashboards"></script>
 </body>
 </html>

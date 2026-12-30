@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
   <script src="../region-mix.js?v=20261228ct2"></script>
-  <script src="auth.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261230kh1"></script>
   <script src="data-store.js?v=20261228ct2"></script>
   <script src="region-form.js?v=20261226reg1"></script>
   <script src="space-scene.js?v=20261228ct2"></script>
@@ -370,7 +370,7 @@
           return `<button type="button" class="planet" data-region="${esc(id)}"><span class="disc" style="${paint}"></span>
             <span class="tag"><b>${esc(info.city)}</b><small>${esc(info.label)}, ${(row.slots || []).length} files, ${ago(row.at)}</small>${row.live ? '<span class="on">Live for viewers</span>' : ""}</span></button>`;
         }).join("");
-        $("merge-btn").hidden = ids.length < 2;
+        $("merge-btn").hidden = ids.length < 2 || !Auth.canMerge(user);
         $("add-btn").hidden = !(user && user.role === "admin");
         placeLabels();
       }
@@ -380,7 +380,7 @@
         $("pick-title").textContent = first ? `Merge ${Auth.regionInfo(first).city} with` : picking ? "Merge two regions" : (name ? `${name}, choose a region` : "Choose a region");
         $("pick-sub").textContent = first
           ? "Choose the second planet. Both regions will open in one dashboard."
-          : picking ? "Choose the first planet." : ids.length > 1 ? "Click a planet to see its numbers. Drag one onto another to merge them." : "Click the planet to see its numbers.";
+          : picking ? "Choose the first planet." : ids.length > 1 ? `Click a planet to see its numbers.${Auth.canMerge(user) ? " Drag one onto another to merge them." : ""}` : "Click the planet to see its numbers.";
         $("merge-btn").textContent = picking ? "Cancel merge" : "Merge two regions";
         document.querySelectorAll(".planet").forEach((el) => el.classList.toggle("is-first", el.dataset.region === first));
       }
@@ -415,7 +415,7 @@
         const n = (v) => Number(v || 0).toLocaleString("en-US");
         const slots = new Set((meta && meta.slots) || []);
         const others = ids.filter((x) => x !== id);
-        const canMerge = !merged && others.length > 0;
+        const canMerge = !merged && others.length > 0 && Auth.canMerge();
         const empty = meta && !slots.size;
         box.innerHTML = `
           <h2>${esc(info.city)}</h2>

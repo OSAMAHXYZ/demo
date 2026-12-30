@@ -8,9 +8,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Tajawal:wght@500;700&display=swap" rel="stylesheet" />
   <script src="../region-mix.js?v=20261228ct2"></script>
-  <script src="auth.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261230kh1"></script>
   <script src="region-form.js?v=20261226reg1"></script>
   <script src="space-scene.js?v=20261228ct2"></script>
+  <script src="assistant.js?v=20261230kh1" data-manual></script>
+  <script src="control-views.js?v=20261230kh1"></script>
   <style>
     :root {
       --void: #04060c; --hull: rgba(9, 13, 23, .8); --hull-solid: #0b101c; --line: rgba(226, 220, 212, .15);
@@ -77,36 +79,10 @@
     .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px; scrollbar-width: thin; overscroll-behavior: contain; }
 
-    .msg { margin: 0 0 18px; overflow-wrap: anywhere; }
-    .msg.me { width: fit-content; max-width: 88%; margin-left: auto; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: rgba(244, 239, 232, .12); white-space: pre-wrap; }
-    .msg.bad { color: var(--bad); }
-    .msg p { margin: 0 0 10px; } .msg p:last-child { margin: 0; }
-    .msg ul, .msg ol { margin: 0 0 10px; padding-inline-start: 20px; }
-    .msg h3 { margin: 14px 0 6px; font: 600 16px/1.3 var(--display); }
-    .msg code { padding: 1px 5px; border-radius: 5px; background: rgba(244, 239, 232, .1); font-size: 13px; }
-    .msg .tbl { overflow-x: auto; margin: 0 0 10px; }
-    .msg table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    .msg th, .msg td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: start; }
-    .msg th { color: var(--dust); font-size: 13px; }
-    .now { display: flex; align-items: center; gap: 10px; color: var(--dust); }
-    .now::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--star); animation: spin 1s linear infinite; }
-    @keyframes spin { to { transform: rotate(1turn); } }
-    .after { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
-    .after .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
-    .ask-ok { margin: 0 0 18px; padding: 14px 16px; border: 1px solid rgba(244, 239, 232, .3); border-radius: 14px; }
-    .ask-ok b { display: block; } .ask-ok p { margin: 4px 0 12px; color: var(--dust); white-space: pre-line; }
-    .ask-ok .btn { min-height: 40px; }
-    .hello h2, .key h2 { margin: 0 0 6px; font: 600 22px/1.2 var(--display); letter-spacing: -.02em; }
-    .hello p, .key p { margin: 0 0 14px; color: var(--dust); }
-    .hello button { display: block; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: start; font-weight: 600; cursor: pointer; }
-    .hello button:hover { color: #fff; background: rgba(244, 239, 232, .05); }
-    .key a { color: var(--star); }
-    .key input, .gate input { width: 100%; height: 46px; margin: 6px 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); }
+    #ai { flex: 1; min-height: 0; display: block; }
+    .hello h2 { margin: 0 0 6px; font: 600 22px/1.2 var(--display); letter-spacing: -.02em; }
+    .hello p { margin: 0 0 14px; color: var(--dust); }
     .err { min-height: 22px; margin: 8px 0 0 !important; color: var(--bad) !important; font-weight: 600; }
-    .write { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
-    .write textarea { flex: 1; min-height: 46px; max-height: 160px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); resize: none; line-height: 1.5; }
-    .foot { padding: 0 16px 12px; color: var(--dust); font-size: 13px; }
-    .foot button { padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
 
     .board { padding: 14px 0; border-top: 1px solid var(--line); }
     .board:first-child { border: 0; padding-top: 0; }
@@ -118,6 +94,7 @@
     .board input { width: 18px; height: 18px; accent-color: var(--toyota); }
 
     .gate, .rg-modal { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 24px; background: rgba(2, 3, 7, .78); }
+    .gate input { width: 100%; height: 46px; margin: 6px 0 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(3, 5, 10, .6); }
     .gate form, .rg-form { width: min(400px, 100%); padding: 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--hull-solid); }
     .gate h2 { margin: 0 0 6px; font: 600 24px/1.2 var(--display); }
     .gate p { margin: 0 0 14px; color: var(--dust); }
@@ -150,23 +127,32 @@
       .pick { position: relative; left: auto; right: auto; bottom: auto; margin-top: calc(62svh - 96px); padding: 16px 18px 24px; background: var(--void); }
       .pick .acts { margin-left: 0; }
       .side { position: relative; inset: auto; width: auto; min-height: 78svh; border-left: 0; border-top: 1px solid var(--line); }
-      .side .scroll { max-height: 66svh; min-height: 300px; }
+      .side .scroll, #ai { height: 66svh; min-height: 300px; flex: none; }
       .no-gl #planets { position: static; height: auto; padding: 30px 24px 60px; }
       .no-gl .pick { margin-top: 0; }
     }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .now::before { animation-duration: 3s; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
   </style>
+  <link rel="stylesheet" href="control-views.css?v=20261230kh1" />
 </head>
-<body>
+<body data-view="summary">
+  <header class="bar">
+    <h1>Control room</h1>
+    <nav class="views" aria-label="Control room">
+      <a href="#summary" data-view="summary">Summary</a><a href="#matching" data-view="matching">Car matching</a><a href="#users" data-view="users">Users</a><a href="#planets" data-view="planets">Planets</a>
+    </nav>
+    <nav class="tools" aria-label="Actions"><button type="button" class="link" id="ask-btn" aria-pressed="false">Assistant</button><button type="button" class="link" id="add-btn">Add region</button><button type="button" class="link" id="out-btn">Sign out</button></nav>
+  </header>
   <main class="stage" id="stage">
     <canvas id="space" aria-hidden="true"></canvas>
     <div id="planets"></div>
     <header class="top">
-      <div><h1>Control room</h1><p id="lead">Loading the regions</p></div>
-      <nav aria-label="Pages"><button type="button" class="link" id="add-btn">Add region</button><button type="button" class="link" id="out-btn">Sign out</button></nav>
+      <p id="lead">Loading the regions</p>
     </header>
     <section class="pick" id="pick" aria-live="polite"></section>
   </main>
+
+  <main class="page" id="page"></main>
 
   <aside class="side">
     <div class="tabs" role="tablist">
@@ -175,13 +161,7 @@
       <button type="button" class="new" id="new-btn" hidden>New chat</button>
     </div>
     <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai">
-      <div class="scroll" id="chat"></div>
-      <form class="write" id="write" hidden>
-        <label class="sr" for="text">Message to the assistant</label>
-        <textarea id="text" rows="1" dir="auto" placeholder="Ask, or say what to change"></textarea>
-        <button class="btn primary" id="send" type="submit">Send</button>
-      </form>
-      <div class="foot" id="ai-foot" hidden></div>
+      <div id="ai"></div>
     </section>
     <section class="pane" id="pane-boards" role="tabpanel" aria-labelledby="tab-boards" hidden><div class="scroll" id="boards"></div></section>
   </aside>
@@ -214,6 +194,7 @@
       let chosen = [];                 // region ids chosen on the sky
       let working = "";                // what is running now, for the buttons
       let notice = "";
+      let talking = false;             // a conversation is open
 
       /* ---------- server ---------- */
 
@@ -237,6 +218,7 @@
           $("gate").hidden = true;
           $("gate-pw").value = "";
           refresh(true);
+          helper.restart();
         } catch (err) { $("gate-err").textContent = err.message; }
       });
 
@@ -428,16 +410,7 @@
         chosen = m.regions.slice();
       });
       const splitRegions = (id) => run("split", async () => { await api("POST", "/api/report-control/separate", { id }); await refresh(); chosen = []; });
-      async function download(id) {
-        const res = await fetch(`/api/report-control/file/${encodeURIComponent(id)}`, { cache: "no-store", headers: { "x-control-token": Auth.controlToken() } });
-        if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "The file could not be made."); }
-        const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "");
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(await res.blob());
-        a.download = name ? name[1] : "Merged.xlsx";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      }
+      const download = ReportSheetAssistant.download;
       function openRegion(id) { Auth.setWorkRegion(id); location.href = "index.html"; }
       const boardUrl = (id) => `boards.html?id=${encodeURIComponent(id)}`;
 
@@ -509,7 +482,7 @@
         const b = e.target.closest("[data-act]"); if (!b) return;
         const id = b.closest("[data-board]").dataset.board;
         const row = state.boards.find((x) => x.id === id);
-        if (b.dataset.act === "edit") { tab("ai"); $("text").value = `Edit the dashboard "${row.title}": `; $("text").focus(); return; }
+        if (b.dataset.act === "edit") { tab("ai"); helper.fill(`Edit the dashboard "${row.title}": `); return; }
         if (b.dataset.act === "delete" && b.dataset.sure !== "1") {
           b.dataset.sure = "1"; b.textContent = "Delete for good"; b.style.color = "var(--bad)";
           setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Delete"; b.style.color = ""; } }, 5000);
@@ -525,161 +498,35 @@
 
       /* ---------- assistant ---------- */
 
-      let talk = ""; let stopper = null;
-      const chat = $("chat");
-      const toEnd = () => { chat.scrollTop = chat.scrollHeight; };
-      function add(html, cls) { const el = document.createElement("div"); el.className = cls; el.innerHTML = html; chat.appendChild(el); toEnd(); return el; }
-
-      /** Small Markdown: paragraphs, lists, tables, bold, italic, code. The text is escaped first. */
-      function markdown(text) {
-        const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
-        const out = []; const lines = String(text).split("\n"); let i = 0;
-        const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
-        while (i < lines.length) {
-          const l = lines[i];
-          if (!l.trim()) { i += 1; continue; }
-          if (/^\s*\|/.test(l) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] || "") && /-/.test(lines[i + 1] || "")) {
-            const head = cells(l); i += 2; const rows = [];
-            while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(cells(lines[i])); i += 1; }
-            out.push(`<div class="tbl"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
-            continue;
-          }
-          const mark = /^\s*(?:[-*•]|(\d+)[.)])\s+/;
-          if (mark.test(l)) {
-            const tag = mark.exec(l)[1] ? "ol" : "ul"; const items = [];
-            while (i < lines.length && mark.test(lines[i])) { items.push(`<li dir="auto">${inline(lines[i].replace(mark, ""))}</li>`); i += 1; }
-            out.push(`<${tag} dir="auto">${items.join("")}</${tag}>`);
-            continue;
-          }
-          if (/^#{1,4}\s/.test(l)) { out.push(`<h3 dir="auto">${inline(l.replace(/^#+\s/, ""))}</h3>`); i += 1; continue; }
-          const para = [];
-          while (i < lines.length && lines[i].trim() && !mark.test(lines[i]) && !/^\s*\||^#{1,4}\s/.test(lines[i])) { para.push(inline(lines[i])); i += 1; }
-          if (!para.length) { para.push(inline(l)); i += 1; }
-          out.push(`<p dir="auto">${para.join("<br>")}</p>`);
-        }
-        return out.join("");
-      }
-
-      function paintAi(again) {
-        const on = state.ai.connected;
-        $("write").hidden = !on;
-        $("ai-foot").hidden = !on;
-        $("ai-foot").innerHTML = `${state.ai.usedToday} of ${state.ai.limit} AI calls used today.${state.ai.from === "page" ? ' <button type="button" id="key-off">Disconnect</button>' : ""}`;
-        const off = $("key-off");
-        if (off) off.onclick = async () => { await api("POST", "/api/report-control/ai/key", { key: "" }).catch(() => {}); newChat(); refresh(false, null, true); };
-        if (chat.childElementCount && !again) return;
-        chat.innerHTML = "";
-        if (on) {
-          add(`<h2>Ask about any region</h2><p>I read the pushed files, merge planets, and add or edit dashboards. English or Arabic.</p>
-            ${["How many cars were delivered this month in each region?", "Merge all planets and give me one file", "Add a dashboard with deliveries, open pro-forma and back orders this month", "كم عدد طلبات الباك أوردر غير المؤكدة حسب الموديل؟"].map((s) => `<button type="button" dir="auto" data-say>${esc(s)}</button>`).join("")}`, "hello");
-        } else {
-          const el = add(`<h2>Connect the AI</h2><p>The assistant is Claude, by Anthropic. It needs an API key, which is billed to your Anthropic account by use.</p>
-            <p>Create the key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>, then paste it here. It is saved on this server only and is never shown again.</p>
-            <p>To answer, the assistant sends parts of the Excel data to Anthropic. Customer names, phone numbers and IDs are removed first.</p>
-            <form id="key-form"><label for="key">API key</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-" required /><button class="btn primary" type="submit">Connect</button><p class="err" id="key-err" role="alert"></p></form>`, "key");
-          el.querySelector("form").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const b = e.target.querySelector("button"); b.disabled = true; $("key-err").textContent = "";
-            try { await api("POST", "/api/report-control/ai/key", { key: $("key").value }); await refresh(false, null, true); $("text").focus(); } catch (err) { $("key-err").textContent = err.message; b.disabled = false; }
-          });
-        }
-        chat.scrollTop = 0;
-      }
-      function newChat() { if (stopper) stopper.abort(); talk = ""; chat.innerHTML = ""; $("new-btn").hidden = true; paintAi(true); }
-      $("new-btn").addEventListener("click", newChat);
-
-      function buttons(list) {
-        const seen = new Set();
-        const html = list.map((u) => {
-          let h = "";
-          if (u.open && u.open.board) h += `<a class="btn" href="${boardUrl(u.open.board)}">Open ${esc(u.open.title)}</a>`;
-          if (u.open && u.open.region) h += `<button type="button" class="btn" data-open="${esc(u.open.region)}">Open ${esc(u.open.title)}</button>`;
-          if (u.file) h += `<button type="button" class="btn" data-file="${esc(u.file.id)}">Download one file</button>`;
-          return h;
-        }).filter((h) => h && !seen.has(h) && seen.add(h)).join("");
-        if (html) add(html, "after");
-        list.filter((u) => u.confirm).forEach((u) => add(`<b>${esc(u.confirm.title)}</b><p>${esc(u.confirm.detail)}</p><button type="button" class="btn primary" data-yes="${esc(u.confirm.id)}">Confirm</button> <button type="button" class="btn" data-no="${esc(u.confirm.id)}">Cancel</button>`, "ask-ok"));
-      }
-
-      async function ask(text) {
-        if (stopper || !text.trim()) return;
-        const hello = chat.querySelector(".hello"); if (hello) hello.remove();
-        add(esc(text), "msg me").dir = "auto";
-        const now = add("Thinking", "now"); now.setAttribute("role", "status");
-        stopper = new AbortController();
-        $("send").textContent = "Stop"; $("send").classList.remove("primary"); $("new-btn").hidden = false;
-        const ui = []; let done = false; let touched = null;
-        const line = (o) => {
-          if (o.talk) { if (o.forgot) add("The server was restarted, so the assistant does not remember the earlier messages.", "msg"); talk = o.talk; chat.appendChild(now); }
-          if (o.step) { now.textContent = o.step; }
-          if (o.ui) { ui.push(o.ui); if (o.ui.merged || o.ui.separated || o.ui.boards) { touched = true; refresh(false, o.ui.merged ? RegionMix.parts(o.ui.merged) : null).then(() => { chosen = o.ui.merged ? RegionMix.parts(o.ui.merged) : o.ui.separated ? [] : chosen; paintPick(); }); } }
-          if (o.answer) { done = true; now.remove(); add(markdown(o.answer), "msg"); if (o.long) add("This chat is long. A new chat answers faster and costs less.", "foot"); }
-          if (o.error) { done = true; now.remove(); add(esc(o.error), "msg bad"); if (o.key) { refresh(false); } }
-        };
-        try {
-          const res = await fetch("/api/report-control/ai", { method: "POST", signal: stopper.signal, headers: { "Content-Type": "application/json", "x-control-token": Auth.controlToken() }, body: JSON.stringify({ message: text, talk, chosen: chosen.map(cityOf) }) });
-          if (!res.ok) { const d = await res.json().catch(() => ({})); if (d.signIn) askPassword(); throw new Error(d.error || "The server did not answer."); }
-          if (!/ndjson/i.test(res.headers.get("content-type") || "")) {
-            // Something in front of the server (firewall, host, another program) answered with its own web page.
-            const page = await res.text();
-            const pick = new DOMParser().parseFromString(page, "text/html");
-            const words = [pick.title, pick.body ? pick.body.textContent : ""].join(". ").replace(/\s+/g, " ").trim().slice(0, 220);
-            throw new Error(`${location.host} answered with a web page instead of the assistant (${res.status}${res.redirected ? `, sent on to ${res.url}` : ""}). The page says: "${words || "nothing"}"`);
-          }
-          const reader = res.body.getReader(); const dec = new TextDecoder(); let rest = "";
-          for (;;) {
-            const { value, done: end } = await reader.read();
-            rest += end ? dec.decode() : dec.decode(value, { stream: true });
-            const parts = rest.split("\n"); rest = parts.pop();
-            parts.filter(Boolean).forEach((p) => line(JSON.parse(p)));
-            if (end) break;
-          }
-          if (!done) throw new Error("The connection was lost before the answer came. Ask again.");
-        } catch (e) {
-          now.remove();
-          add(e.name === "AbortError" ? "Stopped." : esc(e.message === "Failed to fetch" ? "The server did not answer. Check that it is running." : e.message), "msg bad");
-        }
-        now.remove();
-        buttons(ui);
-        stopper = null;
-        $("send").textContent = "Send"; $("send").classList.add("primary");
-        if (!touched) refresh();
-        toEnd();
-      }
-
-      chat.addEventListener("click", async (e) => {
-        const b = e.target.closest("button"); if (!b) return;
-        const d = b.dataset;
-        if (d.say != null) ask(b.textContent);
-        else if (d.open) openRegion(d.open);
-        else if (d.file) { b.disabled = true; const t = b.textContent; b.textContent = "Preparing the file"; try { await download(d.file); } catch (err) { add(esc(err.message), "msg bad"); } b.textContent = t; b.disabled = false; }
-        else if (d.yes || d.no) {
-          const card = b.closest(".ask-ok");
-          card.querySelectorAll("button").forEach((x) => { x.disabled = true; });
-          try {
-            const r = await api("POST", "/api/report-control/ai/confirm", { id: d.yes || d.no, yes: !!d.yes });
-            card.innerHTML = `<b>${r.done ? "Done" : "Cancelled"}</b><p style="margin-bottom:0">${esc(r.message)}</p>`;
-          } catch (err) { card.innerHTML = `<b>Not changed</b><p style="margin-bottom:0">${esc(err.message)}</p>`; }
-          refresh();
-        }
+      const helper = ReportSheetAssistant.mount({
+        into: $("ai"),
+        page: () => views.page() || { name: "Control room", chosen: chosen.map(cityOf) },
+        openRegion(id, panel) { Auth.setWorkRegion(id); location.href = `index.html${panel ? `#panel=${panel}` : ""}`; },
+        onTalk(on) { talking = on; $("new-btn").hidden = !on || $("pane-ai").hidden; },
+        onChange(ui) {
+          if (ui.signedIn) $("gate").hidden = true;
+          const parts = ui.merged ? RegionMix.parts(ui.merged) : null;
+          views.stale();
+          refresh(false, parts).then(() => { if (!state) return; chosen = parts || (ui.separated ? [] : chosen); paintPick(); });
+        },
       });
-      const box = $("text");
-      const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(160, box.scrollHeight + 2)}px`; };
-      box.addEventListener("input", grow);
-      box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!stopper) $("write").requestSubmit(); } });
-      $("write").addEventListener("submit", (e) => {
-        e.preventDefault();
-        if (stopper) { stopper.abort(); return; }
-        const t = box.value; if (!t.trim()) return;
-        box.value = ""; grow(); ask(t);
-      });
+      $("new-btn").addEventListener("click", () => helper.fresh());
 
       function tab(which) {
         ["ai", "boards"].forEach((k) => { $(`tab-${k}`).setAttribute("aria-selected", String(k === which)); $(`pane-${k}`).hidden = k !== which; });
-        $("new-btn").hidden = which !== "ai" || !chat.querySelector(".msg");
+        $("new-btn").hidden = which !== "ai" || !talking;
       }
       $("tab-ai").addEventListener("click", () => tab("ai"));
       $("tab-boards").addEventListener("click", () => tab("boards"));
+
+      /* ---------- summary, car matching, users (control-views.js) ---------- */
+
+      const views = ControlViews.mount({
+        into: $("page"), api, esc, num, ago, Auth, SpaceScene: window.SpaceScene,
+        state: () => state,
+        openRegion, push(id) { Auth.setWorkRegion(id); location.href = "admin.html"; },
+        onView(name) { if (name === "planets" && state) { paintSky(); paintPick(); } },
+      });
 
       /* ---------- the rest ---------- */
 
@@ -701,19 +548,20 @@
       document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
         if (!$("rg-modal").hidden) $("rg-modal").querySelector("[data-rg-cancel]").click();
-        else if (chosen.length && document.activeElement !== box) { chosen = []; paintPick(); }
+        else if (document.body.dataset.view === "planets" && chosen.length && document.activeElement !== $("ai")) { chosen = []; paintPick(); }
       });
       let sized = 0;
       addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (state) { paintSky(); paintPick(); } }, 120); });
 
       let shape = "";
-      async function refresh(boot, relink, ai) {
+      async function refresh(boot, relink) {
         try { state = await api("GET", "/api/report-control/state"); } catch (e) { if ($("gate").hidden) $("lead").textContent = `${e.message} Reload the page to try again.`; return; }
         const known = state.regions.map((r) => r.id);
         chosen = chosen.filter((id) => known.includes(id));
+        views.update();
         const now = JSON.stringify([state.regions, state.merges.map((m) => m.regions)]);
         if (now !== shape || relink) { shape = now; paintSky(relink); }
-        paintPick(); paintBoards(); paintAi(ai);
+        paintPick(); paintBoards();
         if (state.merges.some((m) => m.building)) setTimeout(() => refresh(), 4000);
       }
       Auth.fetchRegion().finally(() => { if (Auth.controlToken()) refresh(true); else askPassword(); });

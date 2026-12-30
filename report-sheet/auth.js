@@ -1,6 +1,7 @@
 /**
  * Report Sheet login — Khayri is admin.
- * Viewers (Mohammed, Ziyad, and anyone Khayri adds) get dashboards per region.
+ * Everyone else is added by Khayri (Control room, Users) with a password, the regions and dashboards he can see,
+ * and whether he may merge regions. The server checks the password and gives a token; no password is kept here.
  */
 (function (global) {
   const SESSION_KEY = "report_sheet_session_v1";
@@ -10,6 +11,7 @@
   const API_AUTH = "/api/report-sheet/auth";
   const REGION_KEY = "report_sheet_region_v1";
   const WORK_REGION_KEY = "report_sheet_work_region_v1";
+  const USER_TOKEN_KEY = "report_sheet_user_token_v1";
   const API_REGION = "/api/report-sheet/region";
   const REGION_CATALOG_KEY = "report_sheet_region_catalog_v1";
 
@@ -121,46 +123,36 @@
     {
       id: "khayri",
       username: "khayri",
-      password: "khayri",
       name: "Khayri",
       role: "admin",
       title: "Admin · Full access",
       initial: "K",
-    },
-    {
-      id: "mohammed",
-      username: "mohammed",
-      password: "mohammed",
-      name: "Mohammed Alghamdi",
-      role: "viewer",
-      title: "Viewer",
-      initial: "M",
-    },
-    {
-      id: "ziyad",
-      username: "ziyad",
-      password: "ziyad",
-      name: "Ziyad Al Ghamdi",
-      role: "viewer",
-      title: "Viewer",
-      initial: "Z",
     },
   ];
 
   const VIEW_IDS = new Set(DASHBOARDS.map((d) => d.id));
   const PUSH_IDS = new Set(PUSH_AREAS.map((d) => d.id));
 
+  /** Older versions kept passwords in this list. They are dropped when it is read or saved. */
+  function cleanUsers(list) {
+    return (Array.isArray(list) ? list : []).filter((u) => u && u.id && u.id !== "khayri").map((u) => {
+      const row = Object.assign({}, u);
+      delete row.password;
+      return row;
+    });
+  }
+
   function readExtraUsers() {
     try {
       const raw = JSON.parse(localStorage.getItem(EXTRA_USERS_KEY) || "[]");
-      return Array.isArray(raw) ? raw.filter((u) => u && u.id && u.id !== "khayri") : [];
+      return cleanUsers(raw);
     } catch {
       return [];
     }
   }
 
   function writeExtraUsers(list) {
-    const next = (Array.isArray(list) ? list : []).filter((u) => u && u.id && u.id !== "khayri");
+    const next = cleanUsers(list);
     try { localStorage.setItem(EXTRA_USERS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
     return next;
   }
@@ -215,48 +207,72 @@
     localStorage.removeItem(SESSION_KEY);
   }
 
-  function findUser(username) {
-    const key = String(username || "").trim().toLowerCase();
-    return allUsers().find((u) => u.username === key || u.id === key) || null;
-  }
-
   function current() {
     const session = readSession();
     if (!session || !session.userId) return null;
+    // A user without a token signed in before passwords were checked on the server, so he signs in once more.
+    if (session.userId !== "khayri" && !userToken()) return null;
     const user = allUsers().find((u) => u.id === session.userId);
     return publicUser(user);
   }
 
+  function userToken() {
+    try { return sessionStorage.getItem(USER_TOKEN_KEY) || localStorage.getItem(USER_TOKEN_KEY) || ""; } catch { return ""; }
+  }
+  function writeUserToken(token, remember) {
+    try {
+      sessionStorage.removeItem(USER_TOKEN_KEY);
+      localStorage.removeItem(USER_TOKEN_KEY);
+      if (token) (remember ? localStorage : sessionStorage).setItem(USER_TOKEN_KEY, token);
+    } catch { /* ignore */ }
+  }
+  /** Every request of these pages says who is asking, so the server can check it. */
+  const plainFetch = global.fetch ? global.fetch.bind(global) : null;
+  if (plainFetch) {
+    global.fetch = function (input, init) {
+      if (typeof input !== "string" || !/^(\/|\.\.\/)api\//.test(input)) return plainFetch(input, init);
+      const headers = new Headers((init && init.headers) || {});
+      const user = userToken();
+      const admin = controlToken();
+      if (user && !headers.has("x-user-token")) headers.set("x-user-token", user);
+      if (admin && !headers.has("x-control-token")) headers.set("x-control-token", admin);
+      return plainFetch(input, Object.assign({}, init, { headers })).then((res) => {
+        // A merged view needs a valid sign-in on the server.
+        if (res.status === 401 && /[?&]region=mix_/.test(input)) {
+          if (admin || !user) location.replace("control.html"); else logout();
+        }
+        return res;
+      });
+    };
+  }
+
   async function login(username, password, remember) {
     const given = String(password || "");
+    let res;
     try {
-      const res = await fetch(API_AUTH, {
+      res = await fetch(API_AUTH, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password: given }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.user && data.user.id) {
-        const extras = readExtraUsers().filter((u) => u.id !== data.user.id);
-        if (data.user.role !== "admin") {
-          extras.push(Object.assign({}, data.user, { password: given, role: "viewer" }));
-          writeExtraUsers(extras);
-        }
-        if (data.viewerAccess) writeAccess(data.viewerAccess);
-        if (data.user.role === "admin") await controlSession(given, !!remember).catch(() => {});
-        writeSession({ id: data.user.id }, !!remember);
-        return publicUser(Object.assign({ role: data.user.role || "viewer" }, data.user));
-      }
-      if (res.status === 401) throw new Error(data.error || "Username or password is incorrect.");
-    } catch (err) {
-      if (err && /incorrect/i.test(String(err.message || ""))) throw err;
+    } catch {
+      throw new Error("The server did not answer. Check the connection and try again.");
     }
-    const user = findUser(username);
-    if (!user || String(user.password || "") !== given) {
-      throw new Error("Username or password is incorrect.");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.user || !data.user.id) throw new Error(data.error || "Sign in did not work. Try again.");
+    dropTokens();
+    if (data.user.role === "admin") await controlSession(given, !!remember);
+    else {
+      writeExtraUsers([Object.assign({}, data.user, { role: "viewer" })]);
+      writeUserToken(data.token, !!remember);
+      writeAccess(data.viewerAccess);
     }
-    writeSession(user, !!remember);
-    return publicUser(user);
+    writeSession({ id: data.user.id }, !!remember);
+    return publicUser(data.user);
+  }
+  function dropTokens() {
+    writeUserToken("");
+    try { sessionStorage.removeItem(CONTROL_KEY); localStorage.removeItem(CONTROL_KEY); } catch { /* ignore */ }
   }
 
   /* The control room (merged file, AI, changes) needs a token that the server gives for Khayri's password. */
@@ -278,7 +294,7 @@
   }
 
   function logout() {
-    try { sessionStorage.removeItem(CONTROL_KEY); localStorage.removeItem(CONTROL_KEY); } catch { /* ignore */ }
+    dropTokens();
     clearSession();
     clearWorkRegion();
     location.replace("login.html");
@@ -323,7 +339,13 @@
   function regionAllowed(id, user) {
     const allowed = allowedRegions(user);
     const parts = mixParts(id);
-    return parts.length ? parts.every((part) => allowed.indexOf(part) >= 0) : allowed.indexOf(id) >= 0;
+    return parts.length ? canMerge(user) && parts.every((part) => allowed.indexOf(part) >= 0) : allowed.indexOf(id) >= 0;
+  }
+  /** Khayri chooses who may merge regions. */
+  function canMerge(user) {
+    const who = user || current();
+    if (!who) return false;
+    return who.role === "admin" || !!(readAccess()[who.id] || {}).merge;
   }
 
   function readRegion() {
@@ -518,6 +540,7 @@
   function emptyUserAccess() {
     return {
       regions: [],
+      merge: false,
       view: [],
       push: [],
       esal: { view: [], push: [] },
@@ -580,7 +603,7 @@
         if (jubail.view.length || jubail.push.length) regions.push("jubail");
         if (!regions.length && hasLegacy) regions = ["esal", "jubail"];
       }
-      const next = { regions, view, push, esal, jubail };
+      const next = { regions, view, push, esal, jubail, merge: row.merge === true };
       regionIds().forEach((rid) => {
         if (rid === "esal" || rid === "jubail") return;
         next[rid] = sanitizeAccessBlock(row[rid]);
@@ -612,8 +635,14 @@
   }
 
   async function fetchAccess() {
+    const who = current();
+    if (!who) return readAccess();
     try {
       const res = await fetch(API_ACCESS, { cache: "no-store" });
+      if (res.status === 401 && who.role !== "admin") {   // removed, stopped, or a new password
+        logout();
+        return emptyAccess();
+      }
       if (!res.ok) throw new Error("Could not load access");
       const data = await res.json();
       if (Array.isArray(data.users)) writeExtraUsers(data.users);
@@ -623,10 +652,9 @@
     }
   }
 
-  async function saveAccess(access, users) {
+  async function saveAccess(access) {
     const payload = sanitizeAccess(access);
     const body = { viewerAccess: payload };
-    if (users) body.users = users;
     const res = await fetch(API_ACCESS, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -806,6 +834,7 @@
     controlToken,
     controlSession,
     regionAllowed,
+    canMerge,
     fetchRegion,
     switchRegion,
     readWorkRegion,

@@ -13,6 +13,7 @@ const path = require('path');
 const crypto = require('crypto');
 const Data = require('./region-data');
 const RegionMix = require('./region-mix');
+const CarMatch = require('./car-match');
 
 const TOKEN_DAYS = 30;
 const DAILY_LIMIT = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 300);
@@ -33,6 +34,14 @@ function loadEnv(file) {
 const say = (status, message) => Object.assign(new Error(message), { status });
 const low = (s) => String(s == null ? '' : s).trim().replace(/\s+/g, ' ').toLowerCase();
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** The built-in dashboards (index.html) and what each one is for. */
+const BUILT_IN = {
+  summary: 'Summary: delivered and pro-forma against target per channel', salesreport: 'Sales Dashboard: targets, delivery and pro-forma per employee', gec: 'GEC Dashboard: visitors, leads and promoters',
+  plantracker: 'Plan Tracker: allocation plan against cars received', zonetracker: 'Zone Tracker: cars per zone and movements', ytdsales: 'YTD Sales: every month of the year per advisor',
+  contact: 'Contact Performance', lexus: 'Lexus Tracker: Lexus B2C orders', b2c: 'B2C Tracker: Toyota B2C orders', bodashboard: 'BO Dashboard: back orders, ageing, confirmation',
+  boerrors: 'BO Errors: orders that break the entry rules', boallocstock: 'Allocation: confirmed back orders matched with stock', reservedvehicles: 'Reserved Vehicles Tracker'
+};
 
 /* ---------- dashboards: checking a definition ---------- */
 
@@ -88,12 +97,15 @@ exports.mount = function mount(app, ctx) {
   };
 
   // Pushed files, users and settings are data. The pages read them through the API, never as files.
-  app.use(['/report-sheet-data', '/data-backups', '/backups'], (_req, res) => res.status(404).send('Not found'));
+  app.use(['/report-sheet-data', '/data-backups', '/backups', '/controller-users.json', '/.env'], (_req, res) => res.status(404).send('Not found'));
 
   /* ---------- who is asking ---------- */
 
   let secretText = '';
   function secret() {
+    // On a host that starts empty after every deploy, the key in the settings keeps the sign-ins valid.
+    const fixed = process.env.CONTROL_SECRET || process.env.ANTHROPIC_API_KEY;
+    if (fixed) return crypto.createHash('sha256').update(`control:${fixed}`).digest('hex');
     if (!secretText) {
       try { secretText = fs.readFileSync(path.join(home, 'secret'), 'utf8').trim(); } catch { /* first start */ }
       if (secretText.length < 32) { secretText = crypto.randomBytes(32).toString('hex'); write('secret', secretText); }
@@ -121,16 +133,31 @@ exports.mount = function mount(app, ctx) {
     }
   };
 
+  /* Everyone else signs in with the name and password that Khayri gave them. The token ends when he changes the password, or removes or stops the user. */
+  const userSeal = (body, user) => crypto.createHmac('sha256', secret() + user.pass).update(body).digest('base64url');
+  function userToken(user) {
+    const body = Buffer.from(JSON.stringify({ user: user.id, until: Date.now() + TOKEN_DAYS * 86400000 })).toString('base64url');
+    return `${body}.${userSeal(body, user)}`;
+  }
+  function userOf(req) {
+    const [body, sign] = String(req.get('x-user-token') || '').split('.');
+    if (!body || !sign) return null;
+    try {
+      const claim = JSON.parse(Buffer.from(body, 'base64url'));
+      const user = claim.until > Date.now() ? ctx.people.find(String(claim.user)) : null;
+      return user && user.active !== false && same(sign, userSeal(body, user)) ? user : null;
+    } catch { return null; }
+  }
+  // Counted per username: behind a host's proxy a whole office can share one address.
+  const tryKey = (req) => `${req.ip || ''}|${low(req.body && req.body.username).slice(0, 60)}`;
+  const recentTries = (req) => (tries.get(tryKey(req)) || []).filter((t) => Date.now() - t < 600000);
+  const blocked = (req) => recentTries(req).length >= 10;
+  const failed = (req) => { if (tries.size > 5000) tries.clear(); tries.set(tryKey(req), recentTries(req).concat(Date.now())); };
+
   app.post('/api/report-control/session', route((req) => {
-    const who = req.ip || '';
-    const recent = (tries.get(who) || []).filter((t) => Date.now() - t < 600000);
-    if (recent.length >= 10) throw say(429, 'Too many wrong passwords. Try again in 10 minutes.');
+    if (blocked(req)) throw say(429, 'Too many wrong passwords. Try again in 10 minutes.');
     const b = req.body || {};
-    if (low(b.username) !== ctx.admin.username || !same(b.password || '', password())) {
-      recent.push(Date.now()); tries.set(who, recent);
-      throw say(401, 'Password is incorrect.');
-    }
-    tries.delete(who);
+    if (low(b.username) !== ctx.admin.username || !same(b.password || '', password())) { failed(req); throw say(401, 'Password is incorrect.'); }
     const body = Buffer.from(JSON.stringify({ until: Date.now() + TOKEN_DAYS * 86400000 })).toString('base64url');
     return { token: `${body}.${seal(body)}` };
   }));
@@ -243,7 +270,7 @@ exports.mount = function mount(app, ctx) {
         return Object.assign(publicMerge(m), { building: stale });
       }),
       boards: boards().map(boardRow),
-      ai: { connected: !!apiKey(), from: process.env.ANTHROPIC_API_KEY ? 'server' : 'page', usedToday: usage().n, limit: DAILY_LIMIT }
+      ai: aiState()
     };
   }));
   app.post('/api/report-control/merge', adminOnly, route((req) => merge(Array.isArray(req.body && req.body.regions) ? req.body.regions : [])));
@@ -256,6 +283,51 @@ exports.mount = function mount(app, ctx) {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.sendFile(mergedFile(id), { dotfiles: 'allow' });
+  }));
+
+  /* ---------- summary of every region ---------- */
+
+  app.get('/api/report-control/summary', adminOnly, route(async () => ({ today: Data.today(), regions: await Data.ask('summary', { regions: forWorker(allRegions()) }) })));
+
+  /* ---------- users ---------- */
+
+  app.get('/api/report-control/people', adminOnly, route(() => ({ people: ctx.people.list(), ownPassword: !!process.env.CONTROL_PASSWORD })));
+  app.post('/api/report-control/people', adminOnly, route((req) => {
+    const saved = ctx.people.save(req.body || {});
+    if (typeof saved === 'string') throw say(400, saved);
+    return saved;
+  }));
+  app.delete('/api/report-control/people/:id', adminOnly, route((req) => {
+    if (!ctx.people.remove(String(req.params.id))) throw say(404, 'This user does not exist any more.');
+    return { removed: true };
+  }));
+
+  /* ---------- car matching between the regions (car-match.js) ---------- */
+
+  const matchRules = () => CarMatch.cleanRules(read('match-rules.json', CarMatch.DEFAULTS));
+  function forMatch() {
+    return allRegions().map(({ meta, ...r }) => Object.assign(r, { products: (Array.isArray(meta.allocationCatalog) ? meta.allocationCatalog : []).flatMap((s) => (s && Array.isArray(s.products) ? s.products : [])).map((p) => p && p.name).filter(Boolean) }));
+  }
+  let matched = { sign: '', job: null };
+  /** The same files and choices give the same answer, so it is counted once. */
+  function matching() {
+    const rows = forMatch(); const rules = matchRules();
+    const sign = hash(signOf(rows) + JSON.stringify([rules, Data.today(), rows.map((r) => [r.rtlAreas, r.stockAreas, r.products])]));
+    if (matched.sign !== sign) {
+      const job = Data.ask('match', { regions: rows, rules });
+      matched = { sign, job };
+      job.catch(() => { if (matched.job === job) matched = { sign: '', job: null }; });
+    }
+    return matched.job;
+  }
+  app.get('/api/report-control/match', adminOnly, route(() => matching()));
+  app.post('/api/report-control/match', adminOnly, route((req) => { write('match-rules.json', CarMatch.cleanRules(req.body)); return matching(); }));
+  app.get('/api/report-control/match/file', adminOnly, route(async (_req, res) => {
+    const out = await matching(); const city = Object.fromEntries(out.regions.map((r) => [r.id, r.city]));
+    const buf = await Data.ask('matchFile', { result: out, city });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Car matching ${out.today}.xlsx"`);
+    res.end(Buffer.from(buf));
   }));
 
   /* ---------- added dashboards ---------- */
@@ -357,11 +429,16 @@ exports.mount = function mount(app, ctx) {
     return hit;
   }
 
-  app.get('/api/report-boards', route((req) => ({ admin: isAdmin(req), boards: boards().filter((b) => b.shared || isAdmin(req)).map(boardRow) })));
-  app.get('/api/report-boards/:id', route(async (req) => {
+  const signedIn = (req, res, next) => (isAdmin(req) || userOf(req) ? next() : res.status(401).json({ error: 'Sign in again.', signIn: true }));
+  app.get('/api/report-boards', signedIn, route((req) => ({ admin: isAdmin(req), boards: boards().filter((b) => b.shared || isAdmin(req)).map(boardRow) })));
+  app.get('/api/report-boards/:id', signedIn, route(async (req) => {
     const b = boards().find((x) => x.id === req.params.id);
     if (!b || (!b.shared && !isAdmin(req))) throw say(404, 'This dashboard does not exist, or it is not shared with viewers.');
     const rows = regionsOf(String(req.query.view || ''));
+    if (!isAdmin(req)) {
+      const access = ctx.people.accessOf(userOf(req).id);
+      if (rows.some((r) => !access.regions.includes(r.id)) || (rows.length > 1 && !access.merge)) throw say(403, 'Khayri has not opened these regions for you.');
+    }
     return Object.assign(boardRow(b), { regions: rows.map((r) => ({ id: r.id, city: r.city, at: r.at })), widgets: await runBoard(b, rows) });
   }));
   app.post('/api/report-boards/:id/share', adminOnly, route((req) => { const b = findBoard(req.params.id); return boardRow(saveBoard(Object.assign({}, b, { shared: !!(req.body && req.body.shared) }))); }));
@@ -374,8 +451,30 @@ exports.mount = function mount(app, ctx) {
     if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY.trim();
     try { return fs.readFileSync(path.join(home, 'ai-key'), 'utf8').trim(); } catch { return ''; }
   }
+  /** true when a new deploy would delete the saved key: a cloud host without a storage volume. */
+  const forgets = () => !process.env.ANTHROPIC_API_KEY && !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID) && path.resolve(ctx.root) === path.resolve(ctx.appRoot);
+  const aiState = () => ({ connected: !!apiKey(), from: process.env.ANTHROPIC_API_KEY ? 'server' : 'page', forgets: forgets(), usedToday: usage().n, limit: DAILY_LIMIT });
   const usage = () => { const u = read('ai-usage.json', {}); return u.day === Data.today() ? u : { day: Data.today(), n: 0 }; };
   const headers = (key) => ({ 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' });
+
+  app.get('/api/report-control/ai/status', adminOnly, route(() => {
+    const rows = allRegions();
+    return Object.assign(aiState(), {
+      regions: rows.map((r) => ({ id: r.id, city: r.city, at: r.at, files: Object.keys(r.files).length })), of: ctx.slots.length,
+      ideas: ideas(rows)
+    });
+  }));
+  /** First questions that the pushed files can really answer. */
+  function ideas(rows) {
+    const has = (slot) => rows.some((r) => r.files[slot]);
+    return [
+      has('sales') && 'How are we doing against the targets this month?',
+      has('sales') && 'Who sold the most cars this month?',
+      has('backorder') && 'كم عدد طلبات الباك أوردر غير المؤكدة حسب الموديل؟',
+      rows.some((r) => r.at) && 'Check the pushed files for problems',
+      has('backorder') && 'Which back orders are the oldest?'
+    ].filter(Boolean).slice(0, 4);
+  }
 
   app.post('/api/report-control/ai/key', adminOnly, route(async (req) => {
     const key = String((req.body && req.body.key) || '').trim();
@@ -457,12 +556,14 @@ exports.mount = function mount(app, ctx) {
   const obj = (properties, required) => ({ type: 'object', properties, required: required || [] });
   const TOOLS = [
     { name: 'list_regions', description: 'All regions (planets) with their pushed files, rows per file, last push, targets and plan, which one is live, and which are merged now.', input_schema: obj({}) },
+    { name: 'check_files', description: 'Check the pushed files of all or some regions: missing files, days since the push, newest dates, orders or cars written more than once, empty important columns, and people who sold this month but are not on the target list.', input_schema: obj({ regions: REGIONS }) },
+    { name: 'match_cars', description: 'Cars that can move between regions: the back orders of all regions in one queue by Order Date, matched with the cars of the RTL files that have the secondary status Khayri selected. Returns the totals, per region, and the matches, oldest order first.', input_schema: obj({ only_between_regions: { type: 'boolean' }, order: { type: 'string', description: 'One back order number: its place in the queue and its car.' } }) },
     { name: 'region_settings', description: 'Employee targets, channel targets, allocation plan and working days of one region.', input_schema: obj({ region: { type: 'string' } }, ['region']) },
     { name: 'describe_file', description: 'Columns of a file with type, example values and date range. Call it before the first query on a file, so the column names and values are right.', input_schema: obj({ file: QUERY.properties.file, regions: REGIONS }, ['file']) },
     { name: 'query', description: 'Count or list rows of the pushed files.', input_schema: QUERY },
     { name: 'merge_regions', description: 'Merge two or more regions: builds one Excel file from all their files and links their planets. Changes no region. Leave regions out to merge all.', input_schema: obj({ regions: REGIONS }) },
     { name: 'separate_regions', description: 'Undo a merge. Every region stands alone again with its own files. Leave merge out to separate all.', input_schema: obj({ merge: { type: 'string', description: 'Merge id from list_regions.' } }) },
-    { name: 'open_dashboard', description: 'Show Khayri a button that opens a dashboard: a built-in one for one or more regions, or an added one.', input_schema: obj({ regions: REGIONS, added_dashboard: { type: 'string', description: 'Id of an added dashboard.' } }) },
+    { name: 'open_dashboard', description: 'Show Khayri a button that opens a dashboard: a built-in one for one or more regions, or an added one.', input_schema: obj({ regions: REGIONS, built_in: { type: 'string', enum: Object.keys(BUILT_IN), description: 'Which built-in dashboard. Leave out for Summary.' }, added_dashboard: { type: 'string', description: 'Id of an added dashboard.' } }) },
     { name: 'offer_merged_file', description: 'Show a button that downloads the combined Excel file of a merge.', input_schema: obj({ merge: { type: 'string' } }, ['merge']) },
     { name: 'list_dashboards', description: 'The added dashboards.', input_schema: obj({}) },
     { name: 'get_dashboard', description: 'The full definition of one added dashboard, with the ids of its parts. Call it before editing.', input_schema: obj({ id: { type: 'string' } }, ['id']) },
@@ -490,6 +591,12 @@ exports.mount = function mount(app, ctx) {
       const files = await Promise.all(all.map((r) => Data.ask('overview', { regions: forWorker([r]) })));
       return { out: { today: Data.today(), regions: all.map((r, i) => ({ region: r.city, id: r.id, label: r.label, live_for_viewers: r.id === live, last_push: r.at ? new Date(r.at + 10800000).toISOString().slice(0, 16).replace('T', ' ') : 'never', employee_targets_total: goalOf('employee_targets', [r]), allocation_plan_total: goalOf('allocation_plan', [r]), files: files[i].map((f) => ({ file: f.file, title: f.title, rows: f.rows })) })), merged_now: merges().map((m) => ({ id: m.id, regions: publicMerge(m).name })) } };
     },
+    async check_files(i) { return { out: { today: Data.today(), regions: await Data.ask('health', { regions: forWorker(pick(i.regions)), slots: ctx.slots }) } }; },
+    async match_cars(i) {
+      const all = await matching(); const show = (o) => ({ order: o.no, region: (all.regions.find((r) => r.id === o.region) || {}).city, order_date: o.date, car_wanted: `${o.product} ${o.suffix} ${o.year}`, colours: o.colours, queue_place: `${o.place} of ${o.of}`, salesman: o.salesman, result: o.kind === 'between' ? 'match between regions' : o.kind === 'own' ? 'match in its own region' : 'waiting', car: o.car && { vin: o.car.vin, search_area: o.car.area, status: o.car.status, use: o.car.usage, colours: `${o.car.extCode || o.car.ext} / ${o.car.intCode || o.car.int}`, location: o.car.location } });
+      const list = i.order ? all.orders.filter((o) => o.no === String(i.order).trim()) : all.orders.filter((o) => (i.only_between_regions ? o.kind === 'between' : o.car));
+      return { out: { rules: all.rules, totals: all.totals, regions: all.regions, files: all.files, matches_found: list.length, matches: list.slice(0, 40).map(show) } };
+    },
     region_settings(i) {
       const r = one(i.region); const m = r.meta;
       return { out: { region: r.city, working_days: m.workingDays || 22, employee_targets: r.targets.filter((t) => t && t.name && !/^employee\s*\d+$/i.test(t.name)).map((t) => ({ name: t.name, target: Number(t.target) || 0, vacation: !!t.vacation, guest_experience_center: !!t.guestExpCenter })), employee_targets_total: goalOf('employee_targets', [r]), channel_targets: m.channelTargets || {}, allocation_plan: m.allocationValues || {} } };
@@ -503,7 +610,9 @@ exports.mount = function mount(app, ctx) {
       const rows = pick(i.regions);
       const id = rows.length > 1 ? RegionMix.idForList(rows.map((r) => r.id), ctx.regions().map((r) => r.id)) : rows[0].id;
       const name = rows.map((r) => r.city).join(' + ');
-      return { ui: { open: { region: id, title: `${name} dashboard` } }, out: { shown: `Button for the ${name} dashboard` } };
+      const panel = Object.prototype.hasOwnProperty.call(BUILT_IN, i.built_in || '') ? i.built_in : '';
+      const title = panel ? `${BUILT_IN[panel].split(':')[0]}, ${name}` : `${name} dashboard`;
+      return { ui: { open: { region: id, panel, title } }, out: { shown: `Button: ${title}` } };
     },
     offer_merged_file(i) { const m = merges().find((x) => x.id === i.merge); if (!m) throw say(404, 'Those regions are not merged. Merge them first.'); return { ui: { file: { id: m.id, name: publicMerge(m).name } }, out: { shown: true } }; },
     list_dashboards() { return { out: { dashboards: boards().map(boardRow) } }; },
@@ -552,15 +661,17 @@ exports.mount = function mount(app, ctx) {
     }
   };
   const STEP = {
-    list_regions: () => 'Looking at the regions', region_settings: (i) => `Reading ${i.region || 'region'} settings`, describe_file: (i) => `Reading ${titleOf(i.file)}`, query: (i) => `Counting ${titleOf(i.file)}`,
+    list_regions: () => 'Looking at the regions', check_files: () => 'Checking the pushed files', match_cars: () => 'Matching cars between the regions', region_settings: (i) => `Reading ${i.region || 'region'} settings`, describe_file: (i) => `Reading ${titleOf(i.file)}`, query: (i) => `Counting ${titleOf(i.file)}`,
     merge_regions: () => 'Merging the regions into one file', separate_regions: () => 'Separating the regions', create_dashboard: (i) => `Building "${clean(i.title, 60)}"`, edit_dashboard: () => 'Changing the dashboard',
     undo_dashboard: () => 'Going back to the earlier version', get_dashboard: () => 'Reading the dashboard', list_dashboards: () => 'Reading the dashboards'
   };
   const titleOf = (id) => (Data.TABLES.find((t) => t.id === id) || { title: 'the files' }).title;
 
-  const SYSTEM = () => [{ type: 'text', cache_control: { type: 'ephemeral' }, text: `You are the assistant in the control room of the ALJ Toyota "Report Sheet". You work for Khayri, the admin. Each region is shown as a planet and has its own pushed Excel files.
+  const SYSTEM = () => [{ type: 'text', cache_control: { type: 'ephemeral' }, text: `You are the assistant inside the ALJ Toyota "Report Sheet". You work for Khayri, the admin, and you are open beside every page of the program. Each region is shown as a planet and has its own pushed Excel files. The files are your source: every tool reads the newest push.
 
-What you can do: answer questions from the files, merge regions into one Excel file and separate them, add and edit dashboards, and prepare changes to targets and the live region.
+The <page> note before a message comes from the program. It says which dashboard and region he is looking at and how fresh the files are. "This", "here" and questions without a region mean that dashboard and region.
+
+What you can do: answer questions and give support from the pushed files, check the files for problems, merge regions into one Excel file and separate them, add and edit dashboards, and prepare changes to targets and the live region.
 
 Numbers
 - Never state a number you did not get from a tool in this conversation. Files change with every push, so count again when asked again.
@@ -572,6 +683,14 @@ Numbers
   - Back orders = rows of file backorder. "Confirm Flag" is Confirmed or Not_Confirmed. Each region's export ends with one count line that has only a number; the built-in dashboard counts it as an order, so your total matches it and is one too high per region. Mention it only if the exact total matters.
   - Employee targets = file targets.
 - Allocation, plan and zone tracking, GEC scores and BO error rules have more conditions than a query can hold. For those, point to the built-in dashboard with open_dashboard instead of estimating.
+- If the push is more than 2 days old and he asks about today or this week, say from which day the files are.
+- Built-in dashboards: ${Object.values(BUILT_IN).join('; ')}.
+
+Support
+- Go one useful step further than the number when the files show it: who or what is behind it, and what to look at first. Keep it to a sentence or two, and only from data you read.
+- When he asks how to do something in the program: files are pushed in Admin Push; regions are merged and dashboards added in the Control room or by you; every merged dashboard has a Region filter.
+- Cars that can move between regions: use match_cars. He chooses the statuses on the Car matching page of the control room, so say which ones are used.
+- When a number looks wrong to him, use check_files and compare how it is counted before you explain it.
 - Some regions have not pushed every file (no_file_for). Say so when it changes the answer.
 - Personal customer details are hidden from you on purpose. If asked for them, say they stay in the files and can be seen in the built-in dashboards.
 
@@ -593,42 +712,54 @@ Answers
 
   /* ---------- AI: conversation ---------- */
 
-  const talks = new Map();         // conversation id -> { messages, busy, at, notes }
+  /*
+   * The page sends a message and gets an answer at once; the work goes on here and the page asks for news every second.
+   * Short replies pass company web filters, and the answer is still there after a change of page or a lost connection.
+   */
+  const talks = new Map();         // id -> { messages, notes, log, busy, at, stop }
+  const KEEP_DAYS = 7;
+  read('talks.json', []).forEach((t) => { if (t && t.id && Date.now() - t.at < KEEP_DAYS * 86400000) talks.set(t.id, { messages: t.messages || [], notes: t.notes || [], log: t.log || [], at: t.at, busy: false, stop: null }); });
+  function saveTalks() {
+    try { write('talks.json', JSON.stringify(Array.from(talks).map(([id, t]) => ({ id, at: t.at, messages: t.messages, notes: t.notes, log: t.log.filter((e) => !e.step) })))); } catch (e) { console.error('[control] saving conversations', e.message); }
+  }
   function talkOf(id) {
-    talks.forEach((t, k) => { if (!t.busy && Date.now() - t.at > 6 * 3600000) talks.delete(k); });
+    talks.forEach((t, k) => { if (!t.busy && Date.now() - t.at > KEEP_DAYS * 86400000) talks.delete(k); });
     if (id && talks.has(id)) return [id, talks.get(id)];
     const fresh = crypto.randomBytes(12).toString('hex');
-    if (talks.size > 40) talks.delete(talks.keys().next().value);
-    talks.set(fresh, { messages: [], notes: [], at: Date.now(), busy: false });
+    Array.from(talks).filter(([, t]) => !t.busy).sort((a, b) => a[1].at - b[1].at).slice(0, Math.max(0, talks.size - 11)).forEach(([k]) => talks.delete(k));
+    talks.set(fresh, { messages: [], notes: [], log: [], at: Date.now(), busy: false, stop: null });
     return [fresh, talks.get(fresh)];
   }
+  const put = (talk, entry) => { talk.log.push(Object.assign({ n: (talk.log.length ? talk.log[talk.log.length - 1].n : 0) + 1 }, entry)); };
   const squeeze = (value) => {
     const text = JSON.stringify(value);
     return text.length <= 24000 ? text : `${text.slice(0, 24000)} ... (cut: ask for fewer rows or columns)`;
   };
 
-  app.post('/api/report-control/ai', adminOnly, async (req, res) => {
-    const b = req.body || {};
-    const text = String(b.message || '').trim().slice(0, 6000);
-    if (!text) { res.status(400).json({ error: 'Write a message first.' }); return; }
-    if (!apiKey()) { res.status(409).json({ error: 'The AI is not connected yet. Add the API key first.' }); return; }
-    const [id, talk] = talkOf(String(b.talk || ''));
-    if (talk.busy) { res.status(409).json({ error: 'The assistant is still answering. Wait for it, or press Stop.' }); return; }
-    talk.busy = true; talk.at = Date.now();
-    const stop = new AbortController();
-    res.on('close', () => { if (!res.writableEnded) stop.abort(); });
-    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Accel-Buffering', 'no');
-    const send = (o) => { if (!res.writableEnded && !stop.signal.aborted) res.write(`${JSON.stringify(o)}\n`); };
-    send({ talk: id, forgot: !!b.talk && b.talk !== id });
+  function pageNote(b, talk) {
+    const page = b.page && typeof b.page === 'object' ? b.page : {};
+    const rows = allRegions();
+    const out = [`Today is ${Data.today()} (Riyadh).`];
+    if (page.name) out.push(`He is on: ${clean(page.name, 80)}.`);
+    const ids = RegionMix.isMix(page.region) ? RegionMix.parts(page.region) : [page.region];
+    const here = rows.filter((r) => ids.includes(r.id)).map((r) => r.city);
+    if (here.length) out.push(`Region on the page: ${here.join(' + ')}.`);
+    if (Array.isArray(b.chosen) && b.chosen.length) out.push(`Chosen planets: ${b.chosen.slice(0, 12).map((r) => clean(r, 60)).join(', ')}.`);
+    out.push(`Files: ${rows.map((r) => (r.at ? `${r.city} pushed ${new Date(r.at + 10800000).toISOString().slice(0, 10)}, ${Object.keys(r.files).length} of ${ctx.slots.length} files` : `${r.city} never pushed`)).join('; ')}.`);
+    const stamp = rows.map((r) => `${r.id}:${r.at}`).join('|');
+    if (talk.stamp && talk.stamp !== stamp) out.push('New files were pushed since your last answer, so earlier numbers in this conversation may be out of date.');
+    talk.stamp = stamp;
+    return out.concat(talk.notes).join(' ');
+  }
 
+  async function answer(talk, text, b) {
+    const stop = talk.stop;
     // The conversation is only kept when a turn ends well, so a failed one never leaves it half done.
     const messages = talk.messages.slice();
-    const now = [`Today is ${Data.today()} (Riyadh).`].concat(Array.isArray(b.chosen) && b.chosen.length ? [`Chosen on the page: ${b.chosen.slice(0, 12).map((r) => clean(r, 60)).join(', ')}.`] : [], talk.notes);
-    messages.push({ role: 'user', content: [{ type: 'text', text: `<page>${now.join(' ')}</page>` }, { type: 'text', text }] });
+    const before = !messages.length && Array.isArray(b.history) ? b.history.slice(-10).map((m) => `${m && m.me ? 'Khayri' : 'You'}: ${clean(m && m.text, 700)}`).join('\n') : '';
+    messages.push({ role: 'user', content: [{ type: 'text', text: `<page>${pageNote(b, talk)}${before ? `\nThe server was restarted. The conversation before this message, shortened:\n${before}` : ''}</page>` }, { type: 'text', text }] });
     try {
-      let answer = '';
+      let words = '';
       for (let turn = 0; ; turn += 1) {
         const reply = await callClaude(messages, SYSTEM(), stop.signal);
         const content = Array.isArray(reply.content) ? reply.content : [];
@@ -636,17 +767,17 @@ Answers
         if (reply.stop_reason === 'refusal') throw say(422, 'The assistant cannot help with that request.');
         if (reply.stop_reason === 'max_tokens' && calls.length) throw say(422, 'That was too much for one step. Ask for it in smaller parts.');
         messages.push({ role: 'assistant', content });
-        const words = content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
-        if (!calls.length) { answer = words; break; }
+        words = content.filter((c) => c.type === 'text').map((c) => c.text).join('\n').trim();
+        if (!calls.length) break;
         if (turn >= 24) throw say(422, 'That took too many steps. Ask for it in smaller parts.');
         const results = [];
         for (const call of calls) {   // one after another: the second change may need the first
           if (stop.signal.aborted) throw say(499, 'Stopped.');
-          if (STEP[call.name]) send({ step: STEP[call.name](call.input || {}) });
+          if (STEP[call.name]) put(talk, { step: STEP[call.name](call.input || {}) });
           try {
             if (!Object.prototype.hasOwnProperty.call(RUN, call.name)) throw say(400, `There is no tool "${call.name}".`);
             const done = await RUN[call.name](call.input || {}, talk);
-            if (done.ui) send({ ui: done.ui });
+            if (done.ui) put(talk, { ui: done.ui });
             results.push({ type: 'tool_result', tool_use_id: call.id, content: squeeze(done.out) });
           } catch (e) {
             if (!e.status && !e.user) console.error('[control] tool', call.name, e);
@@ -655,26 +786,57 @@ Answers
         }
         messages.push({ role: 'user', content: results });
       }
+      if (stop.signal.aborted) throw say(499, 'Stopped.');
       talk.messages = messages;
       talk.notes = [];
       // Long conversations cost more with every message, so the page offers a new one.
-      send({ answer: answer || 'Done.', long: messages.length > 60 || JSON.stringify(messages).length > 400000 });
+      put(talk, { answer: words || 'Done.', long: messages.length > 60 || JSON.stringify(messages).length > 400000 });
     } catch (e) {
       if (!e.status) console.error('[control] AI', e);
-      send({ error: e.message || 'Something went wrong.', key: e.status === 409 });
+      put(talk, { error: e.message || 'Something went wrong.', key: e.status === 409 });
     } finally {
-      talk.busy = false; talk.at = Date.now();
-      res.end();
+      talk.busy = false; talk.stop = null; talk.at = Date.now();
+      saveTalks();
     }
-  });
+  }
+
+  app.post('/api/report-control/ai', adminOnly, route((req) => {
+    const b = req.body || {};
+    const text = String(b.message || '').trim().slice(0, 6000);
+    if (!text) throw say(400, 'Write a message first.');
+    if (!apiKey()) throw say(409, 'The AI is not connected yet. Add the API key first.');
+    const [id, talk] = talkOf(String(b.talk || ''));
+    if (talk.busy) throw say(409, 'The assistant is still answering. Wait for it, or press Stop.');
+    talk.busy = true; talk.at = Date.now(); talk.stop = new AbortController();
+    const from = talk.log.length ? talk.log[talk.log.length - 1].n : 0;
+    put(talk, { me: text });
+    answer(talk, text, b);
+    return { talk: id, after: from };
+  }));
+  app.get('/api/report-control/ai/talk/:id', adminOnly, route((req) => {
+    const talk = talks.get(String(req.params.id));
+    if (!talk) return { gone: true, busy: false, log: [] };
+    const after = Number(req.query.after) || 0;
+    // A card whose change was already confirmed, cancelled or forgotten has no buttons any more.
+    return { busy: talk.busy, log: talk.log.filter((e) => e.n > after).map((e) => (e.ui && e.ui.confirm ? Object.assign({}, e, { open: pending.has(e.ui.confirm.id) }) : e)) };
+  }));
+  app.post('/api/report-control/ai/stop', adminOnly, route((req) => {
+    const talk = talks.get(String((req.body && req.body.talk) || ''));
+    if (talk && talk.stop) talk.stop.abort();
+    return { stopped: !!talk };
+  }));
 
   app.post('/api/report-control/ai/confirm', adminOnly, route((req) => {
     const hit = pending.get(String((req.body && req.body.id) || ''));
     if (!hit) throw say(410, 'This change is no longer waiting. Ask the assistant again.');
     pending.delete(String(req.body.id));
-    if (!req.body.yes) { hit.talk.notes.push(`Khayri cancelled: ${hit.title}.`); return { done: false, message: 'Cancelled. Nothing was changed.' }; }
+    if (!req.body.yes) { hit.talk.notes.push(`Khayri cancelled: ${hit.title}.`); hit.talk.log.filter((e) => e.ui && e.ui.confirm && e.ui.confirm.id === req.body.id).forEach((e) => { e.result = 'Cancelled. Nothing was changed.'; }); saveTalks(); return { done: false, message: 'Cancelled. Nothing was changed.' }; }
     const message = hit.run();
     hit.talk.notes.push(`Khayri confirmed and it is done: ${hit.title}.`);
+    hit.talk.log.filter((e) => e.ui && e.ui.confirm && e.ui.confirm.id === req.body.id).forEach((e) => { e.result = message; });
+    saveTalks();
     return { done: true, message };
   }));
+
+  return { isAdmin, userOf, userToken, blocked, failed, adminPassword: (given) => same(given, password()) };
 };

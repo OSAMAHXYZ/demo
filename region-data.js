@@ -13,6 +13,7 @@ const path = require('path');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const XLSX = require('xlsx');
 const RegionMix = require('./region-mix');
+const CarMatch = require('./car-match');
 
 /* ---------- the tables ---------- */
 
@@ -506,6 +507,50 @@ function overview(regions) {
   }).filter((t) => t.rows);
 }
 
+/**
+ * What is worth knowing about the pushed files before trusting them: missing or old files, cars or orders written twice,
+ * columns that are nearly empty, and employees that sell but have no target.
+ */
+const NEWEST = { backorder: 'Order Date', sales: 'Invoice Date', cancelled: '', gec: '', lexus_b2c: '', toyota_b2c: '' };
+const ONE_ROW_EACH = { backorder: ['Back Order Number'], rtl: ['VIN'], stock: ['VIN'], display: ['VIN'], sales: ['VIN', 'Sales document'] };
+const NEEDED = { backorder: ['Product', 'Confirm Flag', 'Salesman Name', 'Order Date'], sales: ['Sales Employee', 'Product', 'VIN'], rtl: ['VIN', 'Product'], stock: ['VIN', 'Product'] };
+function health(regions, slots) {
+  return regions.map((region) => {
+    const out = { region: region.city, last_push: region.at ? new Date(region.at + 10800000).toISOString().slice(0, 10) : 'never', days_since_push: region.at ? Math.max(0, Math.floor((Date.now() - region.at) / 86400000)) : null, missing_files: slots.filter((s) => !region.files[s]).map((s) => (TABLES.find((t) => t.slot === s) || { title: s }).title), files: [] };
+    TABLES.filter((t) => t.slot && region.files[t.slot]).forEach((t) => {
+      let table;
+      try { table = tableOf([region], t.id); } catch (e) { out.files.push({ file: t.id, problem: `It could not be read: ${e.message}` }); return; }
+      if (!table.rows.length) { if (t.id !== 'fleet' && t.id !== 'own_stock' && t.id !== 'stock_reserved' && t.id !== 'display' && t.id !== 'accessories_vsnd') out.files.push({ file: t.id, title: t.title, rows: 0, problem: 'It has no rows.' }); return; }
+      const row = { file: t.id, title: t.title, rows: table.rows.length };
+      const get = (name) => { try { return columnOf(table, name).name; } catch { return ''; } };
+      const dateCol = NEWEST[t.id] && get(NEWEST[t.id]);
+      if (dateCol) row.newest_date = { column: dateCol, date: table.rows.reduce((m, r) => { const d = dayOf(String(r[dateCol])); return d > m ? d : m; }, '') };
+      const key = (ONE_ROW_EACH[t.id] || []).map(get);
+      if (key.length && key.every(Boolean)) {
+        const seen = new Map();
+        table.rows.forEach((r) => { const k = key.map((c) => low(r[c])); if (k.every((v) => !blank(v))) { const id = k.join('|'); seen.set(id, (seen.get(id) || 0) + 1); } });
+        const twice = Array.from(seen).filter((x) => x[1] > 1);
+        if (twice.length) row.written_more_than_once = { by: key.join(' + '), count: twice.length, examples: twice.slice(0, 5).map((x) => x[0].toUpperCase()) };
+      }
+      const empty = {};
+      (NEEDED[t.id] || []).map(get).filter(Boolean).forEach((c) => { const n = table.rows.filter((r) => blank(r[c])).length; if (n) empty[c] = n; });
+      if (Object.keys(empty).length) row.empty_cells = empty;
+      out.files.push(row);
+    });
+    if (region.files.sales) {
+      const table = tableOf([region], 'sales'); const month = today().slice(0, 7);
+      try {
+        const who = columnOf(table, 'Sales Employee').name; const inv = columnOf(table, 'Invoice Date').name;
+        const list = new Set((region.targets || []).filter((t) => t && t.name).map((t) => low(t.name)));
+        const count = new Map();
+        table.rows.forEach((r) => { if (dayOf(String(r[inv])).startsWith(month) && !blank(r[who]) && !list.has(low(r[who]))) count.set(r[who], (count.get(r[who]) || 0) + 1); });
+        if (count.size) out.sold_this_month_but_not_on_target_list = Array.from(count).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([name, cars]) => ({ name, cars }));
+      } catch { /* the file has no such columns */ }
+    }
+    return out;
+  });
+}
+
 /* ---------- the combined file ---------- */
 
 function buildFile(regions, to) {
@@ -552,12 +597,70 @@ function buildFile(regions, to) {
   return { bytes: fs.statSync(to).size, sheets: list.map((s) => ({ id: s.id, title: s.title, rows: s.rows, perRegion: s.perRegion })) };
 }
 
+/** Every region's main numbers for Khayri's summary, counted like the dashboards: delivered = Invoice Date this month, pro-forma = Proforma Date this month without an invoice. */
+function summary(regions) {
+  const now = today(); const month = now.slice(0, 7); const before = shiftMonth(month, -1); const upTo = now.slice(8);
+  const colOf = (t, name) => { try { return columnOf(t, name).name; } catch { return ''; } };
+  const top = (rows, col, n) => {
+    const m = new Map();
+    rows.forEach((r) => { if (blank(r[col])) return; const k = low(r[col]); if (!m.has(k)) m.set(k, { name: String(r[col]), n: 0 }); m.get(k).n += 1; });
+    return Array.from(m.values()).sort((a, b) => b.n - a.n).slice(0, n);
+  };
+  // The total is counted from the joined files, so a car or order in two files is counted once.
+  const sets = regions.map((r) => ({ id: r.id, city: r.city, list: [r] }));
+  if (regions.length > 1) sets.push({ id: '', city: 'All regions', list: regions });
+  return sets.map((set) => {
+    const out = { id: set.id, city: set.city, sales: null, backorder: null };
+    if (set.list.some((r) => r.files.sales)) {
+      const t = tableOf(set.list, 'sales'); const inv = colOf(t, 'Invoice Date'); const pro = colOf(t, 'Proforma Date'); const who = colOf(t, 'Sales Employee');
+      if (inv && pro) {
+        const rows = who ? t.rows.filter((r) => !blank(r[who])) : t.rows;
+        const day = (r, c) => dayOf(String(r[c]));
+        const done = rows.filter((r) => day(r, inv).startsWith(month) && day(r, inv) <= now);
+        const open = rows.filter((r) => blank(r[inv]) && day(r, pro).startsWith(month) && day(r, pro) <= now);
+        const days = {};
+        done.forEach((r) => { const d = day(r, inv); days[d] = (days[d] || 0) + 1; });
+        out.sales = { delivered: done.length, proforma: open.length, lastMonthSameDays: rows.filter((r) => day(r, inv).startsWith(before) && day(r, inv).slice(8) <= upTo).length,
+          lastMonth: rows.filter((r) => day(r, inv).startsWith(before)).length, days, people: who ? top(done, who, 6) : [], products: colOf(t, 'Product') ? top(done, colOf(t, 'Product'), 6) : [],
+          newest: rows.reduce((m, r) => { const d = day(r, inv); return d <= now && d > m ? d : m; }, '') };
+      }
+    }
+    if (set.list.some((r) => r.files.backorder)) {
+      const t = tableOf(set.list, 'backorder'); const c = { flag: colOf(t, 'Confirm Flag'), date: colOf(t, 'Order Date'), product: colOf(t, 'Product'), no: colOf(t, 'Back Order Number') };
+      const rows = c.no ? t.rows.filter((r) => !blank(r[c.no])) : t.rows;
+      const dates = c.date ? rows.map((r) => dayOf(String(r[c.date]))).filter(Boolean).sort() : [];
+      const old = (n) => dates.filter((d) => d <= shiftDay(now, -n)).length;
+      out.backorder = { orders: rows.length, confirmed: c.flag ? rows.filter((r) => low(r[c.flag]) === 'confirmed').length : null, oldest: dates[0] || '', newest: dates[dates.length - 1] || '', over30: old(30), over90: old(90), products: c.product ? top(rows, c.product, 6) : [] };
+    }
+    return out;
+  });
+}
+
+/** The matches and the whole queue as an Excel file. */
+function matchFile(result, city) {
+  const kinds = { between: 'Between regions', own: 'Same region', waiting: 'Waiting' };
+  const head = ['Queue', 'Back Order Number', 'Region', 'Order Date', 'Days waiting', 'Confirmed', 'Salesman', 'Product', 'Suffix', 'Model Year', 'Colours wanted', 'Place for this car', 'Result', 'VIN', 'Search Area Desc', 'Current location', 'Secondary status', 'Usage', 'Exterior', 'Interior', 'Car age', 'Colour choice'];
+  const lines = result.orders.map((o, i) => [i + 1, o.no, city[o.region] || '', o.date, o.days, o.confirmed ? 'Yes' : 'No', o.salesman, o.product, o.suffix, o.year, o.colours.join(', '), `${o.place} of ${o.of}`, kinds[o.kind]].concat(o.car ? [o.car.vin, o.car.area, o.car.location, o.car.status, o.car.usage, o.car.ext, o.car.int, o.car.age, o.car.choice] : []));
+  const wb = XLSX.utils.book_new();
+  [['Matches', lines.filter((l) => l[12] !== 'Waiting')], ['Whole queue', lines]].forEach(([name, rows]) => {
+    const sheet = XLSX.utils.aoa_to_sheet([head].concat(rows.map((r) => r.map((v) => (typeof v === 'string' ? { t: 's', v } : v)))));
+    sheet['!cols'] = head.map((h, c) => ({ wch: Math.min(34, Math.max(h.length, ...rows.slice(0, 80).map((r) => String(r[c] == null ? '' : r[c].v || r[c]).length)) + 2) }));
+    sheet['!autofilter'] = { ref: sheet['!ref'] };
+    XLSX.utils.book_append_sheet(wb, sheet, name);
+  });
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', compression: true });
+}
+
 const JOBS = {
   query: (m) => runQuery(m.regions, m.query),
   queries: (m) => m.queries.map((q) => { try { return runQuery(m.regions, q); } catch (e) { return { error: e.message }; } }),
   describe: (m) => describe(m.regions, m.file),
   overview: (m) => overview(m.regions),
-  build: (m) => buildFile(m.regions, m.to)
+  health: (m) => health(m.regions, m.slots),
+  build: (m) => buildFile(m.regions, m.to),
+  summary: (m) => summary(m.regions),
+  match: (m) => CarMatch.match(m.regions, m.rules, { tableOf, dayOf, today }),
+  matchFile: (m) => matchFile(m.result, m.city)
 };
 
 /* ---------- the worker ---------- */

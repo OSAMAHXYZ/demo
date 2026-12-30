@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="bo-notifications.css?v=20261112boe2" />
   <link rel="stylesheet" href="bo-error-admin.css?v=20261202flow1" />
   <script src="../region-mix.js?v=20261228ct2"></script>
-  <script src="auth.js?v=20261228ct2"></script>
+  <script src="auth.js?v=20261230kh1"></script>
   <script src="employee-roster.js?v=20260928id1"></script>
   <script src="data-store.js?v=20261228ct2"></script>
   <script src="region-form.js?v=20261226reg1"></script>
@@ -133,16 +133,7 @@
     body.admin-page #panel-jubail .jb-link strong { display: block; font-size: 17px; margin-bottom: 6px; }
     body.admin-page #panel-jubail .jb-link span { font-size: 13px; opacity: .85; line-height: 1.45; }
     body.admin-page #panel-jubail .jb-stats { margin-top: 16px; font-size: 13px; color: #475569; }
-    .va-head { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,.8fr) auto; gap:8px; align-items:center; margin:0 0 10px; }
-    .va-regions { display:flex; gap:10px; flex-wrap:wrap; margin: 4px 0 12px; }
-    .va-regions label { display:flex; align-items:center; gap:8px; font-weight:700; padding:8px 12px; border-radius:10px; background:rgba(148,163,184,.12); cursor:pointer; }
-    .va-cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-    .va-col { border:1px solid #dbe3ee; border-radius:12px; padding:12px; }
-    .va-col.is-off { opacity:.4; pointer-events:none; }
-    .va-col h4 { margin:0 0 8px; }
     @media (max-width: 900px) {
-      .va-head { grid-template-columns:1fr; }
-      .va-cols { grid-template-columns:1fr; }
     }
 
     body.live-app.admin-page.toyota-theme #allocation-plan-wrap {
@@ -1289,19 +1280,12 @@
     <section class="admin-panel" id="panel-access" hidden>
       <div class="card admin-section-card">
         <div class="pbi-viz-head">
-          <h2>Viewer access</h2>
-          <span class="admin-section-tag">Jeddah · Jubail</span>
+          <h2>Users</h2>
         </div>
         <p class="admin-lead">
-          Add people with a name and password. For each person choose Jeddah, Jubail, or both,
-          then the dashboard pages they can open in that region. If they have both, they pick after sign-in.
+          Users, their passwords, the regions and dashboards they can see, and who can merge regions are now in Khayri's control room.
         </p>
-        <div id="viewer-access-host"><p class="foot" style="margin:0">Loading…</p></div>
-        <div class="bo-notif-unlock" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <button type="button" class="btn" id="viewer-access-add">Add person</button>
-          <button type="button" class="btn-primary" id="viewer-access-save">Save viewer access</button>
-          <span class="hint" id="viewer-access-result"></span>
-        </div>
+        <a class="btn-primary" href="control.html#users" style="display:inline-flex;align-items:center;text-decoration:none">Open Users</a>
       </div>
       <div class="card admin-section-card" style="margin-top:18px">
         <div class="pbi-viz-head">
@@ -2260,131 +2244,6 @@
   }
   function initBoNotifications() { loadBoNotificationsUi(); }
 
-  function dashboardChecks(userId, region, selected) {
-    const set = new Set(selected || []);
-    return Auth.DASHBOARDS.map((dash) => `
-      <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(148,163,184,0.1);font-weight:600">
-        <input type="checkbox" data-viewer="${escapeHtml(userId)}" data-kind="view" data-region="${escapeHtml(region)}" data-id="${escapeHtml(dash.id)}" ${set.has(dash.id) ? "checked" : ""} />
-        <span>${escapeHtml(dash.label)}</span>
-      </label>`).join("");
-  }
-
-  function pushChecks(userId, selected) {
-    const set = new Set(selected || []);
-    return Auth.PUSH_AREAS.map((area) => `
-      <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;background:rgba(37,99,235,0.08);font-weight:600">
-        <input type="checkbox" data-viewer="${escapeHtml(userId)}" data-kind="push" data-id="${escapeHtml(area.id)}" ${set.has(area.id) ? "checked" : ""} />
-        <span>${escapeHtml(area.label)}</span>
-      </label>`).join("");
-  }
-
-  function viewerCardHtml(user, row) {
-    const access = row || Auth.emptyUserAccess();
-    const regions = new Set(access.regions || []);
-    const push = (access.esal && access.esal.push && access.esal.push.length ? access.esal.push : access.push) || [];
-    const regionIds = Auth.regionIds();
-    return `<article class="card" data-access-user="${escapeHtml(user.id)}" style="margin:0 0 14px;padding:14px">
-      <div class="va-head">
-        <input data-va-name placeholder="Full name" value="${escapeHtml(user.name || "")}" />
-        <input data-va-user placeholder="Username" value="${escapeHtml(user.username || "")}" />
-        <input data-va-pass placeholder="Password" value="${escapeHtml(user.password || "")}" />
-        <button type="button" class="btn small" data-va-remove>Remove</button>
-      </div>
-      <p class="hint" style="margin:0 0 6px">Regions they can open</p>
-      <div class="va-regions">
-        ${regionIds.map((id) => {
-          const info = Auth.regionInfo(id);
-          return `<label><input type="checkbox" data-viewer="${escapeHtml(user.id)}" data-kind="region" data-id="${escapeHtml(id)}" ${regions.has(id) ? "checked" : ""} /> ${escapeHtml(info.label)} · ${escapeHtml(info.city)}</label>`;
-        }).join("")}
-      </div>
-      <div class="va-cols">
-        ${regionIds.map((id) => {
-          const info = Auth.regionInfo(id);
-          const view = (access[id] && access[id].view) || access.view || [];
-          return `<div class="va-col ${regions.has(id) ? "" : "is-off"}" data-va-col="${escapeHtml(id)}">
-          <h4>${escapeHtml(info.city)} pages</h4>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">${dashboardChecks(user.id, id, view)}</div>
-          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn small" data-access-all="${escapeHtml(user.id)}" data-kind="view" data-region="${escapeHtml(id)}">Select all</button>
-            <button type="button" class="btn small" data-access-none="${escapeHtml(user.id)}" data-kind="view" data-region="${escapeHtml(id)}">Clear</button>
-          </div>
-        </div>`;
-        }).join("")}
-      </div>
-      <h4 style="margin:18px 0 8px">Admin Push areas they can use</h4>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${pushChecks(user.id, push)}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn small" data-access-all="${escapeHtml(user.id)}" data-kind="push">Select all push</button>
-        <button type="button" class="btn small" data-access-none="${escapeHtml(user.id)}" data-kind="push">Clear push</button>
-      </div>
-    </article>`;
-  }
-
-  function syncViewerRegionCols(card) {
-    if (!card) return;
-    Auth.regionIds().forEach((id) => {
-      const on = !!(card.querySelector(`input[data-kind="region"][data-id="${id}"]`) || {}).checked;
-      const col = card.querySelector(`[data-va-col="${id}"]`);
-      if (col) col.classList.toggle("is-off", !on);
-    });
-  }
-
-  function paintViewerAccess() {
-    const host = $("#viewer-access-host");
-    if (!host || !Auth || !isFullAdmin) return;
-    const access = Auth.readAccess();
-    const viewers = (Auth.viewerList && Auth.viewerList()) || Auth.USERS.filter((u) => u.role === "viewer");
-    host.innerHTML = viewers.map((user) => viewerCardHtml(user, access[user.id])).join("")
-      || '<p class="hint" style="margin:0">No viewers yet. Click Add person.</p>';
-  }
-
-  function collectViewerUsers() {
-    const users = [];
-    document.querySelectorAll("#viewer-access-host [data-access-user]").forEach((card) => {
-      users.push({
-        id: card.getAttribute("data-access-user"),
-        name: (card.querySelector("[data-va-name]") || {}).value || "",
-        username: (card.querySelector("[data-va-user]") || {}).value || "",
-        password: (card.querySelector("[data-va-pass]") || {}).value || "",
-        active: true,
-      });
-    });
-    return users;
-  }
-
-  function collectViewerAccess() {
-    const next = {};
-    document.querySelectorAll("#viewer-access-host [data-access-user]").forEach((card) => {
-      const id = card.getAttribute("data-access-user");
-      next[id] = Auth.emptyUserAccess();
-    });
-    document.querySelectorAll("#viewer-access-host input[data-viewer][data-kind][data-id]:checked").forEach((box) => {
-      const id = box.getAttribute("data-viewer");
-      const kind = box.getAttribute("data-kind");
-      const value = box.getAttribute("data-id");
-      const region = box.getAttribute("data-region");
-      if (!next[id] || !value) return;
-      if (kind === "region") {
-        next[id].regions.push(value);
-        return;
-      }
-      if (kind === "push") {
-        next[id].push.push(value);
-        Auth.regionIds().forEach((rid) => {
-          if (!next[id][rid]) next[id][rid] = { view: [], push: [] };
-          next[id][rid].push.push(value);
-        });
-        return;
-      }
-      if (kind === "view" && region && Auth.REGIONS[region]) {
-        if (!next[id][region]) next[id][region] = { view: [], push: [] };
-        next[id][region].view.push(value);
-        next[id].view.push(value);
-      }
-    });
-    return Auth.sanitizeAccess(next);
-  }
-
   function firstAllowedAdminPanel() {
     const order = ["uploads", "contact", "ytd", "targets", "allocation", "gec", "boerrors", "announcement", "access", "region"];
     return order.find((id) => {
@@ -2452,7 +2311,6 @@
       window.AnnouncementAdmin.mount(document.getElementById("announcement-root"));
     }
     if (which === "access" && isFullAdmin) {
-      Auth.fetchAccess().then(paintViewerAccess).catch(paintViewerAccess);
       loadCtrlUsers();
     }
     if (which === "region" && isFullAdmin) loadRegionPanel();
@@ -3449,75 +3307,6 @@
     loadYtdTargets();
   }
 
-  const accessHost = $("#viewer-access-host");
-  if (accessHost) {
-    accessHost.addEventListener("click", (event) => {
-      const remove = event.target.closest("[data-va-remove]");
-      if (remove) {
-        const card = remove.closest("[data-access-user]");
-        if (card) card.remove();
-        if (!accessHost.querySelector("[data-access-user]")) {
-          accessHost.innerHTML = '<p class="hint" style="margin:0">No viewers yet. Click Add person.</p>';
-        }
-        return;
-      }
-      const all = event.target.closest("[data-access-all]");
-      const none = event.target.closest("[data-access-none]");
-      const btn = all || none;
-      if (!btn) return;
-      const userId = all ? all.getAttribute("data-access-all") : none.getAttribute("data-access-none");
-      const kind = btn.getAttribute("data-kind") || "";
-      const region = btn.getAttribute("data-region") || "";
-      if (!userId) return;
-      let sel = `input[data-viewer="${userId}"]`;
-      if (kind) sel += `[data-kind="${kind}"]`;
-      if (region) sel += `[data-region="${region}"]`;
-      accessHost.querySelectorAll(sel).forEach((box) => {
-        box.checked = !!all;
-      });
-    });
-    accessHost.addEventListener("change", (event) => {
-      const box = event.target.closest('input[data-kind="region"]');
-      if (!box) return;
-      syncViewerRegionCols(box.closest("[data-access-user]"));
-    });
-  }
-  const accessAdd = $("#viewer-access-add");
-  if (accessAdd) {
-    accessAdd.addEventListener("click", () => {
-      const host = $("#viewer-access-host");
-      if (!host) return;
-      const empty = host.querySelector(".hint");
-      if (empty && !host.querySelector("[data-access-user]")) empty.remove();
-      const id = "user-" + Date.now().toString(36);
-      host.insertAdjacentHTML("beforeend", viewerCardHtml({
-        id,
-        name: "",
-        username: "",
-        password: "",
-      }, { regions: ["esal"], view: [], push: [], esal: { view: [], push: [] }, jubail: { view: [], push: [] } }));
-    });
-  }
-  const accessSave = $("#viewer-access-save");
-  if (accessSave) {
-    accessSave.addEventListener("click", async () => {
-      const note = $("#viewer-access-result");
-      accessSave.disabled = true;
-      if (note) note.textContent = "Saving…";
-      try {
-        await Auth.saveAccess(collectViewerAccess(), collectViewerUsers());
-        paintViewerAccess();
-        if (note) note.textContent = "Saved · they sign in with this name and password. Pages apply after their next refresh.";
-        setStatus("Viewer access saved", "ok");
-      } catch (err) {
-        if (note) note.textContent = err.message || "Save failed";
-        setStatus(err.message || "Viewer access save failed", "err");
-      } finally {
-        accessSave.disabled = false;
-      }
-    });
-  }
-
   const ctrlUsers = { toyotaB2c: [], lexusB2c: [] };
   function paintCtrlUsers() {
     ["toyotaB2c", "lexusB2c"].forEach((slot) => {
@@ -3554,8 +3343,9 @@
       const res = await fetch("/api/report-sheet/controller-users", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not load controller users");
-      ctrlUsers.toyotaB2c = (data.users && data.users.toyotaB2c) || [];
-      ctrlUsers.lexusB2c = (data.users && data.users.lexusB2c) || [];
+      if (!data.users) throw new Error("Sign out and sign in as Khayri again to see these users.");
+      ctrlUsers.toyotaB2c = data.users.toyotaB2c || [];
+      ctrlUsers.lexusB2c = data.users.lexusB2c || [];
     } catch (err) {
       const note = $("#ctrl-users-result");
       if (note) note.textContent = err.message || "Could not load controller users";
@@ -3668,5 +3458,6 @@
   if (sel) sel.addEventListener("change", paintRegion);
 })();
 </script>
+<script src="assistant.js?v=20261228ai1" data-page="Admin Push"></script>
 </body>
 </html>

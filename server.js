@@ -6,6 +6,7 @@ const http = require('http');
 const { AsyncLocalStorage } = require('async_hooks');
 const express = require('express');
 const { WebSocketServer } = require('ws');
+const crypto = require('crypto');
 const XLSX = require('xlsx');
 const RegionMix = require('./region-mix');
 
@@ -463,14 +464,27 @@ function reportUserSlug(name, used) {
   return id;
 }
 
+/** Passwords are kept as a scrypt hash ("s1$salt$hash"), never as text. */
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `s1$${salt}$${crypto.scryptSync(String(password), salt, 32).toString('hex')}`;
+}
+function passwordMatches(password, pass) {
+  const [kind, salt, hash] = String(pass || '').split('$');
+  if (kind !== 's1' || !salt || !hash) return false;
+  return crypto.timingSafeEqual(crypto.scryptSync(String(password), salt, 32), Buffer.from(hash, 'hex'));
+}
+
 function sanitizeReportViewer(raw, used, fallback) {
   const name = String((raw && (raw.name || raw.username)) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!name) return null;
   let username = String((raw && raw.username) || name).trim().toLowerCase().replace(/\s+/g, '').slice(0, 40);
   if (!username || username === 'khayri') return null;
-  const prevPass = fallback && fallback.password ? String(fallback.password) : '';
-  const password = String((raw && raw.password) || prevPass || '').slice(0, 80);
-  if (!password) return null;
+  const given = String((raw && raw.password) || (raw && raw.pass ? '' : fallback && fallback.password) || '').slice(0, 80);
+  const pass = given ? hashPassword(given) : String((raw && raw.pass) || '');
+  if (!pass) return null;
+  // The first passwords of a new system are the same as the name. Khayri's page asks to change them.
+  const weak = given ? given.toLowerCase() === username || given.length < 6 : !!raw.weak;
   let id = String((raw && raw.id) || '').trim().toLowerCase().slice(0, 80);
   if (!id || used.has(id) || id === 'khayri') id = reportUserSlug(username, used);
   else used.add(id);
@@ -478,7 +492,8 @@ function sanitizeReportViewer(raw, used, fallback) {
   return {
     id,
     username,
-    password,
+    pass,
+    weak,
     name,
     role: 'viewer',
     title: 'Viewer',
@@ -508,8 +523,10 @@ function loadReportViewers() {
     if (fs.existsSync(REPORT_USERS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(REPORT_USERS_FILE, 'utf8'));
       const list = Array.isArray(parsed) ? parsed : (parsed && parsed.users);
-      const next = sanitizeReportViewers(list);
-      if (next.length) return next;
+      if (Array.isArray(list)) {
+        // An older file still has the passwords as text. It is saved again with hashes.
+        return list.some((u) => u && u.password) ? saveReportViewers(list) : sanitizeReportViewers(list);
+      }
     }
   } catch { /* seed defaults */ }
   return saveReportViewers(DEFAULT_REPORT_VIEWERS);
@@ -540,6 +557,8 @@ function publicReportUser(user) {
     initial: user.initial
   };
 }
+/** What Khayri sees: everything except the password. */
+const reportUserRow = (user) => ({ ...publicReportUser(user), weak: !!user.weak, active: user.active !== false });
 
 function findReportUser(username) {
   const key = String(username || '').trim().toLowerCase();
@@ -585,7 +604,7 @@ function sanitizeUserAccessRow(raw) {
     if (jubail.view.length || jubail.push.length) regions.push('jubail');
     if (!regions.length && hasLegacy) regions = ['esal', 'jubail'];
   }
-  const out = { regions, view, push, esal, jubail };
+  const out = { regions, view, push, esal, jubail, merge: row.merge === true };
   Object.keys(REPORT_REGIONS).forEach((id) => {
     if (id === 'esal' || id === 'jubail') return;
     out[id] = sanitizeAccessBlock(row[id], viewAllowed, pushAllowed);
@@ -598,7 +617,7 @@ function sanitizeUserAccessRow(raw) {
 function sanitizeViewerAccess(input, ids) {
   const out = {};
   const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const explicit = Array.isArray(ids) && ids.length;
+  const explicit = Array.isArray(ids);
   const viewerIds = new Set(explicit ? ids : reportViewerIds());
   if (!explicit) {
     Object.keys(src).forEach((id) => {
@@ -2344,6 +2363,10 @@ const MERGED_READS = {
     return RegionMix.mergeActiveMonth(packs, RegionMix.parts(id).map((region) => REPORT_REGIONS[region].rtlAreas));
   }
 };
+let control = { isAdmin: () => false, userOf: () => null };   // set when the control room is mounted
+function reportAccessOf(id) {
+  return sanitizeViewerAccess(loadReportSheetMeta(REPORT_MAIN_REGION).viewerAccess, [id])[id];
+}
 function mergedRegionGate(req, res, next) {
   const id = [req.query && req.query.region, req.body && req.body.region]
     .map((value) => String(value == null ? '' : value).trim().toLowerCase())
@@ -2351,6 +2374,14 @@ function mergedRegionGate(req, res, next) {
   if (!id) return next();
   if (!RegionMix.isMix(id) || !RegionMix.parts(id).every((region) => normReportRegion(region))) {
     return res.status(400).json({ error: 'Unknown region' });
+  }
+  if (!control.isAdmin(req)) {
+    const user = control.userOf(req);
+    if (!user) return res.status(401).json({ error: 'Sign in again to open merged regions.', signIn: true });
+    const access = reportAccessOf(user.id);
+    if (!access.merge || !RegionMix.parts(id).every((region) => access.regions.includes(region))) {
+      return res.status(403).json({ error: 'Khayri has not allowed you to merge these regions.' });
+    }
   }
   const read = MERGED_READS[req.path];
   if (req.method !== 'GET' || !read) return res.status(409).json({ error: RegionMix.READ_ONLY });
@@ -2615,29 +2646,38 @@ app.get('/api/report-sheet/meta', (req, res) => {
 });
 
 /** Khayri assigns which dashboards each viewer can open, per region. Always stored on esal. */
-app.get('/api/report-sheet/viewer-access', (_req, res) => {
-  const users = loadReportViewers();
+const onlyKhayri = (req, res, next) => (control.isAdmin(req) ? next() : res.status(401).json({ error: 'Only Khayri can do this. Sign in as Khayri.', signIn: true }));
+
+function saveViewerAccess(viewerAccess) {
   const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
+  const at = Date.now();
+  meta.viewerAccess = viewerAccess;
+  meta.viewerAccessAt = at;
+  saveReportSheetMeta(meta, REPORT_MAIN_REGION);
+  return at;
+}
+
+/** Khayri reads everyone, a signed-in user reads himself. Passwords are never sent. */
+app.get('/api/report-sheet/viewer-access', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({
+  const me = control.isAdmin(req) ? null : control.userOf(req);
+  if (!me && !control.isAdmin(req)) return res.status(401).json({ error: 'Sign in again.', signIn: true });
+  const users = loadReportViewers().filter((u) => !me || u.id === me.id);
+  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
+  return res.json({
     viewerAccess: sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id)),
-    users,
+    users: users.map(me ? publicReportUser : reportUserRow),
     at: Number(meta.viewerAccessAt) || 0
   });
 });
 
-app.post('/api/report-sheet/viewer-access', (req, res) => {
+app.post('/api/report-sheet/viewer-access', onlyKhayri, (req, res) => {
   try {
     const body = req.body || {};
-    const users = body.users != null ? saveReportViewers(body.users) : loadReportViewers();
-    const ids = users.map((u) => u.id);
-    const viewerAccess = sanitizeViewerAccess(body.viewerAccess, ids);
-    const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-    const at = Date.now();
-    meta.viewerAccess = viewerAccess;
-    meta.viewerAccessAt = at;
-    saveReportSheetMeta(meta, REPORT_MAIN_REGION);
-    return res.json({ ok: true, at, viewerAccess, users });
+    const users = loadReportViewers();
+    const viewerAccess = sanitizeViewerAccess(body.viewerAccess, users.map((u) => u.id));
+    const at = saveViewerAccess(viewerAccess);
+    return res.json({ ok: true, at, viewerAccess, users: users.map(reportUserRow) });
   } catch (err) {
     console.error('[report-sheet/viewer-access]', err);
     return res.status(500).json({ error: err.message || 'Save failed' });
@@ -2646,28 +2686,30 @@ app.post('/api/report-sheet/viewer-access', (req, res) => {
 
 app.post('/api/report-sheet/auth', (req, res) => {
   const body = req.body || {};
+  if (control.blocked(req)) return res.status(429).json({ error: 'Too many wrong passwords. Try again in 10 minutes.' });
   const user = findReportUser(body.username);
   const password = String(body.password || '');
-  if (!user || user.active === false || password !== String(user.password || '')) {
+  const admin = user === REPORT_BUILTIN_ADMIN;
+  if (!user || !(admin ? control.adminPassword(password) : passwordMatches(password, user.pass))) {
+    control.failed(req);
     return res.status(401).json({ error: 'Username or password is incorrect.' });
   }
-  const users = loadReportViewers();
-  const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
-  const viewerAccess = sanitizeViewerAccess(meta.viewerAccess, users.map((u) => u.id));
   return res.json({
     ok: true,
     user: publicReportUser(user),
-    viewerAccess
+    token: admin ? '' : control.userToken(user),
+    viewerAccess: admin ? undefined : { [user.id]: reportAccessOf(user.id) }
   });
 });
 
-app.get('/api/report-sheet/controller-users', (_req, res) => {
+app.get('/api/report-sheet/controller-users', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const users = loadControllerUsers();
-  res.json({ users, public: publicControllerUsers(users) });
+  // Only Khayri's page gets the passwords. The dashboards need the names.
+  res.json({ users: control.isAdmin(req) ? users : undefined, public: publicControllerUsers(users) });
 });
 
-app.post('/api/report-sheet/controller-users', (req, res) => {
+app.post('/api/report-sheet/controller-users', onlyKhayri, (req, res) => {
   try {
     const saved = saveControllerUsers((req.body && req.body.users) || req.body || {});
     return res.json({ ok: true, users: saved, public: publicControllerUsers(saved) });
@@ -3761,7 +3803,7 @@ async function handleReportSheetPush(req, res, region, at, body) {
     };
     if (isEsal) {
       meta.viewerAccess = sanitizeViewerAccess(
-        body.viewerAccess != null ? body.viewerAccess : esalMeta.viewerAccess
+        body.viewerAccess != null && control.isAdmin(req) ? body.viewerAccess : esalMeta.viewerAccess
       );
       meta.viewerAccessAt = Number(esalMeta.viewerAccessAt) || 0;
     } else {
@@ -4478,7 +4520,7 @@ app.delete('/api/rtl-daily/:id', (req, res) => {
 });
 
 // Khayri's control room: merged file, AI assistant (region-control.js)
-require('./region-control').mount(app, {
+control = require('./region-control').mount(app, {
   root: PERSISTENT_ROOT,
   appRoot: ROOT,
   dir: REPORT_SHEET_DIR,
@@ -4495,7 +4537,45 @@ require('./region-control').mount(app, {
     broadcastReportSheetRegionChanged(region);
     broadcastReportSheetUpdate(Number(loadReportSheetMeta(region).at) || Date.now());
   },
-  updated: broadcastReportSheetUpdate
+  updated: broadcastReportSheetUpdate,
+  people: {
+    dashboards: REPORT_VIEWER_DASHBOARDS,
+    find: (id) => loadReportViewers().find((u) => u.id === id) || null,
+    list() {
+      const users = loadReportViewers();
+      const access = sanitizeViewerAccess(loadReportSheetMeta(REPORT_MAIN_REGION).viewerAccess, users.map((u) => u.id));
+      return users.map((u) => ({ ...reportUserRow(u), access: access[u.id] }));
+    },
+    /** row: { id?, name, username, password?, active, access } */
+    accessOf: reportAccessOf,
+    save(row) {
+      const users = loadReportViewers();
+      const old = row.id ? users.find((u) => u.id === row.id) : null;
+      if (row.id && !old) return 'This user does not exist any more.';
+      const username = String(row.username || '').trim().toLowerCase().replace(/\s+/g, '').slice(0, 40);
+      if (!String(row.name || '').trim()) return 'Write the name.';
+      if (!username) return 'Write the username.';
+      if (username === 'khayri' || users.some((u) => u !== old && u.username === username)) return `The username "${username}" is already used.`;
+      if (!old && !row.password) return 'Give the new user a password.';
+      if (row.password && (String(row.password).length < 6 || String(row.password).toLowerCase() === username)) return 'The password needs at least 6 characters, and it cannot be the username.';
+      const next = { ...(old || {}), name: row.name, initial: '', username, active: row.active !== false };
+      if (row.password) { next.password = String(row.password); delete next.pass; }
+      const list = old ? users.map((u) => (u === old ? next : u)) : users.concat(next);
+      const saved = saveReportViewers(list);
+      const me = saved.find((u) => u.username === username);
+      const access = sanitizeViewerAccess(loadReportSheetMeta(REPORT_MAIN_REGION).viewerAccess, saved.map((u) => u.id));
+      if (row.access) access[me.id] = sanitizeUserAccessRow(row.access);
+      saveViewerAccess(access);
+      return { ...reportUserRow(me), access: access[me.id] };
+    },
+    remove(id) {
+      const users = loadReportViewers();
+      if (!users.some((u) => u.id === id)) return false;
+      const saved = saveReportViewers(users.filter((u) => u.id !== id));
+      saveViewerAccess(sanitizeViewerAccess(loadReportSheetMeta(REPORT_MAIN_REGION).viewerAccess, saved.map((u) => u.id)));
+      return true;
+    }
+  }
 });
 
 // Static files (hub UI + assets)
