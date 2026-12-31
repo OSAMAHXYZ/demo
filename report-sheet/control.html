@@ -12,7 +12,7 @@
   <script src="region-form.js?v=20261226reg1"></script>
   <script src="space-scene.js?v=20261228ct2"></script>
   <script src="assistant.js?v=20261230kh1" data-manual></script>
-  <script src="control-views.js?v=20261230kh1"></script>
+  <script src="control-views.js?v=20261230kh2"></script>
   <style>
     :root {
       --void: #04060c; --hull: rgba(9, 13, 23, .8); --hull-solid: #0b101c; --line: rgba(226, 220, 212, .15);
@@ -133,7 +133,7 @@
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
   </style>
-  <link rel="stylesheet" href="control-views.css?v=20261230kh1" />
+  <link rel="stylesheet" href="control-views.css?v=20261230kh2" />
 </head>
 <body data-view="summary">
   <header class="bar">
@@ -277,11 +277,11 @@
         const aspect = w.width / w.height;
         const unit = Math.min(1, aspect / 1.15);
         const freeW = (innerWidth - sideWidth()) / innerWidth;
-        const freeH = small() ? 0.74 : 0.62;
+        const freeH = small() ? 0.74 : 0.5;
         const k = Math.min((2 * aspect * freeW * 0.94) / size.width, (2 * freeH) / size.height);   // clip units per world unit
         const probe = scene.project({ x: 0, y: 0, z: 0, r: 1 });
         const focal = (probe.k * 2 / w.height) * scene.cam.z / unit;
-        return { x: 0, y: 0, z: Math.max(4.2, (focal * unit) / k), sx: -(1 - freeW), sy: small() ? -0.06 : 0.08 };
+        return { x: 0, y: 0, z: Math.max(4.2, (focal * unit) / k), sx: -(1 - freeW), sy: small() ? -0.06 : 0.16 };
       }
 
       function place(id, at) {

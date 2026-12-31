@@ -117,9 +117,11 @@
     const meta = monthMeta();
     let profToday = 0, delToday = 0, profMonth = 0, delMonth = 0;
     const soldMonth = [];
+    const same = new Map();          // each spelling is compared once, not once per row
     rows.forEach((r) => {
       const who = r._salesmanRaw || r.salesman;
-      if (!sameEmp(host, who, empName)) return;
+      if (!same.has(who)) same.set(who, sameEmp(host, who, empName));
+      if (!same.get(who)) return;
       const p = r.proformaDate;
       const v = r.deliveryDate;
       const hasV = host.hasDeliveryDate ? host.hasDeliveryDate(r) : !!(v && String(v).trim());

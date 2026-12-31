@@ -113,8 +113,7 @@
   }
   function isDev() {
     try {
-      const h = String(location.hostname || "");
-      return h === "localhost" || h === "127.0.0.1" || /[?&]ztdebug=1\b/.test(location.search)
+      return /[?&]ztdebug=1\b/.test(location.search)
         || localStorage.getItem("zt_debug") === "1";
     } catch (_) {
       return false;

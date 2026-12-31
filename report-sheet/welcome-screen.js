@@ -379,7 +379,7 @@
 
   function init() {
     ACTIVITY_EVENTS.forEach(function (name) {
-      window.addEventListener(name, onActivity, { capture: true, passive: true });
+      window.addEventListener(name, onActivity, { capture: true, passive: name !== "click" && name !== "keydown" });   // these two are stopped while the welcome page is open
     });
     setInterval(idleCheck, CHECK_MS);
     show();     // once when the page first opens

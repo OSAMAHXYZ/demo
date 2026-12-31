@@ -12,6 +12,7 @@
   <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="excel-reader.js?v=20261230sm1"></script>
   <script>/* Chart defaults: shared palette from --cx-muted / --ex-blue / --ex-green / --ex-amber / --ex-red. Bar fill is blue, not red. */
     window.__exChartPalette = ["#8d9bb0", "#2563eb", "#0f9d76", "#d97706", "#eb0a1e"];
     if (window.Chart && Chart.defaults) {
@@ -29,23 +30,23 @@
   <script src="data-store.js?v=20261228ct2"></script>
   <script src="bo-error-conditions.js?v=20261202flow1"></script>
   <script src="bo-error-builtins.js?v=20261129bea1"></script>
-  <script src="gec-data.js?v=20261023op1"></script>
+  <script src="gec-data.js?v=20261230sm1"></script>
   <script src="gec-dashboard.js?v=20261023op1"></script>
   <script src="../jubail-centers.js?v=20261207ct1"></script>
   <script src="sales-control.js?v=20261228sp1"></script>
   <script src="allocation-plan-data.js?v=20261107mod1"></script>
   <script src="inventory-command-center.js?v=20260907icc"></script>
   <script src="vin-color-match.js"></script>
-  <script src="lib/bo-order-lookup.js?v=20261111q1"></script>
+  <script src="lib/bo-order-lookup.js?v=20261230sm1"></script>
   <script src="plan-tracker.js?v=20261228ct2"></script>
-  <script src="zone-tracker.js?v=20261228reg2"></script>
-  <script src="rv-dashboard-ops.js?v=20261118fit1"></script>
+  <script src="zone-tracker.js?v=20261230sm1"></script>
+  <script src="rv-dashboard-ops.js?v=20261230sm1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
   <script src="evaluation-data.js?v=20261031ev2"></script>
   <script src="evaluation.js?v=20261031ev2"></script>
-  <script src="lexus-control/lexus-core.js?v=20260930lx6"></script>
+  <script src="lexus-control/lexus-core.js?v=20261230sm1"></script>
   <script src="lexus-control/lexus-tracker.js?v=20260930lx6"></script>
-  <script src="toyotaB2C-control/toyota-b2c-core.js?v=20260930tb1"></script>
+  <script src="toyotaB2C-control/toyota-b2c-core.js?v=20261230sm1"></script>
   <script src="toyotaB2C-control/toyota-b2c-tracker.js?v=20260930tb1"></script>
   <link rel="stylesheet" href="dashboard.css?v=20261031rv3" />
   <link rel="stylesheet" href="ops-redesign-skin.css?v=20260914eu2" />
@@ -1548,6 +1549,8 @@ body.live-app #panel-salesreport .sr-page-btn {
 body.live-app #panel-salesreport .sr-page-btn.is-active { background: var(--ex-red); border-color: var(--ex-red); color: #fff; }
 body.live-app #panel-salesreport .sr-page-btn:disabled { opacity: .4; }
 
+body.live-app #panel-salesreport .sr-pace-cell .val { color: var(--cx-ink); }
+body.live-app #panel-salesreport .sr-pace-cell .lab { color: var(--cx-ink-2); }
 /* pace sheet cells */
 body.live-app #panel-salesreport .sr-pace-cell {
   background: var(--cx-surface-2);
@@ -3944,6 +3947,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   const ALLOCATION_PLAN_KEY = Store.ALLOCATION_PLAN_KEY;
   const ALLOCATION_PLAN_PUSH_KEY = Store.ALLOCATION_PLAN_PUSH_KEY;
   const ALLOCATION_ROWS = window.AllocationPlanData.buildAllocationPlanRows();
+  let forgetPairAnswers = () => {};
   function applyAllocationCatalogFromStore() {
     let catalog = null;
     try {
@@ -3953,6 +3957,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     const next = window.AllocationPlanData.buildAllocationPlanRows(catalog);
     ALLOCATION_ROWS.length = 0;
     next.forEach((row) => ALLOCATION_ROWS.push(row));
+    forgetPairAnswers();
     window.ALLOCATION_ROWS = ALLOCATION_ROWS;
   }
   applyAllocationCatalogFromStore();
@@ -4160,7 +4165,14 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     });
   }
 
+  /** The list only changes with the saved targets, so it is built once for each list of names. */
+  let rosterNamesFor = null; let rosterNames = []; const fuzzyAnswers = new Map();
   function rosterCanonicalNames() {
+    const now = (typeof employeeTargets !== "undefined" && employeeTargets ? employeeTargets : []).map((e) => (e && e.name) || "").join("\n");
+    if (rosterNamesFor !== now) { rosterNamesFor = now; rosterNames = buildRosterCanonicalNames(); fuzzyAnswers.clear(); }
+    return rosterNames;
+  }
+  function buildRosterCanonicalNames() {
     const names = [];
     const seen = new Set();
     const add = (n) => {
@@ -4288,6 +4300,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
   function fuzzyMatchRoster(loose) {
     if (!loose || loose.split(" ").filter(Boolean).length < 2) return null;
+    rosterCanonicalNames();            // forgets the answers when the names changed
+    let hit = fuzzyAnswers.get(loose);
+    if (hit === undefined) { hit = findRosterMatch(loose); fuzzyAnswers.set(loose, hit); }
+    return hit && { canonical: hit.canonical, key: hit.key };
+  }
+  function findRosterMatch(loose) {
     const scored = [];
     rosterCanonicalNames().forEach((canon) => {
       if (normalizeNameLoose(canon) === "not assigned") return;
@@ -4792,8 +4810,21 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     if (typeof v === "object") return JSON.stringify(v);
     return String(v);
   }
+  /** Remembers the answer of a small text function. The same few thousand texts are asked for hundreds of thousands of times. */
+  function remember(fn) {
+    const seen = new Map();
+    return (text) => {
+      const hit = seen.get(text);
+      if (hit !== undefined) return hit;
+      const out = fn(text);
+      if (seen.size >= 30000) seen.clear();
+      seen.set(text, out);
+      return out;
+    };
+  }
+  const normHeaderText = remember((text) => text.trim().toLowerCase().replace(/\s+/g, " "));
   function normHeader(h) {
-    return String(h || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return normHeaderText(String(h || ""));
   }
   function upperTrim(v) {
     return String(v ?? "").trim().toUpperCase();
@@ -6844,8 +6875,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         opts
       );
     }
+    const readOpts = xlsxReadOpts("array", opts);
     return isolateWorkbookFirstSheet(
-      XLSX.read(buffer, xlsxReadOpts("array", opts)),
+      (window.ReportSheetExcel && ReportSheetExcel.take(buffer, readOpts)) || XLSX.read(buffer, readOpts),
       opts
     );
   }
@@ -6930,6 +6962,15 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     $("#load-banner").textContent = "Reading shared workbooks…";
     setStatus("Loading workbooks…", "busy");
     try {
+      // The files are opened in the background first. Each one is taken below with the same options.
+      const excel = window.ReportSheetExcel;
+      if (excel && !LEXUS_VIEW) {
+        await excel.prepare(SLOT_DEFS.map((d) => {
+          const f = payload.files[d.id];
+          if (!f || !f.buffer || (GEC_VIEW && !GEC_VIEW_SLOTS.has(d.id)) || /\.csv$/i.test(String(f.name || ""))) return null;
+          return { buffer: f.buffer, options: d.id === "gec" || d.id === "gecVisitors" ? { type: "array", cellDates: false } : xlsxReadOpts("array", { firstSheetOnly: d.id === "backorder" }) };
+        }));
+      }
       for (const d of SLOT_DEFS) {
         const f = payload.files[d.id];
         if (!f || !f.buffer) continue;
@@ -14806,8 +14847,22 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     return [...new Set([full, ...parts])];
   }
 
+  const allocCompactText = remember((text) => text.toUpperCase().replace(/[^A-Z0-9]/g, ""));
   function allocCompact(s) {
-    return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return allocCompactText(String(s || ""));
+  }
+
+  /** Answers for pairs of names. They depend on the plan's products, so they are forgotten when the plan changes. */
+  const pairAnswers = new Map();
+  forgetPairAnswers = () => pairAnswers.clear();
+  function rememberPair(kind, a, b, c, find) {
+    const key = `${kind}\u0001${a}\u0001${b}\u0001${c}`;
+    const hit = pairAnswers.get(key);
+    if (hit !== undefined) return hit;
+    const out = find();
+    if (pairAnswers.size >= 60000) pairAnswers.clear();
+    pairAnswers.set(key, out);
+    return out;
   }
 
   /** Numeric suffix aliases: 1 ↔ 01, 3 ↔ 03 (HILUX DC plan / RTL). */
@@ -14920,6 +14975,10 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
 
   function matchRtlToAllocLeaf(rtlRow) {
+    const suffix = rtlRow.suffix || rtlRow.sfx;
+    return rememberPair("leaf", cellToString(rtlRow.product), cellToString(suffix), "", () => findAllocLeaf(rtlRow));
+  }
+  function findAllocLeaf(rtlRow) {
     let best = null;
     let bestScore = -1;
     let bestProdLen = -1;
@@ -20885,6 +20944,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
 
   function productKeysEqual(a, b) {
+    return rememberPair("product", a, b, "", () => findProductKeysEqual(a, b));
+  }
+  function findProductKeysEqual(a, b) {
     const ca = allocCompact(a);
     const cb = allocCompact(b);
     if (!ca || !cb) return false;
@@ -20892,6 +20954,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
   }
 
   function suffixKeysEqual(product, a, b) {
+    return rememberPair("suffix", product, a, b, () => findSuffixKeysEqual(product, a, b));
+  }
+  function findSuffixKeysEqual(product, a, b) {
     const na = upperTrim(normalizeProductSuffix(product, a));
     const nb = upperTrim(normalizeProductSuffix(product, b));
     if (!na || !nb) return false;
@@ -26959,9 +27024,9 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 </script>
 <script src="region-filter.js?v=20261228ct2"></script>
 <script src="space-scene.js?v=20261228ct2"></script>
-<script src="space-backdrop.js?v=20261228ct2"></script>
+<script src="space-backdrop.js?v=20261230sm1"></script>
 <script src="scroll-transition.js?v=20261228ct2"></script>
-<script src="welcome-screen.js?v=20261228ct2"></script>
+<script src="welcome-screen.js?v=20261230sm1"></script>
 <script src="assistant.js?v=20261228ai1" data-page="Dashboards"></script>
 </body>
 </html>

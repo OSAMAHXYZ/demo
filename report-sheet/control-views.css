@@ -45,8 +45,8 @@ body[data-view="planets"] #ask-btn { display: none; }
 .world small { color: var(--dust); font-size: 13px; }
 
 /* numbers */
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--line); }
-.figures > div { padding: 18px 20px; background: #0a0e18; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #0a0e18; }
+.figures > div { padding: 18px 20px; box-shadow: 0 0 0 1px var(--line); }
 .figures dt { color: var(--dust); font-weight: 600; font-size: 14px; }
 .figures dd { margin: 4px 0 0; font: 600 34px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .figures p { margin: 4px 0 0; color: var(--dust); font-size: 13px; }

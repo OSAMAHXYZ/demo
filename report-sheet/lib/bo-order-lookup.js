@@ -1106,4 +1106,4 @@ class BoOrderLookup {
 
 }
 
-module.exports = { BoOrderLookup };
+if (typeof module !== 'undefined') module.exports = { BoOrderLookup };

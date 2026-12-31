@@ -97,7 +97,7 @@ exports.mount = function mount(app, ctx) {
   };
 
   // Pushed files, users and settings are data. The pages read them through the API, never as files.
-  app.use(['/report-sheet-data', '/data-backups', '/backups', '/controller-users.json', '/.env'], (_req, res) => res.status(404).send('Not found'));
+  app.use(['/report-sheet-data', '/data-backups', '/backups', '/controller-users.json', '/.env', '/delivery-transformation-data.json', '/delivery-transformation-backup-last.json'], (_req, res) => res.status(404).send('Not found'));
 
   /* ---------- who is asking ---------- */
 

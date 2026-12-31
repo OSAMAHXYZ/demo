@@ -774,7 +774,8 @@
     const namedText = /\.(csv|tsv|txt)$/i.test(String(fileName || ""));
     if (!zip && !ole && (namedText || looksLikeTableText(bytes))) return readTextWorkbook(bytes);
     try {
-      return global.XLSX.read(buffer, { type: "array", cellDates: false });
+      const options = { type: "array", cellDates: false };
+      return (global.ReportSheetExcel && global.ReportSheetExcel.take(buffer, options)) || global.XLSX.read(buffer, options);
     } catch (err) {
       if (zip || ole) throw err;
       return readTextWorkbook(bytes);

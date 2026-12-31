@@ -67,6 +67,7 @@
 
   window.SpaceBackdrop = { shot };
   dot();
-  paint();
+  // The picture is drawn when the page has a free moment, so the numbers come first.
+  if (window.requestIdleCallback) requestIdleCallback(paint, { timeout: 5000 }); else setTimeout(paint, 1200);
   new MutationObserver(paint).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 })();

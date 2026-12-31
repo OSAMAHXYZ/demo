@@ -113,8 +113,9 @@
     });
   }
 
+  const READ = { type: "array", cellDates: true };
   function readWorkbook(buffer) {
-    return global.XLSX.read(buffer, { type: "array", cellDates: true });
+    return (global.ReportSheetExcel && global.ReportSheetExcel.take(buffer, READ)) || global.XLSX.read(buffer, READ);
   }
 
   /** Row arrays where index 0 is always Col A; keeps the real sheet row number. */
@@ -486,6 +487,7 @@
       return { ...out, b2c: parsedMemo.b2c, bo: parsedMemo.bo, sales: parsedMemo.sales };
     }
     const b2cFile = files[SLOT];
+    if (global.ReportSheetExcel) await global.ReportSheetExcel.prepare([b2cFile, files.backorder, files.sales].filter(Boolean).map((f) => ({ buffer: f.buffer, options: READ })));
     if (b2cFile && b2cFile.buffer) {
       try { out.b2c = parseB2c(b2cFile.buffer, b2cFile.name); } catch (err) { out.b2c = { ok: false, error: err.message || String(err), rows: [], headers: [] }; }
     }

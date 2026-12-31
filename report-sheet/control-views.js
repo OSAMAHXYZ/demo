@@ -8,6 +8,7 @@
   "use strict";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const showDay = (d) => (d ? `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "no date");
+  const NEW = "+new";              // no username can look like this after cleaning its id
   const VIEWS = ["summary", "matching", "users", "planets"];
 
   function mount(o) {
@@ -169,8 +170,8 @@
     function paintUsers(moved) {
       const title = '<div class="head"><div><h2>Users</h2><p class="sub">Only you can add users, set their passwords, choose what they see and allow merging. A change works the next time they open or refresh a page.</p></div><div class="acts"><button type="button" class="btn primary" data-new>Add user</button></div></div>';
       if (!people || !o.state()) { paint(`${title}<p class="sub">${peopleError ? esc(peopleError) : "Loading the users"}</p>`, moved); return; }
-      if (person !== "new" && !people.some((p) => p.id === person)) person = people.length ? people[0].id : "new";
-      const p = person === "new" ? fresh() : people.find((x) => x.id === person);
+      if (person !== NEW && !people.some((p) => p.id === person)) person = people.length ? people[0].id : NEW;
+      const p = person === NEW ? fresh() : people.find((x) => x.id === person);
       const regions = o.state().regions; const a = p.access; const list = (id, k) => (a[id] && a[id][k]) || a[k] || [];
       const push = new Set(regions.flatMap((r) => (a.regions.includes(r.id) ? list(r.id, "push") : [])));
       paint(`${title}${ownPassword ? "" : '<p class="note">Your own password is still the one that came with the program, so anyone who knows it can open this page. Set <b>CONTROL_PASSWORD</b> in Railway, under Variables.</p>'}
@@ -197,8 +198,8 @@
       const button = form.querySelector("[type=submit]");
       button.disabled = true; say("Saving");
       try {
-        const saved = await api("POST", "/api/report-control/people", { id: person === "new" ? "" : person, name: el.name.value, username: el.username.value, password: el.password.value, active: el.active.checked, access });
-        formNote = person === "new" ? `${saved.name} can sign in as "${saved.username}".` : "Saved.";
+        const saved = await api("POST", "/api/report-control/people", { id: person === NEW ? "" : person, name: el.name.value, username: el.username.value, password: el.password.value, active: el.active.checked, access });
+        formNote = person === NEW ? `${saved.name} can sign in as "${saved.username}".` : "Saved.";
         person = saved.id;
         await loadPeople();
       } catch (e) { say(e.message, true); button.disabled = false; }
@@ -217,7 +218,7 @@
       else if (row) { look.open = look.open === row.dataset.order ? "" : row.dataset.order; repaintCars(); const now = Array.from(into.querySelectorAll("tr[data-order]")).find((x) => x.dataset.order === row.dataset.order); if (now) now.querySelector("button").focus({ preventScroll: true }); const me = into.querySelector(".line li.me"); if (me) me.parentElement.scrollTop = me.offsetTop - me.parentElement.offsetTop - 90; }
       else if (d.more != null) { look.more += 100; repaintCars(); }
       else if (d.file != null) { b.disabled = true; b.textContent = "Preparing the file"; try { await download(); } catch (err) { matchError = err.message; paintMatch(); return; } b.disabled = false; b.textContent = "Download Excel"; }
-      else if (d.new != null) { person = "new"; paintUsers(); into.querySelector(".form input").focus(); }
+      else if (d.new != null) { person = NEW; paintUsers(); into.querySelector(".form input").focus(); }
       else if (d.person) { person = d.person; paintUsers(); }
       else if (d.remove != null) {
         if (d.sure !== "1") { d.sure = "1"; b.textContent = "Remove for good"; b.style.color = "var(--bad)"; setTimeout(() => { if (b.isConnected) { d.sure = ""; b.textContent = "Remove user"; b.style.color = ""; } }, 5000); return; }

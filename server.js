@@ -9,6 +9,7 @@ const { WebSocketServer } = require('ws');
 const crypto = require('crypto');
 const XLSX = require('xlsx');
 const RegionMix = require('./region-mix');
+const { compressAnswers, textFiles } = require('./send-fast');
 
 const ROOT = __dirname;
 /** Persistent volume root (Railway: mount volume + set PERSISTENT_DATA_DIR=/data). Falls back to app root. */
@@ -2333,6 +2334,7 @@ function ensureRtlDayRollover() {
 
 // ——— HTTP app ———
 const app = express();
+app.use(compressAnswers);
 
 /**
  * Merged view (?region=mix_<region>_<region>...): several regions read together.
@@ -4579,7 +4581,9 @@ control = require('./region-control').mount(app, {
 });
 
 // Static files (hub UI + assets)
+app.use(textFiles(ROOT));
 app.use(express.static(ROOT, {
+  dotfiles: 'ignore',   // never .git, .env or other hidden folders
   extensions: ['html'],
   setHeaders(res, filePath) {
     // HTML must never stick in the browser — admin filter UI changes were invisible under cache.
@@ -4591,7 +4595,10 @@ app.use(express.static(ROOT, {
     }
     if (/\.(js|css)$/i.test(filePath)) {
       res.setHeader('Cache-Control', 'no-cache');
+      return;
     }
+    // Pictures do not change between pushes, so they are not asked for again on every page.
+    if (/\.(png|jpe?g|webp|gif|ico|woff2?)$/i.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=86400');
   }
 }));
 
@@ -4969,11 +4976,32 @@ if (reservedOrdersHub) {
   };
 }
 
+let jeddahBoCache = null;
 require('./bo-data-api').attachBoDataApi(app, {
   XLSX,
   express,
   dir: path.join(PERSISTENT_ROOT, 'bo-data'),
   password: END_OF_MONTH_PASSWORD,
+  // The look up keeps its own copy (bo-data/bo-data.json). When that copy is missing, read the
+  // Back Order file already pushed for Jeddah, so the tool never goes empty while the file is here.
+  dataProvider() {
+    if (fs.existsSync(path.join(PERSISTENT_ROOT, 'bo-data', 'bo-data.json'))) return null;
+    const boPath = reportSheetFilePath('backorder', REPORT_MAIN_REGION);
+    if (!boPath || !fs.existsSync(boPath)) return null;
+    const stat = fs.statSync(boPath);
+    if (jeddahBoCache && jeddahBoCache.mtimeMs === stat.mtimeMs && jeddahBoCache.size === stat.size) return jeddahBoCache.payload;
+    try {
+      const meta = loadReportSheetMeta(REPORT_MAIN_REGION);
+      const name = (meta.fileNames && meta.fileNames.backorder) || 'Back Order.xlsx';
+      const parsed = require('./bo-data-api').payloadFromWorkbook(XLSX, XLSX.read(fs.readFileSync(boPath), { type: 'buffer' }), name, 'Back Order.xlsx');
+      parsed.payload.uploadedAt = new Date(Number(meta.at) || stat.mtimeMs).toISOString();
+      jeddahBoCache = { mtimeMs: stat.mtimeMs, size: stat.size, payload: parsed.payload };
+      return parsed.payload;
+    } catch (err) {
+      console.error('[bo-hub] could not read the Jeddah Back Order', err.message || err);
+      return null;
+    }
+  },
   onToyotaUploaded(req, extra) {
     // Keep report-sheet Back Order in sync so reserved Q1–Q3 refresh from the same file.
     try {
