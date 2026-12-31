@@ -33,13 +33,14 @@
   <script src="gec-data.js?v=20261230sm1"></script>
   <script src="gec-dashboard.js?v=20261023op1"></script>
   <script src="../jubail-centers.js?v=20261207ct1"></script>
-  <script src="sales-control.js?v=20261228sp1"></script>
+  <script src="sales-control.js?v=20261231b5"></script>
   <script src="allocation-plan-data.js?v=20261107mod1"></script>
   <script src="inventory-command-center.js?v=20260907icc"></script>
   <script src="vin-color-match.js"></script>
   <script src="lib/bo-order-lookup.js?v=20261230sm1"></script>
   <script src="plan-tracker.js?v=20261228ct2"></script>
   <script src="zone-tracker.js?v=20261230sm1"></script>
+  <script src="delivery-board.js?v=20261231dl2" defer></script>
   <script src="rv-dashboard-ops.js?v=20261230sm1"></script>
   <script src="contact-performance.js?v=20261106cp2"></script>
   <script src="evaluation-data.js?v=20261031ev2"></script>
@@ -57,6 +58,7 @@
   <link rel="stylesheet" href="gec-control.css?v=20261023op1" />
   <link rel="stylesheet" href="lexus-control/lexus-tracker.css?v=20261004lxlight" />
   <link rel="stylesheet" href="toyotaB2C-control/toyota-b2c-tracker.css?v=20260930tb1" />
+  <link rel="stylesheet" href="delivery-board.css?v=20261231dl1" />
   <link rel="stylesheet" href="sales-cockpit.css?v=20261119ptcolor1" />
   <link rel="stylesheet" href="alloc-tower.css?v=20261019alloc7" />
   <link rel="stylesheet" href="contact-performance.css?v=20261109cpfs1" />
@@ -1909,11 +1911,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       background: #f4f7fb;
     }
     @media (max-width: 900px) {
-      html body.live-app.toyota-theme.delivery-mode .app-topbar {
-        display: flex !important;
-      }
       html body.live-app.toyota-theme.delivery-mode #panel-delivery {
-        top: var(--eu-topbar-h, var(--topbar-h, 56px)) !important;
         left: 0 !important;
       }
     }
@@ -2099,6 +2097,10 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         <div id="added-boards" hidden>
           <p class="sidebar-section-label">Added dashboards</p>
           <div id="added-boards-list"></div>
+          <button type="button" class="side-nav-item side-nav-link" id="add-board" title="Tell the AI what you want to see. It builds the dashboard from the pushed files.">
+            <span class="side-nav-icon" aria-hidden="true">+</span>
+            <span class="side-nav-label">Add a dashboard</span>
+          </button>
         </div>
       </nav>
 
@@ -2179,7 +2181,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
       <!-- PANEL: Delivery · same-origin collector (tracks this deploy, not a separate host) -->
       <div class="panel-section" id="panel-delivery" style="display:none">
-        <iframe id="delivery-view-frame" class="delivery-view-frame" title="Delivery" src="about:blank" allow="fullscreen" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+        <div id="delivery-board-host"></div>
       </div>
 
       <!-- PANEL: Lexus Tracker (lexus-control/lexus-tracker.js) -->
@@ -4468,7 +4470,11 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
         const list = (data && data.boards) || [];
         window.addedBoards = list;
         if (!box) return;
-        box.hidden = !list.length;
+        box.hidden = !data;
+        document.getElementById("add-board").onclick = () => {
+          const ai = window.ReportSheetAssistant && window.ReportSheetAssistant.page;
+          if (ai) ai.fill("Add a dashboard about ");
+        };
         document.getElementById("added-boards-list").innerHTML = list.map((b) =>
           `<a class="side-nav-item side-nav-link" href="boards.html?id=${encodeURIComponent(b.id)}" title="${escapeHtml(b.title)}">
             <span class="side-nav-icon" aria-hidden="true">◇</span>
@@ -10339,13 +10345,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
       if (wait) wait.style.display = "none";
       // Auto-collapse report-sheet left nav so Delivery fills the screen.
       document.body.classList.add("sidebar-collapsed");
-      const frame = document.getElementById("delivery-view-frame");
-      if (frame) {
-        // Same-origin collector (live-mirrored from delivery-operation).
-        const nextSrc = "/delivery-transformation/admin.html?view=1&v=20261203insights";
-        const cur = frame.getAttribute("src") || "";
-        if (cur !== nextSrc) frame.setAttribute("src", nextSrc);
-      }
+      // Live copy of the Delivery data collector (delivery-operation), see delivery-board.js.
+      if (window.DeliveryBoard) window.DeliveryBoard.mount(document.getElementById("delivery-board-host"));
     } else if (leavingDelivery && !window._data) {
       const dash = $("#dashboard");
       const wait = $("#wait-section");
@@ -22993,9 +22994,24 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     return nameKey(raw) === nameKey("Not assigned");
   }
 
-  /** B2C channel: Toyota B2C controller users in Col A, plus Not Assigned / EB2C rows. */
+  /** Order number of a Sales Raw row: "Sales document" (Col D). */
+  function saleOrderNumber(r) {
+    let v = r && r["Sales document"];
+    if (v == null || v === "") {
+      const name = Object.keys(r || {}).find((k) => /^(sales (document|order)|order)( (number|no))?$/.test(normHeader(k)));
+      v = name ? r[name] : (r && Array.isArray(r.__cells) ? r.__cells[3] : "");
+    }
+    return cellToString(v).trim().replace(/\.0+$/, "");
+  }
+
+  /** B2C orders start with 5, the same rule as the BO Dashboard (pct20Channel). */
+  function isB2cOrderRow(r) {
+    return /^5\d{4,}$/.test(saleOrderNumber(r));
+  }
+
+  /** B2C channel: every order that starts with 5, then Toyota B2C controller users in Col A and Not Assigned / EB2C rows. */
   function isB2cSaleRow(r) {
-    return isNotAssignedSaleRow(r) || dvpConsultantInList(r, dvpB2cMatchNames());
+    return isB2cOrderRow(r) || isNotAssignedSaleRow(r) || dvpConsultantInList(r, dvpB2cMatchNames());
   }
 
   /** Jubail data region: the Summary reports by center (Khafji / Jubail / Jubail 3 / Hafr Albatin). */
@@ -23060,10 +23076,12 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 
   function dvpBucketForSaleRow(r, guestKeys) {
     if (dvpRegion === "jubail" || (dvpRegion === "merged" && r._rsRegion === "jubail")) return jubailCenterForSaleRow(r);
+    // 0) Any order number that starts with 5 is B2C, whoever the advisor is
     // 1) Lexus = Hamid Saeed (Col A) + Lexus controller users
     // 2) B2C = Toyota B2C controller users (Col A) + Not Assigned / EB2C
     // 3) Guest Exp = Admin Push selected employees
     // 4) Telesales = everyone else
+    if (isB2cOrderRow(r)) return "b2c";
     if (isLexusConsultantSaleRow(r)) return "lexus";
     if (isB2cSaleRow(r)) return "b2c";
     const salesmanName = rosterSalesmanName(r._salesmanRaw || r.salesman);
@@ -23076,7 +23094,7 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
     if (!window.SalesControl || typeof window.SalesControl.setChannelSubs !== "function") return;
     window.SalesControl.setChannelSubs({
       lexus: dvpLexusConsultantNames()[0] || "Hamid Saeed",
-      b2c: (dvpB2cConsultantNames().concat(["Not Assigned"]).join(" · ")) || "Not Assigned",
+      b2c: "Orders starting with 5",
     });
   }
 
@@ -27025,8 +27043,8 @@ body.live-app #bo-dash #bo-20pct-cars table tbody tr:hover td { background: rgba
 <script src="region-filter.js?v=20261228ct2"></script>
 <script src="space-scene.js?v=20261228ct2"></script>
 <script src="space-backdrop.js?v=20261230sm1"></script>
-<script src="scroll-transition.js?v=20261228ct2"></script>
+<script src="scroll-transition.js?v=20261231ai2"></script>
 <script src="welcome-screen.js?v=20261230sm1"></script>
-<script src="assistant.js?v=20261228ai1" data-page="Dashboards"></script>
+<script src="assistant.js?v=20261231ai2" data-page="Dashboards"></script>
 </body>
 </html>

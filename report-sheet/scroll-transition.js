@@ -775,6 +775,9 @@
       html += '<a class="dx-menu-item" style="--i:' + (tabs.length + i) + '" href="boards.html?id=' + encodeURIComponent(b.id) + '">' +
         '<span class="dx-menu-ico" aria-hidden="true">\u25c7</span><span>' + escHtml(b.title) + '</span><span class="dx-menu-gear">' + pad2(tabs.length + i + 1) + "</span></a>";
     });
+    if (window.ReportSheetAssistant && window.ReportSheetAssistant.page) {
+      html += '<button type="button" class="dx-menu-item" style="--i:' + (tabs.length + added.length) + '" data-act="add-board"><span class="dx-menu-ico" aria-hidden="true">+</span><span>Add a dashboard</span></button>';
+    }
     if (!tabs.length) html = '<div class="dx-menu-status" style="white-space:normal">No dashboards available yet.</div>';
     menuList.innerHTML = html;
 
@@ -888,6 +891,7 @@
 
     function onAction(act, el) {
       if (act === "exit") { exitToWelcome(); return; }
+      if (act === "add-board") { closeMenu(); window.ReportSheetAssistant.page.fill("Add a dashboard about "); return; }
       if (act === "menu") { if (menuOpen) closeMenu(); else openMenu(); return; }
       if (act === "refresh") { var r = topbarButton("run-btn"); if (r && !r.disabled) r.click(); closeMenu(); return; }
       if (act === "theme") {

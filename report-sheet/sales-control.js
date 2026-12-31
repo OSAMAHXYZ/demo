@@ -18,7 +18,7 @@
     esal: [
       { id: "lexus", title: "Lexus Sales", short: "Lexus", brand: "LEXUS", sub: "Hamid Saeed", color: "#c9b28a", img: "../images/cars/thumbs/lexus.webp" },
       { id: "telesales", title: "Telesales", short: "Telesales", brand: "TOYOTA", sub: "All other advisors", color: "#22c3d6", img: "../images/cars/thumbs/camry.webp" },
-      { id: "b2c", title: "B2C Sales", short: "B2C", brand: "TOYOTA", sub: "Mohammed Alfadul · Mohannad Alyoubi · Not Assigned", color: "#a78bfa", img: "../images/cars/thumbs/fortuner.webp" },
+      { id: "b2c", title: "B2C Sales", short: "B2C", brand: "TOYOTA", sub: "Orders starting with 5", color: "#a78bfa", img: "../images/cars/thumbs/fortuner.webp" },
       { id: "guest", title: "Experience Automall", short: "Automall", brand: "TOYOTA", sub: "Guest Experience Center", color: "#f2b24c", img: "../images/cars/thumbs/alj-register.webp" },
     ],
     jubail: [
@@ -365,7 +365,7 @@
     const rulesHtml = channelSet === "jubail"
       ? `<span class="sc-rule">${CHANNELS.map((c) => `<b style="color:${c.color}">${esc(c.short)}</b>`).join(" · ")} — the center set for the advisor in Jubail Reserved Orders admin, otherwise the Plant column</span><em data-el="guest-count" hidden></em>`
       : `<span class="sc-rule"><b style="color:${CHANNELS[0].color}">Lexus</b> Col A Hamid Saeed</span>
-          <span class="sc-rule"><b style="color:${CHANNELS[2].color}">B2C</b> Col A Toyota B2C users</span>
+          <span class="sc-rule"><b style="color:${CHANNELS[2].color}">B2C</b> every order number starting with 5, B2C users and Not Assigned</span>
           <span class="sc-rule"><b style="color:${CHANNELS[3].color}">Automall</b> Guest Exp advisors (Admin) <em data-el="guest-count"></em></span>
           <span class="sc-rule"><b style="color:${CHANNELS[1].color}">Telesales</b> everyone else</span>${channelSet === "merged" ? `
           <span class="sc-rule">${CHANNELS.slice(4).map((c) => `<b style="color:${c.color}">${esc(c.short)}</b>`).join(", ")} Jubail files, by the advisor's center</span>` : ""}`;

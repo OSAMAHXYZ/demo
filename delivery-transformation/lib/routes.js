@@ -889,11 +889,15 @@ function createDeliveryTransformationRouter(opts = {}) {
     }
   });
 
+  const samePassword = (a, b) => crypto.timingSafeEqual(
+    crypto.createHash('sha256').update(String(a)).digest(),
+    crypto.createHash('sha256').update(String(b)).digest(),
+  );
   router.post('/auth/collector', (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const pass = String(body.password || '').trim();
-    const embedView = body.view === 1 || body.view === '1' || body.embed === true;
-    if (!embedView && pass !== password) return res.status(401).json({ error: 'Invalid password' });
+    // The collector session is an admin session, so the password is always needed, also for the view mode.
+    if (!samePassword(pass, password)) return res.status(401).json({ error: 'Invalid password' });
     const collector = { id: 'collector', name: 'Collector', role: 'admin' };
     const token = store.createSession(collector);
     return res.json({
@@ -4040,6 +4044,8 @@ function createDeliveryTransformationRouter(opts = {}) {
   let liveMirrorToken = '';
   let liveMirrorRev = '';
   let liveMirrorBusy = false;
+  let liveMirrorAsk = '';   // the version the live site gave us, so it can answer "nothing new"
+  const liveMirrorState = { enabled: liveMirrorEnabled, origin: DT_LIVE_ORIGIN, okAt: '', error: '', errorAt: '' };
 
   async function liveMirrorLogin() {
     const r = await fetchJson(`${DT_LIVE_ORIGIN}/api/delivery-transformation/auth/collector`, {
@@ -4048,6 +4054,7 @@ function createDeliveryTransformationRouter(opts = {}) {
       body: JSON.stringify({ password: liveMirrorPass, view: 1 }),
       timeout: 20000,
     });
+    if (r.status === 401) throw new Error('password refused');
     if (!r.json || !r.json.token) throw new Error(`live mirror auth ${r.status}`);
     liveMirrorToken = r.json.token;
     return liveMirrorToken;
@@ -4132,21 +4139,29 @@ function createDeliveryTransformationRouter(opts = {}) {
     if (!liveMirrorEnabled || liveMirrorBusy) return;
     liveMirrorBusy = true;
     try {
-      const liveRes = await liveMirrorGet('/live-sheet');
+      const liveRes = await liveMirrorGet(`/live-sheet${liveMirrorAsk ? `?rev=${encodeURIComponent(liveMirrorAsk)}` : ''}`);
       if (!liveRes.json || liveRes.status >= 400) {
         throw new Error(`live-sheet ${liveRes.status}`);
       }
+      if (liveRes.json.unchanged) {
+        Object.assign(liveMirrorState, { okAt: new Date().toISOString(), error: '' });
+        return;
+      }
+      if (!Array.isArray(liveRes.json.rows)) throw new Error('live-sheet came without rows');
       const dashRes = await liveMirrorGet('/admin/dashboard');
       if (!dashRes.json || dashRes.status >= 400) {
         throw new Error(`dashboard ${dashRes.status}`);
       }
       const fp = mirrorFingerprint(liveRes.json, dashRes.json);
+      Object.assign(liveMirrorState, { okAt: new Date().toISOString(), error: '' });
       if (fp && fp === liveMirrorRev) return;
       applyLiveMirrorPayload(liveRes.json, dashRes.json);
       liveMirrorRev = fp;
+      liveMirrorAsk = String(liveRes.json.rev || '');
       console.log(`[delivery-transformation] live mirror synced ${store.data.meta.liveMirror.vehicles} vehicles / ${store.data.meta.liveMirror.prints} prints`);
     } catch (err) {
       console.error('[delivery-transformation] live mirror failed:', err && err.message ? err.message : err);
+      Object.assign(liveMirrorState, { error: String((err && err.message) || err), errorAt: new Date().toISOString() });
       liveMirrorToken = '';
     } finally {
       liveMirrorBusy = false;
@@ -4163,7 +4178,7 @@ function createDeliveryTransformationRouter(opts = {}) {
     console.log('[delivery-transformation] live mirror off');
   }
 
-  return { router, store, syncFromRtlPush, retryRtlSync };
+  return { router, store, syncFromRtlPush, retryRtlSync, live: { state: liveMirrorState, get: liveMirrorGet, sync: syncLiveMirrorOnce }, rules: { inMonth, currentMonthKey, todayKey } };
 }
 
 module.exports = { createDeliveryTransformationRouter };

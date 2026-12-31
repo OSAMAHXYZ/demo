@@ -1,6 +1,7 @@
 /**
  * The AI assistant, beside every page of the Report Sheet (dashboards, control room, Admin Push, added dashboards).
- * Only for Khayri: the server asks for the control room sign-in on every call.
+ * For Khayri and for every signed-in user. The server checks the sign-in on every call and gives a user only the files of the
+ * region on his screen (region-control.js). Conversations are not saved: the page keeps only the number of the open one.
  *
  * The conversation lives on the server. This panel sends a message and then asks for news every second, so an answer
  * goes on while he changes dashboards, reloads the page or loses the connection for a moment.
@@ -19,6 +20,7 @@
     get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
     set(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private window */ } },
   };
+  const isAdmin = () => { const u = Auth ? Auth.current() : null; return !u || u.role === "admin"; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const CSS = `
@@ -138,6 +140,8 @@
 
     let status = null; let talk = keep.get(TALK); let last = 0; let busy = false; let round = 0; let now = null; let lines = []; let buttons = [];
 
+    /** The page he is looking at. The host page may still be starting. */
+    const where = () => { try { return (o.page && o.page()) || {}; } catch { return {}; } };
     async function api(method, url, body) {
       let res;
       try {
@@ -183,6 +187,7 @@
         });
         return;
       }
+      if (!status.connected && status.user) { add("<h2>The assistant is not connected yet</h2><p>Khayri connects it in the control room. Then you can ask about the files here and build your own dashboards.</p>", "hello"); return; }
       if (!status.connected) {
         const el = add(`<h2>Connect the AI</h2><p>The assistant is Claude, by Anthropic. It needs an API key, which is billed to your Anthropic account by use.</p>
           ${status.forgets ? "<p><strong>This server forgets a pasted key after every deploy.</strong> To stay connected, open Railway, choose the service, then Variables, and add ANTHROPIC_API_KEY with your key.</p>" : ""}
@@ -199,15 +204,23 @@
       const pushed = status.regions.filter((r) => r.at);
       const when = (at) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
       add(`<h2>Ask about your files</h2><p>${pushed.length ? `I read the newest push: ${esc(pushed.map((r) => `${r.city} ${when(r.at)} (${r.files} of ${status.of} files)`).join(", "))}.` : "No files are pushed yet. Push them in Admin Push and I can answer from them."} English or Arabic.</p>
+        ${dashboardIdeas().map(([label, text]) => `<button type="button" class="idea" data-fill="${esc(text)}">${esc(label)}</button>`).join("")}
         ${status.ideas.map((s) => `<button type="button" class="idea" dir="auto" data-say>${esc(s)}</button>`).join("")}`, "hello");
       chat.scrollTop = 0;
+    }
+
+    /** The two ways to a dashboard of one's own. They write the start of the message, the user finishes it. */
+    function dashboardIdeas() {
+      const name = String(where().name || "");
+      const open = /dashboard$/i.test(name) && !/^added dashboard$/i.test(name) ? name.replace(/ dashboard$/i, "").replace(/ dashboard$/i, "") : "";
+      return [["Add a dashboard", "Add a dashboard about "]].concat(open ? [[`Make my own version of ${open}`, `Make my own version of the ${open} dashboard. I want to see `]] : []);
     }
 
     function paintFoot() {
       const on = !!(status && status.connected);
       form.hidden = !on; foot.hidden = !on;
       if (!on) return;
-      foot.innerHTML = `${status.usedToday} of ${status.limit} AI calls used today.${status.from === "page" ? ' <button type="button" data-off>Disconnect</button>' : ""}${status.forgets ? '<span class="warn">The next deploy removes this key. Add ANTHROPIC_API_KEY in Railway, Variables, to stay connected.</span>' : ""}`;
+      foot.innerHTML = status.user ? `${status.usedToday} of ${status.limit} questions used today. Answers come only from the pushed files, and chats are not saved.` : `${status.usedToday} of ${status.limit} AI calls used today.${status.from === "page" ? ' <button type="button" data-off>Disconnect</button>' : ""}${status.forgets ? '<span class="warn">The next deploy removes this key. Add ANTHROPIC_API_KEY in Railway, Variables, to stay connected.</span>' : ""}`;
     }
 
     /* ---------- the conversation ---------- */
@@ -302,7 +315,7 @@
     /* ---------- connection ---------- */
 
     async function check(quiet) {
-      try { status = await api("GET", "/api/report-control/ai/status"); } catch (e) {
+      try { status = await api("GET", `/api/report-control/ai/status?view=${encodeURIComponent(where().region || "")}`); } catch (e) {
         if (e.signIn) status = { signIn: true }; else if (!status || !quiet) { if (!status) { chat.innerHTML = ""; add(esc(e.message), "msg bad"); } }
       }
       const drawn = chat.querySelector(".hello") || !chat.childElementCount;
@@ -311,7 +324,7 @@
     }
     async function start() {
       last = 0; lines = []; buttons = []; now = null; chat.innerHTML = "";
-      if (Auth.controlToken()) await check(); else { status = { signIn: true }; welcome(); }
+      if (Auth.controlToken() || !isAdmin()) await check(); else { status = { signIn: true }; welcome(); }
       paintFoot(); look();
       if (talk && status && !status.signIn) { await follow(true); }
     }
@@ -322,6 +335,7 @@
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
       if (d.say != null) ask(b.textContent);
+      else if (d.fill) fill(d.fill);
       else if (d.open) (o.openRegion || openRegion)(d.open, d.panel);
       else if (d.file) {
         b.disabled = true; const t = b.textContent; b.textContent = "Preparing the file";
@@ -359,13 +373,15 @@
       $(".new").addEventListener("click", fresh);
     }
 
+    function fill(text) { open(false); box.value = text; grow(); box.focus(); box.setSelectionRange(text.length, text.length); }
+
     look();
     const ready = start();
     if (float && keep.get(OPEN)) open(false);
     // The connection is looked at again every two minutes and when he comes back to the page.
     setInterval(() => { if (!document.hidden && !busy) check(true); }, 120000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && !busy) check(true); });
-    return { ready, fresh, ask, restart: start, open, fill(text) { open(false); box.value = text; grow(); box.focus(); } };
+    return { ready, fresh, ask, restart: start, open, async fill(text) { open(false); await ready; if (!form.hidden) fill(text); } };
   }
 
   async function download(id) {
@@ -407,13 +423,13 @@
   function auto() {
     openFromAddress();
     const user = Auth ? Auth.current() : null;
-    if (!user || user.role !== "admin") return;
+    if (!user) return;
     const title = own.dataset.page || document.title;
-    mount({
+    window.ReportSheetAssistant.page = mount({
       page() {
         const tab = document.querySelector("#panel-tabs [data-panel].active");
         const focus = Auth.getFocusRegion ? Auth.getFocusRegion() : "";
-        return { name: tab ? `${tab.textContent.trim()} dashboard` : (document.getElementById("title") || {}).textContent || title, region: focus || (Auth.storedWorkRegion ? Auth.storedWorkRegion() : "") };
+        return { name: tab ? `${tab.textContent.replace(/[^\p{L}\p{N} &%·-]/gu, "").trim()} dashboard` : (document.getElementById("title") || {}).textContent || title, region: focus || (Auth.storedWorkRegion ? Auth.storedWorkRegion() : "") };
       },
       onChange(ui) { if (ui.boards && typeof window.paintAddedBoards === "function") window.paintAddedBoards(); },
     });

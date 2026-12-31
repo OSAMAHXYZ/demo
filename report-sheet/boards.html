@@ -94,7 +94,9 @@
       <label id="region-box" hidden>Region<select id="region"></select></label>
       <button type="button" id="again">Refresh</button>
       <button type="button" id="theme"></button>
-      <a href="control.html" id="edit" hidden>Edit with the assistant</a>
+      <button type="button" id="edit" hidden>Change with AI</button>
+      <button type="button" id="undo" hidden>Undo last change</button>
+      <button type="button" id="del" hidden>Delete</button>
     </div>
   </header>
   <main id="parts"></main>
@@ -291,7 +293,7 @@
         regionChoices();
         const got = await get("/api/report-boards").catch(() => ({ boards: [] }));
         list = got.boards; admin = !!got.admin;
-        $("edit").hidden = !admin;
+        buttons();
         if (id) {
           $("which").innerHTML = list.map((b) => `<option value="${esc(b.id)}"${b.id === id ? " selected" : ""}>${esc(b.title)}</option>`).join("");
           $("which-box").hidden = list.length < 2;
@@ -299,12 +301,36 @@
           return;
         }
         $("title").textContent = "Added dashboards";
+        $("edit").hidden = false; $("edit").textContent = "Add a dashboard";
         $("region-box").hidden = true; $("again").hidden = true;
         $("parts").innerHTML = `<div class="list">${list.map((b) => `<a href="boards.html?id=${encodeURIComponent(b.id)}"><b>${esc(b.title)}</b><span>${esc(b.about)}</span></a>`).join("") || "<p>No dashboards have been added yet.</p>"}</div>`;
       }
+      /** Changing is open for the one who made the dashboard, and for Khayri. */
+      function buttons() {
+        const row = list.find((b) => b.id === id);
+        $("edit").hidden = !(row && row.edit); $("undo").hidden = !(row && row.edit && row.canUndo); $("del").hidden = !(row && row.edit);
+      }
+      async function send(method, url) {
+        const res = await fetch(url, { method, headers: { "x-control-token": Auth.controlToken() } });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || "The server did not answer.");
+      }
+      async function again() { list = (await get("/api/report-boards")).boards; buttons(); load(); }
+      window.paintAddedBoards = () => { if (id) again().catch(() => {}); else start(); };
+      $("edit").addEventListener("click", () => {
+        const ai = window.ReportSheetAssistant && ReportSheetAssistant.page; const row = list.find((b) => b.id === id);
+        if (ai) ai.fill(row ? `In the dashboard "${row.title}", ` : "Add a dashboard about ");
+      });
+      $("undo").addEventListener("click", async () => { try { await send("POST", `/api/report-boards/${id}/undo`); await again(); } catch (e) { $("about").textContent = e.message; } });
+      let sure = 0;
+      $("del").addEventListener("click", async () => {
+        if (!sure) { $("del").textContent = "Press again to delete"; sure = setTimeout(() => { sure = 0; $("del").textContent = "Delete"; }, 4000); return; }
+        clearTimeout(sure); sure = 0;
+        try { await send("DELETE", `/api/report-boards/${id}`); location.href = "boards.html"; } catch (e) { $("about").textContent = e.message; $("del").textContent = "Delete"; }
+      });
       $("region").addEventListener("change", load);
       $("again").addEventListener("click", load);
-      $("which").addEventListener("change", () => { id = $("which").value; asTable.clear(); history.replaceState(null, "", `boards.html?id=${encodeURIComponent(id)}`); load(); });
+      $("which").addEventListener("change", () => { id = $("which").value; asTable.clear(); history.replaceState(null, "", `boards.html?id=${encodeURIComponent(id)}`); buttons(); load(); });
 
       const tip = $("tip");
       document.addEventListener("pointermove", (e) => {
@@ -322,6 +348,6 @@
     })();
   </script>
   <script src="space-backdrop.js?v=20261228ct2"></script>
-  <script src="assistant.js?v=20261228ai1" data-page="Added dashboard"></script>
+  <script src="assistant.js?v=20261231ai2" data-page="Added dashboard"></script>
 </body>
 </html>

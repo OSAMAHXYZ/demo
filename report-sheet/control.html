@@ -11,7 +11,7 @@
   <script src="auth.js?v=20261230kh1"></script>
   <script src="region-form.js?v=20261226reg1"></script>
   <script src="space-scene.js?v=20261228ct2"></script>
-  <script src="assistant.js?v=20261230kh1" data-manual></script>
+  <script src="assistant.js?v=20261231ai2" data-manual></script>
   <script src="control-views.js?v=20261230kh2"></script>
   <style>
     :root {
@@ -473,7 +473,7 @@
         $("tab-boards").textContent = state.boards.length ? `Dashboards (${state.boards.length})` : "Dashboards";
         $("boards").innerHTML = state.boards.length ? state.boards.map((b) => `<article class="board" data-board="${esc(b.id)}">
           <a class="name" href="${boardUrl(b.id)}">${esc(b.title)}</a>
-          <p>${b.about ? `${esc(b.about)}. ` : ""}${b.parts} ${b.parts === 1 ? "part" : "parts"}</p>
+          <p>${b.about ? `${esc(b.about)}. ` : ""}${b.parts} ${b.parts === 1 ? "part" : "parts"}${b.by ? `. Made by ${esc(b.by)}` : ""}</p>
           <div class="row"><label><input type="checkbox" data-act="share"${b.shared ? " checked" : ""} /> Viewers can see it</label>
           <button type="button" class="link" data-act="edit">Edit with the assistant</button>${b.canUndo ? '<button type="button" class="link" data-act="undo">Undo last edit</button>' : ""}<button type="button" class="link" data-act="delete">Delete</button></div></article>`).join("")
           : `<div class="hello"><h2>No added dashboards yet</h2><p>Tell the assistant what you want to see, for example "add a dashboard with deliveries and open pro-forma this month". It builds the dashboard, and you can change it the same way.</p></div>`;

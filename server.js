@@ -2473,6 +2473,15 @@ const deliveryTransformation = createDeliveryTransformationRouter({
   password: DELIVERY_TEAM_PASSWORD,
 });
 app.use('/api/delivery-transformation', deliveryTransformation.router);
+// Delivery dashboard of the Sales Report (Jeddah): reads the live copy above, without customer names or phones.
+app.use('/api/report-delivery', (req, res, next) => {
+  if (control.isAdmin(req)) return next();
+  const user = control.userOf(req);
+  if (!user) return res.status(401).json({ error: 'Sign in again to see the Delivery data.', signIn: true });
+  if (!reportAccessOf(user.id).esal.view.includes('delivery')) return res.status(403).json({ error: 'Khayri has not opened the Delivery dashboard for you.' });
+  return next();
+});
+app.use('/api/report-delivery', require('./delivery-board').createDeliveryBoard(deliveryTransformation));
 // Legacy alias used by older BO hub pages — same Live Sheet as employee.html / vin-finder.
 app.get('/api/vin-finder', (req, res) => {
   const q = new URLSearchParams({
